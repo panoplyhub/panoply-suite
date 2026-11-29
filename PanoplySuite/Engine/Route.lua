@@ -55,13 +55,13 @@ Route.clock = clock
 -------------------------------------------------------------------------------
 -- Data
 -------------------------------------------------------------------------------
--- WoW Forever with PanoplyGuide's engine (Engine/PanoplyGuideEngine.lua): the route is PanoplyGuide's, so our route data is not read and
--- (it is load-on-demand) never loaded; our own router does not plan.
+-- WoW Forever with PanoplyGuide's engine (Engine/PanoplyGuideEngine.lua): the route is PanoplyGuide's, so our own router does not plan
+-- and reads no route data (Route:Data() is nil). The world map still draws the docks, stops, flight points and zone exits from it
+-- (Route:DisplayData(), Modules/Map/Icons.lua): the data add-on is load-on-demand and is loaded the first time either asks.
 local function panoplyguide() local PE = Panoply.PanoplyGuideEngine return PE ~= nil and PE:Active() end
 Route.PanoplyGuide = panoplyguide
 
-function Route:Data()
-  if panoplyguide() then return nil end
+local function routeData(self)
   local RD = rawget(_G, "PanoplySuiteRouteData")
   if not (RD and RD.flavor) and not self.loadTried then
     self.loadTried = true
@@ -71,6 +71,18 @@ function Route:Data()
   end
   if RD and RD.flavor then return RD end
   return nil
+end
+
+-- The route data for planning: nil while PanoplyGuide's engine plans the route.
+function Route:Data()
+  if panoplyguide() then return nil end
+  return routeData(self)
+end
+
+-- The route data for drawing only (the map's docks, stops, flight points, zone exits and map rectangles): also there while
+-- PanoplyGuide's engine plans the route. Nothing that plans a route may read it.
+function Route:DisplayData()
+  return routeData(self)
 end
 
 function Route:Available() return self:Data() ~= nil end

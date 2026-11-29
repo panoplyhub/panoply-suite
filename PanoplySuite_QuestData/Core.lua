@@ -193,6 +193,85 @@ function DB.Location(kind, id)
   return v
 end
 
+-------------------------------------------------------------------------------
+-- Vendor stock and place kinds (Data/Vendors.lua, tools/build_vendordata.py): what every vendor sells, each item's base
+-- price, and the kinds of place (each profession's trainers, vendors by what they sell, services). Without that file every
+-- function below answers nil or an empty list. A vendor's name, title, side and spots are its record in Data/Npcs.lua.
+-------------------------------------------------------------------------------
+local cVI, cVS, cVof = setmetatable({}, WEAK), setmetatable({}, WEAK), nil
+-- the decoded caches belong to one Vendors table: another table (a reloaded file) starts them again
+local function vendors()
+  local V = DB.Vendors
+  if type(V) ~= "table" then return nil end
+  if cVof ~= V then cVI, cVS, cVof = setmetatable({}, WEAK), setmetatable({}, WEAK), V end
+  return V
+end
+-- { name, quality, price, stack }: price in copper for one purchase, which gives `stack` items (the base price, before any
+-- reputation discount)
+function DB.VendorItem(id)
+  local V = vendors()
+  local raw = V and type(V.items) == "table" and type(id) == "number" and V.items[id]
+  if type(raw) ~= "string" then return nil end
+  local c = cVI[id]
+  if c then return c end
+  local f = split(raw, "|")
+  c = { name = f[1], quality = num(f[2]), price = num(f[3]), stack = tonumber(f[4]) or 1 }
+  cVI[id] = c
+  return c
+end
+-- one vendor's stock: { { item, max, secs, cond }, ... } sorted by item id. max = the limited supply (nil: unlimited), secs =
+-- seconds until one comes back, cond = true when the data ties the row to a requirement (a reputation rank, a finished quest)
+function DB.VendorStock(npc)
+  local V = vendors()
+  local n = V and type(V.npcs) == "table" and type(npc) == "number" and V.npcs[npc]
+  local raw = n and type(V.lists) == "table" and V.lists[n]
+  if type(raw) ~= "string" then return nil end
+  local c = cVS[n]
+  if c then return c end
+  c = {}
+  for _, e in ipairs(split(raw, ",")) do
+    local cond = sub(e, -1) == "!"
+    if cond then e = sub(e, 1, -2) end
+    local p = split(e, ":")
+    local item, max = tonumber(p[1]), tonumber(p[2])
+    if item then c[#c + 1] = { item = item, max = max and max > 0 and max or nil, secs = max and max > 0 and tonumber(p[3]) or nil, cond = cond or nil } end
+  end
+  cVS[n] = c
+  return c
+end
+function DB.VendorItemIds()
+  local V = DB.Vendors
+  if type(V) ~= "table" or type(V.items) ~= "table" then return {} end
+  if idLists.VIof ~= V then idLists.VI, idLists.VIof = keys(V.items), V end
+  return idLists.VI
+end
+function DB.VendorNpcIds()
+  local V = DB.Vendors
+  if type(V) ~= "table" or type(V.npcs) ~= "table" then return {} end
+  if idLists.VNof ~= V then idLists.VN, idLists.VNof = keys(V.npcs), V end
+  return idLists.VN
+end
+-- the kinds of place in menu order: { key, label, group, place, source, words = { ... }, npcs = { ... } }. source "" = the
+-- NPC ids; "mail", "anvil", "forge", "camp" = that object list of Maps/Extras.lua; "guild" = its guild masters.
+local kindList, kindListOf
+function DB.PlaceKindList()
+  local V = DB.Vendors
+  if type(V) ~= "table" or type(V.kinds) ~= "table" then return {} end
+  if kindListOf == V then return kindList end
+  local out = {}
+  for _, raw in ipairs(V.kinds) do
+    if type(raw) == "string" then
+      local f = split(raw, "|")
+      if f[1] and f[1] ~= "" then
+        out[#out + 1] = { key = f[1], label = f[2] or f[1], group = f[3] or "", place = f[4] ~= "" and f[4] or nil,
+                          source = f[5] or "", words = (f[6] and f[6] ~= "") and split(f[6], ";") or {}, npcs = ids(f[7]) }
+      end
+    end
+  end
+  kindList, kindListOf = out, V
+  return out
+end
+
 function DB.Stats()
   local function n(t) local c = 0 for _, v in pairs(t) do if v then c = c + 1 end end return c end
   return { quests = #DB.QuestIds(), npcs = #DB.NpcIds(), objects = #DB.ObjectIds(),

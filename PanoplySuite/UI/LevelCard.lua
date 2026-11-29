@@ -1,7 +1,7 @@
 -- Panoply Suite 0.8.4: the level-up card. When the character gains a level, one small card says what the new level
 -- brings, each line from data the add-on already has (nothing is invented here; a line with nothing to say is left out):
 --   SPELLS       the spells your plan buys at the trainer now, and what they cost      (Spec & Trainer: ST:Waiting)
---   NEXT TALENT  the talent your plan takes next                                        (Spec & Trainer: ST:Next)
+--   NEXT TALENT  the talent your plan takes next, from the level talents start (10)     (Spec & Trainer: ST:Next)
 --   WEAR NOW     gear in your bags that this level lets you put on                     (the game's own "requires level")
 --   DUNGEONS     dungeons whose monsters are around your level                         (Map module: the dungeon list)
 -- The buttons under the lines open the page each line is about. They go to the class pages (Panoply.ClassPages:Open(class,
@@ -58,9 +58,12 @@ function LC.Spells(level)
     text = ("%d to buy at your trainer, %s: %s."):format(#w.list, ST.Money(w.cost), LC.Names(names)) }
 end
 
-function LC.Talent()
+-- (no talent line before the level talents start: the plan's first point is for level 10, and a level 3 card must not name it)
+function LC.Talent(level)
   if not stOn() then return nil end
   local ST = Panoply.SpecTrainer
+  level = tonumber(level) or (C.XP())
+  if (level or 0) < (ST.FIRST_LEVEL or 10) then return nil end
   local ok, n = pcall(ST.Next, ST)
   if not ok or type(n) ~= "table" or not n.tal then return nil end
   -- (0.9.9.4: and the build it comes from)
@@ -121,7 +124,7 @@ function LC:Data(level)
   local d = { level = level, rows = {} }
   local function add(key, label, v) if v then d[key] = v d.rows[#d.rows + 1] = { key = key, label = label, text = v.text } end end
   add("spells", "SPELLS", LC.Spells(level))
-  add("talent", "NEXT TALENT", LC.Talent())
+  add("talent", "NEXT TALENT", LC.Talent(level))
   add("wear", "WEAR NOW", LC.Wear(level))
   add("dungeons", "DUNGEONS", LC.Dungeons(level))
   return d

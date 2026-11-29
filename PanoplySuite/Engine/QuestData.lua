@@ -43,6 +43,7 @@ function QD:Init(force)
   self.cache, self.npcCache, self.objCache, self.itemSpotCache, self.dropperCache = {}, {}, {}, {}, {}
   self.own, self.flavorWarning = nil, nil
   self.trainerCache, self.groupCache = nil, nil
+  self.vendorIndex, self.vendorCounts, self.itemUse, self.placeKinds = nil, nil, nil, nil
   if self:InitOwn() then return true end
   self.source = nil
   self.status = "Panoply Suite Quest Data not found. Turn on the Panoply Suite Quest Data add-on to get the leveling route. Manual steps still work."
@@ -504,6 +505,7 @@ function QD:LearnFromUnit(unit, event)
   end
   self.npcCache[id] = nil
   self.itemSpotCache = {}
+  self.vendorCounts = nil
   if event then self:LearnQuestRelation(event, id) end
   return id
 end
@@ -565,7 +567,9 @@ function QD:ObjectSpots(id)
   return s
 end
 
--- Where an item comes from (drops from NPCs/objects). Bounded to keep it cheap.
+-- Where an item comes from: who and what drops it, then who sells it. Bounded to keep it cheap. A vendor's spot carries
+-- `vendor` (the NPC id). The vendors are listed whether or not something drops the item (they used to be left out as soon
+-- as one drop was known, so an item that is both dropped and sold never led to its vendor).
 function QD:ItemSpots(id)
   if type(id) ~= "number" then return {} end
   local c = self.itemSpotCache[id]
@@ -582,9 +586,12 @@ function QD:ItemSpots(id)
       for _, s in ipairs(self:ObjectSpots(obj)) do out[#out + 1] = s end
       n = n + 1 if n >= 4 then break end
     end
-    if #out == 0 and self.own then   -- sold, not dropped
+    if self.own then   -- sold as well
+      -- the item's own record lists its vendors; an item with no record (not a quest item) is looked up in the vendor stock
+      -- data (Data/Vendors.lua), which is only read then, so planning a route never waits for it
+      local vendors = getI(id, "name") ~= nil and idList(getI(id, "vendors")) or self:VendorNpcs(id)
       n = 0
-      for _, npc in ipairs(idList(getI(id, "vendors"))) do
+      for _, npc in ipairs(vendors) do
         if self:NpcFriendly(npc) ~= false then
           for _, s in ipairs(self:NpcSpots(npc)) do s = U.Copy(s); s.vendor = npc; out[#out + 1] = s end
           n = n + 1 if n >= 4 then break end
@@ -835,5 +842,334 @@ function QD:FindTrainers(professionName)
     end
   end
   self.trainerCache[professionName] = out
+  return out
+end
+
+-------------------------------------------------------------------------------
+-- Map navigation data: who sells an item, and every kind of place (each profession's trainers, vendors by what they sell,
+-- services). The data is PanoplySuite_QuestData/Data/Vendors.lua (tools/build_vendordata.py); without it every function
+-- here answers an empty list and never fails. A place's position is the NPC's own spot from QD:NpcSpots, so on WoW Forever
+-- it is re-expressed on the Forever map and carries `unverified` exactly like every other NPC spot of Panoply Suite.
+--
+--   QD:VendorSearchItems(text, limit, allSides) -> { { itemId, name, quality, price, stack, sellers, limited, profession, teaches, minSkill }, ... }
+--   QD:VendorItem(itemId)                       -> { itemId, name, quality, price, stack, profession, teaches, minSkill } or nil
+--   QD:VendorSellers(itemId, allSides)          -> { { npcId, name, title, map, uiMap, x, y, unverified, price, stack, limited, count, restock,
+--                                                      conditional, faction, usable }, ... }   one entry per spot of each seller
+--   QD:PlaceKinds()                             -> { { kind, label, group, place, aliases = { ... } }, ... }   in menu order
+--   QD:PlaceKindSearch(text, limit)             -> the kinds whose label or search words match, best first (each with `match`)
+--   QD:PlacesOfKind(kind, allSides)             -> { { npcId, name, title, map, uiMap, x, y, unverified, faction, usable, station }, ... }
+-- price is copper for one purchase of `stack` items at the vendor's base price (reputation lowers it in the game). x and y
+-- are 0..1 on `map` (a UiMapID; `uiMap` is the same number). faction is "Alliance", "Horde" or nil (both sides). Only what
+-- the player's own side can use is listed unless allSides is true.
+-------------------------------------------------------------------------------
+QD.SIDE_NAMES = { A = "Alliance", H = "Horde" }
+QD.VENDOR_SEARCH_LIMIT = 20
+-- the object kinds of Maps/Extras.lua have no name of their own in the data
+QD.STATION_NAMES = { mail = "Mailbox", anvil = "Anvil", forge = "Forge", camp = "Camp site" }
+
+-- the vendor tables of the data add-on, or nil when the data add-on or its Vendors file is not there
+function QD:VendorData()
+  local DB = self.source and self.own
+  if not DB or type(DB.Vendors) ~= "table" then return nil end
+  if type(DB.VendorItem) ~= "function" or type(DB.VendorStock) ~= "function" or type(DB.VendorNpcIds) ~= "function"
+    or type(DB.VendorItemIds) ~= "function" or type(DB.PlaceKindList) ~= "function" then return nil end
+  return DB
+end
+
+-- item -> the vendors that stock it, and the lower-case item names for the search: built once, on the first question
+function QD:VendorIndex()
+  local DB = self:VendorData()
+  if not DB then return nil end
+  local ix = self.vendorIndex
+  if ix and ix.of == DB.Vendors then return ix end
+  ix = { of = DB.Vendors, sellers = {}, ids = {}, names = {}, lower = {} }
+  for _, npc in ipairs(DB.VendorNpcIds()) do
+    for _, row in ipairs(DB.VendorStock(npc) or {}) do
+      local t = ix.sellers[row.item]
+      if not t then t = {} ix.sellers[row.item] = t end
+      t[#t + 1] = npc
+    end
+  end
+  for _, id in ipairs(DB.VendorItemIds()) do
+    local it = ix.sellers[id] and DB.VendorItem(id)
+    if it and type(it.name) == "string" and it.name ~= "" then
+      local n = #ix.ids + 1
+      ix.ids[n], ix.names[n], ix.lower[n] = id, it.name, it.name:lower()
+    end
+  end
+  self.vendorIndex, self.vendorCounts = ix, nil
+  return ix
+end
+
+-- the NPC ids that stock an item, in id order (every side; empty without the data)
+function QD:VendorNpcs(itemId)
+  local ix = type(itemId) == "number" and self:VendorIndex()
+  return ix and ix.sellers[itemId] or {}
+end
+
+-- "A", "H", "AH" for an NPC a player can deal with; nil for one hostile to both sides or not in the data
+local function npcSides(id)
+  local f = getN and getN(id, "friendlyToFaction")
+  if type(f) ~= "string" or f == "" then return nil end
+  return f
+end
+
+-- one entry per spot of an NPC, with what `extra` adds; returns how many it added
+local function addNpcPlaces(self, out, npc, allSides, extra)
+  local sides = npcSides(npc)
+  if not sides then return 0 end
+  local usable = sides:find(self:PlayerSide(), 1, true) ~= nil
+  if not usable and not allSides then return 0 end
+  local name, title = self:NpcName(npc) or ("NPC " .. npc), str(getN(npc, "subName"))
+  local faction = QD.SIDE_NAMES[sides]
+  local n = 0
+  for _, s in ipairs(self:NpcSpots(npc)) do
+    if type(s.map) == "number" and type(s.x) == "number" and type(s.y) == "number" then
+      local e = { npcId = npc, name = name, title = title, map = s.map, uiMap = s.map, x = s.x, y = s.y, unverified = s.unverified,
+                  verified = s.verified, learned = s.learned, faction = faction, usable = usable }
+      if extra then for k, v in pairs(extra) do e[k] = v end end
+      out[#out + 1] = e
+      n = n + 1
+    end
+  end
+  return n
+end
+
+-- What a sold item is for, from the profession tables the data add-on already ships (nothing is repeated in Vendors.lua):
+-- a rank book ("Expert Cookbook": profession Cooking, teaches Expert, from skill 125) or a recipe item.
+function QD:VendorItemUse(itemId)
+  local PD = self.own and self.own.ProfData
+  if type(PD) ~= "table" or type(itemId) ~= "number" then return nil end
+  local map = self.itemUse
+  if not map or map.of ~= PD then
+    map = { of = PD, items = {} }
+    for key, prof in pairs(PD) do
+      if type(prof) == "table" and type(prof.name) == "string" and key ~= "WORLD" then
+        for _, r in ipairs(type(prof.ranks) == "table" and prof.ranks or {}) do
+          if type(r) == "table" and type(r.book) == "number" then
+            map.items[r.book] = { profession = prof.name, teaches = str(r.name), minSkill = tonumber(r.minSkill), rank = true }
+          end
+        end
+        for _, r in ipairs(type(prof.recipes) == "table" and prof.recipes or {}) do
+          if type(r) == "table" and type(r.recipeItem) == "number" and not map.items[r.recipeItem] then
+            map.items[r.recipeItem] = { profession = prof.name, teaches = str(r.name), minSkill = tonumber(r.learn) }
+          end
+        end
+      end
+    end
+    self.itemUse = map
+  end
+  return map.items[itemId]
+end
+
+-- how many vendors with a known spot sell an item (to the player's side, or to anyone), and whether each of them holds
+-- only a limited supply of it
+function QD:VendorSellerCount(itemId, allSides)
+  local ix = self:VendorIndex()
+  local list = ix and ix.sellers[itemId]
+  if not list then return 0, false end
+  self.vendorCounts = self.vendorCounts or {}
+  local key = (allSides and "*" or self:PlayerSide()) .. itemId
+  local c = self.vendorCounts[key]
+  if c then return c[1], c[2] end
+  local DB, side = self.own, self:PlayerSide()
+  local n, limited = 0, 0
+  for _, npc in ipairs(list) do
+    local sides = npcSides(npc)
+    if sides and (allSides or sides:find(side, 1, true)) and #self:NpcSpots(npc) > 0 then
+      n = n + 1
+      for _, row in ipairs(DB.VendorStock(npc) or {}) do
+        if row.item == itemId then if row.max then limited = limited + 1 end break end
+      end
+    end
+  end
+  self.vendorCounts[key] = { n, n > 0 and limited == n }
+  return n, n > 0 and limited == n
+end
+
+function QD:VendorItem(itemId)
+  local DB = self:VendorData()
+  local it = DB and type(itemId) == "number" and DB.VendorItem(itemId)
+  if not it then return nil end
+  local use = self:VendorItemUse(itemId)
+  return { itemId = itemId, name = it.name, quality = it.quality, price = it.price > 0 and it.price or nil, stack = it.stack > 1 and it.stack or nil,
+           profession = use and use.profession, teaches = use and use.teaches, minSkill = use and use.minSkill }
+end
+
+-- Items a vendor sells whose name has `text` in it (any case): names that start with it first, then names with a word that
+-- starts with it, then the rest, each group in name order. An item no vendor with a known spot sells to the player's side is
+-- left out (allSides = true: sold to either side). At most `limit` items (20 when not given).
+function QD:VendorSearchItems(text, limit, allSides)
+  local out = {}
+  local ix = self:VendorIndex()
+  if not ix or type(text) ~= "string" then return out end
+  local needle = text:lower():gsub("^%s+", ""):gsub("%s+$", "")
+  if needle == "" then return out end
+  limit = math.max(1, math.floor(tonumber(limit) or QD.VENDOR_SEARCH_LIMIT))
+  local tiers = { {}, {}, {} }
+  for i, low in ipairs(ix.lower) do
+    local a = low:find(needle, 1, true)
+    if a then
+      local tier = (a == 1 and 1) or 3
+      if tier == 3 then
+        local from = a
+        while from do
+          if low:sub(from - 1, from - 1):find("^[%s%-%(:]") then tier = 2 break end
+          from = low:find(needle, from + 1, true)
+        end
+      end
+      tiers[tier][#tiers[tier] + 1] = i
+    end
+  end
+  for _, hits in ipairs(tiers) do
+    table.sort(hits, function(a, b)
+      if ix.lower[a] ~= ix.lower[b] then return ix.lower[a] < ix.lower[b] end
+      return ix.ids[a] < ix.ids[b]
+    end)
+    for _, i in ipairs(hits) do
+      if #out >= limit then return out end
+      local id = ix.ids[i]
+      local n, limited = self:VendorSellerCount(id, allSides)
+      if n > 0 then
+        local e = self:VendorItem(id)
+        if e then
+          e.sellers, e.limited = n, limited
+          out[#out + 1] = e
+        end
+      end
+    end
+  end
+  return out
+end
+
+-- Where an item is sold: one entry per known spot of each vendor, in NPC id order.
+function QD:VendorSellers(itemId, allSides)
+  local out = {}
+  local ix = type(itemId) == "number" and self:VendorIndex()
+  local list = ix and ix.sellers[itemId]
+  if not list then return out end
+  local DB = self.own
+  local it = DB.VendorItem(itemId)
+  local price, stack = it and it.price > 0 and it.price or nil, it and it.stack > 1 and it.stack or nil
+  for _, npc in ipairs(list) do
+    local row
+    for _, r in ipairs(DB.VendorStock(npc) or {}) do if r.item == itemId then row = r break end end
+    if row then
+      addNpcPlaces(self, out, npc, allSides, { itemId = itemId, price = price, stack = stack, limited = row.max ~= nil, count = row.max,
+        restock = row.secs, conditional = row.cond or nil })
+    end
+  end
+  return out
+end
+
+-- Every kind of place that can be searched, in menu order. `place` is the Places switch of the map the kind belongs to
+-- (several kinds share one: every profession's trainers are "placeTrainProf"); `aliases` are its search words in lower case.
+function QD:PlaceKinds()
+  local DB = self:VendorData()
+  if not DB then return {} end
+  local list = DB.PlaceKindList()
+  local c = self.placeKinds
+  if not c or c.of ~= list then
+    c = { of = list, kinds = {}, byKey = {} }
+    for _, k in ipairs(list) do
+      local e = { kind = k.key, label = k.label, group = k.group, place = k.place, aliases = k.words }
+      c.kinds[#c.kinds + 1] = e
+      c.byKey[k.key] = k
+    end
+    self.placeKinds = c
+  end
+  local out = {}
+  for i, e in ipairs(c.kinds) do out[i] = e end
+  return out
+end
+
+-- The kinds a typed text means: a label or search word that is the text first, then one that starts with it, then one with
+-- a word that starts with it ("inn" never finds "skinning"); inside each group the menu order. Each entry is a PlaceKinds
+-- entry with `match` (the word that matched).
+function QD:PlaceKindSearch(text, limit)
+  local out = {}
+  if type(text) ~= "string" then return out end
+  local needle = text:lower():gsub("^%s+", ""):gsub("%s+$", "")
+  if needle == "" then return out end
+  limit = math.max(1, math.floor(tonumber(limit) or QD.VENDOR_SEARCH_LIMIT))
+  local tiers = { {}, {}, {} }
+  for _, k in ipairs(self:PlaceKinds()) do
+    local best, word
+    local function try(w)
+      local a = w:find(needle, 1, true)
+      while a and a > 1 and not w:sub(a - 1, a - 1):find("^[%s%-%(:&]") do a = w:find(needle, a + 1, true) end
+      if not a then return end
+      local tier = (w == needle and 1) or (a == 1 and 2) or 3
+      if not best or tier < best then best, word = tier, w end
+    end
+    try(k.label:lower())
+    for _, w in ipairs(k.aliases) do try(w) end
+    if best then
+      local e = {}
+      for key, v in pairs(k) do e[key] = v end
+      e.match = word
+      tiers[best][#tiers[best] + 1] = e
+    end
+  end
+  for _, hits in ipairs(tiers) do
+    for _, e in ipairs(hits) do
+      if #out >= limit then return out end
+      out[#out + 1] = e
+    end
+  end
+  return out
+end
+
+-- Every place of one kind (a key of QD:PlaceKinds): one entry per known spot. An object kind (mailboxes, anvils, forges,
+-- camp sites) has no NPC: its entries carry station = true and no npcId.
+function QD:PlacesOfKind(kind, allSides)
+  local out = {}
+  if type(kind) ~= "string" or not self:VendorData() then return out end
+  self:PlaceKinds()
+  local k = self.placeKinds and self.placeKinds.byKey[kind]
+  if not k then return out end
+  local DB = self.own
+  if k.source == "" then
+    for _, npc in ipairs(k.npcs) do addNpcPlaces(self, out, npc, allSides) end
+    return out
+  end
+  local X = type(DB.MapExtras) == "table" and DB.MapExtras or nil
+  if not X or type(DB.DecodeSpawns) ~= "function" then return out end
+  local side = self:PlayerSide()
+  if k.source == "guild" then
+    local guild = type(X.guild) == "table" and X.guild or {}
+    for _, id in ipairs(numKeys(guild)) do
+      local f = type(guild[id]) == "string" and type(DB.Split) == "function" and DB.Split(guild[id], "|") or {}
+      local sides = str(f[2])
+      if str(f[1]) and sides and (allSides or sides:find(side, 1, true)) then
+        for _, s in ipairs(self:CorrectSpots(id, spotsFrom(self, DB.DecodeSpawns(f[3])))) do
+          out[#out + 1] = { npcId = id, name = f[1], title = "Guild Master", map = s.map, uiMap = s.map, x = s.x, y = s.y, unverified = s.unverified,
+                            verified = s.verified, learned = s.learned, faction = QD.SIDE_NAMES[sides], usable = sides:find(side, 1, true) ~= nil }
+        end
+      end
+    end
+    return out
+  end
+  local objects = type(X.objects) == "table" and X.objects[k.source]
+  if type(objects) ~= "table" then return out end
+  local name = QD.STATION_NAMES[k.source] or k.label
+  local function addMaps(maps, sides)
+    if type(maps) ~= "table" then return end
+    for _, map in ipairs(numKeys(maps)) do
+      if type(maps[map]) == "string" then
+        for _, s in ipairs(spotsFrom(self, DB.DecodeSpawns(map .. ":" .. maps[map]))) do
+          out[#out + 1] = { name = name, station = true, map = s.map, uiMap = s.map, x = s.x, y = s.y, unverified = s.unverified,
+                            faction = sides and QD.SIDE_NAMES[sides] or nil, usable = not sides or sides:find(side, 1, true) ~= nil }
+        end
+      end
+    end
+  end
+  if k.source == "mail" then
+    for _, sides in ipairs({ "A", "H", "AH" }) do
+      if allSides or sides:find(side, 1, true) then addMaps(objects[sides], sides) end
+    end
+  else
+    addMaps(objects)
+  end
   return out
 end

@@ -548,7 +548,7 @@ end
 
 -- 0.9.9.4: the talent build each character follows (saved when it plays: Legacy.lua L:Collect, cache.build), on the shared build card
 -- (Modules/SpecTrainer/BuildCard.lua). This character's comes from its plan now. A character that follows none says so.
-L.HELP.builds = "The talent build each character follows, saved when you play it. Builds come from public guides; each card's tooltip has the guide's web address."
+L.HELP.builds = "The talent build each character follows, saved when you play it. Builds come from public guides."
 local function buildFactsOf(e)
   local ST = Panoply.SpecTrainer
   if not ST then return nil end
@@ -556,16 +556,16 @@ local function buildFactsOf(e)
     local b = ST:FollowedBuild()
     if b then return ST:BuildFacts(b) end
     local t = ST:Tracked()
-    return t and { byHand = true, title = t.name or t.key, sub = "Planned by hand." } or nil
+    return t and { byHand = true, title = ST:ShownName(t.name or t.key), sub = "Planned by hand." } or nil
   end
   local r = e.build
   if type(r) ~= "table" then return nil end
-  if r.own then return { byHand = true, title = r.name or "A plan of its own", sub = "Planned by hand." } end
+  if r.own then return { byHand = true, title = ST:ShownName(r.name) or "A plan of its own", sub = "Planned by hand." } end
   for _, p in ipairs(e.classFile and ST:ReadyMade(e.classFile) or {}) do
     if p.key == r.key then local f = ST:BuildFacts(p) f.inUse = nil return f end
   end
   -- (a build this game's tree no longer offers: what was saved)
-  return { key = r.key, name = r.name or r.key, kind = r.noOrder and ST.BUILD_WORDS.layout or "Leveling",
+  return { key = r.key, name = ST:ShownName(r.name or r.key), kind = r.noOrder and ST.BUILD_WORDS.layout or "Leveling",
     source = ST:BuildSourceText({ source = "public", sourceLine = r.source }), url = r.url, keys = {} }
 end
 local function buildSection(p, holder, W, band)

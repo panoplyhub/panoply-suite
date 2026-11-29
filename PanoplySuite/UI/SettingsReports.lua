@@ -49,6 +49,7 @@ function Page:Lines()
   out[#out + 1] = Page.StateLine()
   if R:Setting("send") and waiting > 0 then out[#out + 1] = Page.WAITING end
   if refused > 0 then out[#out + 1] = (refused == 1 and "1 report was" or (refused .. " reports were")) .. " not accepted by the report server and won't be sent again." end
+  local tickets = R:ReadTickets()   -- 0.9.9.7: for the reply, read fresh from the companion app's ticket file (already plain text)
   for i = #R.db.reports, math.max(1, #R.db.reports - 2), -1 do
     local r = R.db.reports[i]
     local what = r.step and r.step.title and ("step %s, %s"):format(r.step.index or "?", r.step.title) or (r.kind == "feedback" and "feedback" or "general")
@@ -56,6 +57,12 @@ function Page:Lines()
     local state = r.sent == true and "sent" or (r.refused == true and "not accepted" or "waiting")
     if type(r.ticket) == "string" then state = state .. ", " .. r.ticket end
     out[#out + 1] = ("- %s: %s (%s, %s)"):format(r.reasonText or (r.kind == "feedback" and "Feedback / idea" or "Report"), what, r.id or "?", state)
+    -- 0.9.9.7: the latest reply to that report, under its line, with "fixed in" when the ticket says so
+    local t = type(r.id) == "string" and tickets[r.id] or nil
+    if t and t.reply then
+      local fixed = t.status == "fixed" and t.fixedIn and (", fixed in " .. t.fixedIn) or ""
+      out[#out + 1] = ("  Reply to %s%s: %s"):format(t.ticket, fixed, t.reply)
+    end
   end
   local errs = {}
   for _, e in pairs(R.db.errors) do errs[#errs + 1] = e end

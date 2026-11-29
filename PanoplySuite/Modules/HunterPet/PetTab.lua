@@ -73,14 +73,27 @@ local function ask(name)
   return R(a), R(b), R(c)
 end
 
--- { name, family, familyName, level, loyalty, happy (1-3), points, spent, free } or nil when no pet is out
+-- the first answer of the first of these calls the client has and answers (Classic's own name, then WoW Forever's C_PetInfo, as
+-- Recorder.lua reads the training points)
+local function askAny(names)
+  for _, name in ipairs(names) do
+    local v = ask(name)
+    if v ~= nil then return v end
+  end
+  return nil
+end
+P.LOYALTY_CALLS = { "GetPetLoyalty", "C_PetInfo.GetPetLoyalty" }
+P.HAPPINESS_CALLS = { "GetPetHappiness", "C_PetInfo.GetPetHappiness" }
+
+-- { name, family, familyName, level, loyalty, happy (1-3), points, spent, free } or nil when no pet is out. Loyalty and happiness are
+-- left out (never an error, never a made-up value) when the client has no call for them or does not answer a number.
 function P:Strip()
   local pet = self.pet
   if not pet then return nil end
   local out = { name = pet.name, family = pet.family, familyName = pet.familyName or (pet.family and self:FamilyName(pet.family)), level = pet.level }
-  local loyalty = ask("GetPetLoyalty")
+  local loyalty = askAny(P.LOYALTY_CALLS)
   out.loyalty = type(loyalty) == "number" and loyalty or (type(loyalty) == "string" and tonumber(loyalty:match("(%d+)")) or nil)
-  local happy = ask("GetPetHappiness")
+  local happy = askAny(P.HAPPINESS_CALLS)
   out.happy = (type(happy) == "number" and happy >= 1 and happy <= 3) and happy or nil
   if type(pet.points) == "number" then
     out.points, out.spent = pet.points, type(pet.spent) == "number" and pet.spent or 0
@@ -572,6 +585,9 @@ CP.TABS.pet = {
       local facts = ST:BuildFacts(build)
       local card = ST:BuildCard(holder, { mode = "line", actions = { "change" } })
       card:Set(facts, { mark = facts.specName and (facts.specName .. " spec") or nil })
+      -- (the card's chip is made with "In use" and keeps that width on its words: measured there, the longer "Beast Mastery spec"
+      -- came out cut short. Its width is let go before the card is laid out, so the chip is as wide as its words.)
+      if card.chip and card.chip.label and card.chip.label.SetWidth then card.chip.label:SetWidth(0) end
       local ch = card:Fit(min(w, 640))
       card:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, y)
       p.petBuildCard = card

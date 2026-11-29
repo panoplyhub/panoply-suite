@@ -233,6 +233,7 @@ Cat.WORDS = {
   guideSource = "forever guide source leveling added switch",
   partyQuestChat = "forever party chat announce tell say group objectives quest progress ready hand in loot",
   questRecorderNotice = "forever record save new zone skyborne chat",
+  questArea = "forever quest area shaded region objectives arrow map",
   profiles = "save load switch character account share",
   bagReplaceDefault = "backpack b key",
   bagColumns = "wide width slots",
@@ -371,7 +372,8 @@ Cat.PAGES = {
       { key = "route", title = "Your route", rows = {
           R("autoExtendPlan", "Keep planning"),
           R("guideRouteSteps", "Steps in the route list"),
-          R("dropOnReplan", "Offer to drop unused quests after Replan") } },
+          R("dropOnReplan", "Offer to drop unused quests after Replan"),
+          R("cleanupPopups", "Ask before cleaning up leftovers") } },
       -- Nov 2026 (step 7): on WoW Forever the guide is PanoplyGuide's; this is the switch between its leveling guide and an added guide
       { key = "source", title = "Guide source (WoW Forever)", exists = function() return Panoply.PanoplyGuideEngine ~= nil and Panoply.PanoplyGuideEngine:Present() end, rows = {
           R("guideSource", "Guide source"),
@@ -406,7 +408,7 @@ Cat.PAGES = {
           R("windowFadeAlpha", "How faded") } },
       { key = "arrow", title = "Arrow",
         rows = { R("arrowShown", "Show the arrow"), R("arrowScale", "Arrow size"), R("arrowLocked", "Lock the arrow"), R("hideArrowInCombat", "Hide the arrow in combat"),
-          R("corpseArrow", "Corpse arrow when you die"), R("blizzWaypoint", "Game's map pin as well"),
+          R("corpseArrow", "Corpse arrow when you die"), R("blizzWaypoint", "Game's map pin as well"), R("questArea", "Point at the quest's area"),
           btn("action:arrowResetPos", "Move the arrow back to the top", "Puts the arrow back at the top of the screen.", function() call("Arrow", "ResetPosition") end) },
         advanced = { R("arrowAlpha", "How solid the arrow is") } },
       { key = "tracker", title = "Quest tracker", module = "questTracker",
@@ -444,7 +446,7 @@ Cat.PAGES = {
             function() if Panoply.Map and Panoply.Map.Instances then Panoply.Map.Instances:Toggle() end end) } },
       { key = "mapconn", title = "Connections", exists = function() return Panoply.Modules.byKey.map ~= nil end,
         text = "Where the zones join: exits, boats, zeppelins, the tram, portals and flight points. How they look: Look of the map > Connections.",
-        rows = { mapRow("mapExits", "Zone exits"), mapRow("mapBoats", "Boats"), mapRow("mapZeppelins", "Zeppelins"), mapRow("mapTram", "Trams"),
+        rows = { mapRow("mapExits", "Zone exits"), mapRow("mapBoats", "Boats"), mapRow("mapZeppelins", "Zeppelins"), mapRow("mapBoatTimer", "Boat and zeppelin countdown"), mapRow("mapTram", "Trams"),
           mapRow("mapPortals", "Portals"), mapRow("mapFlight", "Flight points you know"), mapRow("mapFlightUnseen", "Flight points not seen yet") } },
       { key = "mapinfo", title = "Info icons", exists = function() return Panoply.Modules.byKey.map ~= nil end,
         text = "Dungeon and raid entrances and graveyards. How they look: Look of the map > Info icons.",

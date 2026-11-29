@@ -4,11 +4,11 @@
 ## Author: Panoply Suite
 ## X-Publisher: Ostrowski Holdings LLC
 ## IconTexture: Interface\AddOns\PanoplySuite\Media\Shield
-## Version: 0.9.9.6
+## Version: 0.9.9.7
 ## DefaultState: enabled
 ## X-License: GPL-3.0-only (see LICENSE and NOTICE.md)
 ## OptionalDeps: PanoplySuite_QuestData, PanoplySuite_RouteData, Hearthpath_Data, PanoplySuite_Data, Hearthpath
-## SavedVariables: PanoplySuiteDB, PanoplySuiteAuctionDB, PanoplySuiteReportsDB, PanoplySuiteSpotsDB, PanoplySuitePetLogDB, PanoplySuiteProbeDB, PanoplySuiteFavoritesDB, PanoplyGuideDB, PanoplyGuideRecorderDB
+## SavedVariables: PanoplySuiteDB, PanoplySuiteAuctionDB, PanoplySuiteReportsDB, PanoplySuiteSpotsDB, PanoplySuitePetLogDB, PanoplySuiteProbeDB, PanoplySuiteFavoritesDB, PanoplySuiteBoatTimerDB, PanoplyGuideDB, PanoplyGuideRecorderDB
 ## SavedVariablesPerCharacter: PanoplySuiteCharDB, PanoplySuiteRotationsDB, PanoplyGuideCharDB, PanoplyGuideRecorderCharDB
 ## X-Flavor: fallback
 ## ExcludeLoadGameType: standard, tbc, wrath, cata, mists, plunderstorm, wowhack
@@ -566,6 +566,7 @@ Engine\ProfPlans.lua
 Engine\ProfCamp.lua
 Engine\Sync.lua
 Engine\DropQuests.lua
+Engine\GuideCleanup.lua
 Engine\Automation.lua
 Engine\Pace.lua
 Engine\Travel.lua
@@ -577,6 +578,8 @@ Engine\DeathLog.lua
 Engine\QuestRecorder.lua
 Engine\NoGuide.lua
 Engine\PanoplyGuideEngine.lua
+Engine\QuestArea.lua
+Engine\QuestAreaProbe.lua
 Engine\Guides.lua
 Data\Guides\Index.lua
 Data\Guides\Alliance.lua
@@ -590,6 +593,7 @@ Engine\PanoplyGuideVoice.lua
 Engine\GuidePicker.lua
 Engine\PanoplyGuideParty.lua
 Engine\PartnerHold.lua
+Engine\Plans.lua
 UI\Skin.lua
 UI\Controls.lua
 UI\Sections.lua
@@ -620,6 +624,7 @@ UI\Help.lua
 UI\WhatsNew.lua
 UI\Profiles.lua
 UI\DropDialog.lua
+UI\GuideCleanup.lua
 UI\Minimap.lua
 UI\Trail.lua
 UI\Trip.lua
@@ -630,8 +635,10 @@ UI\GuideParts.lua
 Modules\Merchant\Merchant.lua
 Modules\Merchant\Restock.lua
 Modules\Bags\Store.lua
+Modules\Bags\Categories.lua
 Modules\Glow\Glow.lua
 Modules\Bags\Bags.lua
+Modules\Bags\GuildBank.lua
 Modules\Gathering\Gathering.lua
 Modules\ProfWindow\ProfWindow.lua
 Modules\Waypoints\Waypoints.lua
@@ -639,6 +646,12 @@ Modules\QuestPins\QuestPins.lua
 Modules\QuestPins\QuestTips.lua
 Modules\QuestPins\QuestParty.lua
 Modules\Auctions\Prices.lua
+Modules\Disenchant\Data.lua
+Modules\Disenchant\Core.lua
+Modules\Disenchant\Tooltip.lua
+Modules\CraftValue\Core.lua
+Modules\CraftValue\Window.lua
+Modules\CraftValue\Tooltip.lua
 Modules\Auctions\Auctions.lua
 Modules\Auctions\Trade.lua
 Modules\Auctions\Panel.lua
@@ -700,6 +713,7 @@ Modules\Map\Map.lua
 Modules\Map\Window.lua
 Modules\Map\Bar.lua
 Modules\Map\Icons.lua
+Modules\Map\BoatTimer.lua
 Modules\Map\Instances.lua
 Modules\Map\Places.lua
 Modules\Map\Navigate.lua
@@ -710,6 +724,7 @@ Modules\Map\Extras.lua
 Modules\Map\Rares.lua
 Modules\Map\Fog.lua
 Modules\Map\Find.lua
+Modules\Map\NavData.lua
 Modules\Map\Page.lua
 Modules\Threat\Threat.lua
 Modules\ClassGear\Hints.lua
@@ -727,10 +742,12 @@ Modules\Legacy\Page.lua
 Modules\AtLevel\AtLevel.lua
 Modules\AtLevel\Page.lua
 UI\Misc.lua
+Modules\Bags\Page.lua
 UI\AlertSources.lua
 UI\PaceMark.lua
 UI\LevelCard.lua
 UI\ReportCopy.lua
+UI\Plans.lua
 Core\SelfTest.lua
 Core\Slash.lua
 Core\Bootstrap.lua

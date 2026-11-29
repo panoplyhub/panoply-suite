@@ -941,7 +941,7 @@ function ST:OldPlanLine(slot)
   local p = self:OldTracked(slot)
   if not p then return nil end
   local again = #self:ReadyMade(p.class) > 0 and "Pick a build again." or "Plan again: click talents in the order you want them."
-  return ("Your plan \"%s\" was made for the old talent trees, before WoW Forever changed them, so it is not used. %s"):format(p.name or p.key, again)
+  return ("Your plan \"%s\" was made for the old talent trees, before WoW Forever changed them, so it is not used. %s"):format(self:ShownName(p.name or p.key), again)
 end
 
 -- 0.9.9.4 (no PanoplyGuide talent guides): the line shown while a class has no suggested build and no plan is followed; nil otherwise
@@ -1257,7 +1257,7 @@ function ST:Export(plan)
     local tal = T.byId[id]
     parts[#parts + 1] = tal.tab .. LETTERS:sub(tal.letter, tal.letter)
   end
-  local name = (plan.name or "Plan"):gsub("[:|\n]", " ")
+  local name = (self:ShownName(plan.name) or "Plan"):gsub("[:|\n]", " ")
   local body = ("%s:%s:%s:%s"):format(self:PlanTag(plan.class), plan.class, name, table.concat(parts))
   return body .. ":" .. ST.Checksum(body)
 end

@@ -116,7 +116,8 @@ function G:PlanFor(profName)
   -- 0.9.5 (phase 4B): each profession has its own plan (Engine/ProfPlans.lua); the old global choice is where it starts
   local strategy = (Panoply.ProfPlans and Panoply.ProfPlans:Strategy(profName)) or (Panoply.db and Panoply.db.profStrategy) or "cheapest"
   local spec = Panoply.cdb and Panoply.cdb.profSpec and Panoply.cdb.profSpec[profName] or ""
-  local key = table.concat({ profName, rank or 0, max or 0, strategy, spec, S.level or 1, P:CurrentSkill("Mining") and 1 or 0 }, "|")
+  -- (and what you have: a plan from your skill starts with it, and its shopping list takes it off; G:StockSig)
+  local key = table.concat({ profName, rank or 0, max or 0, strategy, spec, S.level or 1, P:CurrentSkill("Mining") and 1 or 0, self:StockSig(profName) }, "|")
   local c = self.plans[profName]
   if c and c.key == key then return c.plan end
   local plan = P:PlanForPlayer(profName, "current", 300, { strategy = strategy })
@@ -125,6 +126,32 @@ function G:PlanFor(profName)
 end
 
 function G:Invalidate() self.plans = {} end
+
+-- Your stock of everything a crafting profession's recipes use, as one string (with the Include bank switch): the plan is worked
+-- out again when it changes. "" for gathering and fishing (their plans use no materials).
+function G:StockSig(profName)
+  local prof = PD[profName]
+  if not (prof and prof.kind == "crafting") then return "" end
+  local ids = prof._stockIds
+  if not ids then
+    local seen = {}
+    ids = {}
+    for _, r in ipairs(prof.recipes or {}) do
+      for id in pairs(r.reagents or {}) do if not seen[id] then seen[id] = true ids[#ids + 1] = id end end
+      if r.makes and not seen[r.makes] then seen[r.makes] = true ids[#ids + 1] = r.makes end
+    end
+    table.sort(ids)
+    prof._stockIds = ids
+  end
+  local P = PR()
+  local out = { P:IncludeBank() and "B" or "b" }
+  local bankOf = P:BankReader()
+  for _, id in ipairs(ids) do
+    local n = P:Stock(id, bankOf)
+    if n > 0 then out[#out + 1] = id .. "=" .. n end
+  end
+  return table.concat(out, ",")
+end
 
 -------------------------------------------------------------------------------
 -- Step helpers
@@ -234,8 +261,15 @@ local function limitedAt(v, all, list, old)
   return false
 end
 
+-- the first words of a Use what you have step's explanation: the materials and where they are
+G.USE_WHY = "You already have the materials: %s. This recipe still gives skill, so use them up before you buy anything."
+-- on a step that gets a material while Include bank is off: what the bank and the mail hold ("5 more in bank, 4 in mail")
+G.BANK_NOTE = "You have %s; turn on Include bank on the Professions page to count it."
+
+-- where: "stock" (materials: what counts with the Include bank switch, PR:Stock), "bags", or "all" (anything you own anywhere:
+-- a rank book, a recipe)
 local function haveGoal(id, count, where, label)
-  return { type = "have", itemID = id, count = count, where = where or "all", label = label or PD.ItemName(id) }
+  return { type = "have", itemID = id, count = count, where = where or "stock", label = label or PD.ItemName(id) }
 end
 
 local function profSkillGoal(profName, to, made)
@@ -252,7 +286,7 @@ end
 local Goals = Panoply.Goals
 Goals.eval.have = function(g, s)
   local n
-  if g.where == "bags" then n = PR():HaveInBags(g.itemID) else n = PR():Have(g.itemID) end
+  if g.where == "bags" then n = PR():HaveInBags(g.itemID) elseif g.where == "all" then n = PR():Have(g.itemID) else n = PR():Stock(g.itemID) end
   g.current = n
   g.text = ("%s: %d/%d"):format(g.label or PD.ItemName(g.itemID), math.min(n, g.count), g.count)
   return n >= (g.count or 1) and Goals.DONE or Goals.TODO
@@ -348,8 +382,10 @@ function G:AddMaterialSteps(out, profName, prof, need, ctx, depth)
   local later = {}
   for _, id in ipairs(ids) do
     local n = need[id]
-    local have, bags = P:Have(id), P:HaveInBags(id)
+    -- your stock: the bags; with Include bank on, the bank and the mail too (then "Take N from your bank or mailbox")
+    local have, bags, bank, mail = P:Stock(id)
     local name = PD.ItemName(id)
+    local out0, later0 = #out, #later
     if have >= n then
       if bags < n then
         local st = self:NewStep(profName, "profbank", "bank:" .. id, ("Take %d x %s from your bank or mailbox"):format(n - bags, name),
@@ -369,7 +405,7 @@ function G:AddMaterialSteps(out, profName, prof, need, ctx, depth)
       local mk = P:Maker(prof, id)
       if mk and c.how ~= "craft" and P:Usable(profName, prof, mk, ctx) then
         local crafts, enough = math.ceil(missing / (mk.count or 1)), true
-        for rid, rn in pairs(mk.reagents or {}) do if P:Have(rid) < rn * crafts then enough = false end end
+        for rid, rn in pairs(mk.reagents or {}) do if P:Stock(rid) < rn * crafts then enough = false end end
         if enough then c = { how = "craft", recipe = mk } end
       end
       if c.how == "craft" and depth < 3 then
@@ -474,6 +510,20 @@ function G:AddMaterialSteps(out, profName, prof, need, ctx, depth)
         end
         st.alt, st.auction, st.auctionWhere = ah, ah, ah and ahWhere or "guard"
         out[#out + 1] = st
+      end
+      -- notes on the steps that get this material: what your bank and mail hold while Include bank is off (not counted), and
+      -- what your other characters hold (never counted)
+      local notes = {}
+      local elsewhere = (not P:IncludeBank()) and P.ElsewhereText(bank, mail) or nil
+      if elsewhere then notes[#notes + 1] = G.BANK_NOTE:format(elsewhere) end
+      for i, a in ipairs(P:AltNotes(id, name)) do if i <= 3 then notes[#notes + 1] = a.text .. "." end end
+      if #notes > 0 then
+        local note = table.concat(notes, " ")
+        local function add(st)
+          if st.goals[1] and st.goals[1].itemID == id then st.why = ((st.why and st.why ~= "") and (st.why .. " ") or "") .. note; st.stockNote = note end
+        end
+        for i = out0 + 1, #out do add(out[i]) end
+        for i = later0 + 1, #later do add(later[i]) end
       end
     end
   end
@@ -730,6 +780,9 @@ function G:BuildFor(profName)
   local r = sg.option
   if not P:KnowsRecipe(profName, r) then for _, st in ipairs(self:RecipeSteps(profName, r, pos)) do out[#out + 1] = st end end
   local crafts = math.max(1, math.ceil((P:ExpectedCrafts(profName, r, rank, nextTo) or sg.count) - 0.05))
+  -- a Use what you have stretch: never more crafts than your stock pays for
+  local use = sg.useStock and true or false
+  if use then crafts = (rank == sg.from and nextTo == sg.to and sg.count) or math.max(1, math.min(crafts, sg.count or crafts)) end
   for id, n in pairs(r.reagents or {}) do need[id] = (need[id] or 0) + n * crafts end
   self:AddMaterialSteps(out, profName, prof, need, ctx)
   for _, st in ipairs(toolCrafts) do out[#out + 1] = st end
@@ -739,7 +792,14 @@ function G:BuildFor(profName)
   local where = r.focus and (" at " .. (r.focus == "anvil" and "an anvil" or r.focus == "forge" and "a forge" or "a cooking fire")) or ""
   local why = ("Open your %s window%s and %s %s %d times."):format(profName, where, r.target and "cast" or "craft", r.target and r.name or made, crafts)
   if r.target then why = why .. " Enchant your own " .. r.target:lower() .. " each time (it just replaces the old enchant)." end
-  local st = self:NewStep(profName, "profcraft", "seg:" .. r.name .. ":" .. sg.to, title, why)
+  if use then
+    -- the section's name in the headline (the guide window, its Profession line and the tracker all show the headline), and the
+    -- bag counts of each material before the usual words
+    title = P.USE_TITLE .. ": " .. title
+    why = G.USE_WHY:format(P:StockMatsText({ option = r, count = crafts })) .. " " .. why
+  end
+  local st = self:NewStep(profName, "profcraft", (use and "use:" or "seg:") .. r.name .. ":" .. sg.to, title, why)
+  st.useStock = use or nil
   Panoply.cdb.profMade = Panoply.cdb.profMade or {}
   local mkKey = r.makes
   local seg = Panoply.cdb.profSegment or {}
@@ -940,6 +1000,8 @@ function G:Register()
     if Panoply.db and PR():LearnedFromText(msg) then G:Schedule("learned") end
   end)
   Panoply:Listen("PROF_KNOWLEDGE", function() G:Schedule("window") end)
+  -- the bank was saved again (closed, or changed while open): with Include bank on it is stock
+  Panoply:Listen("INVENTORY_CHANGED", function(what) if what == "bank" and Panoply.db and PR():IncludeBank() then G:Schedule("bank") end end)
   Panoply:Listen("PLAN_FINISHED", function() G:Schedule("plan") end)
   Panoply:Listen("STEPS_CHANGED", function() if Panoply.db and not G.refreshing then G:Schedule("steps") end end)
 end
@@ -949,6 +1011,15 @@ Panoply.optionHooks.profGuide = function()
   if Panoply.cdb then Panoply.cdb.activeGuide = G.MODE_TO_GUIDE[Panoply.db.profGuide] or "both" end
   G:Refresh("mode")
   if G:Active() ~= "professions" and Panoply.Engine then Panoply.Engine:Check() end
+end
+-- Include bank switched (the Professions page or the profession window): every plan, the page and the window count again
+Panoply.optionHooks.profIncludeBank = function()
+  G:Invalidate()
+  local PUI = Panoply.ProfUI
+  if PUI then PUI.scratch = nil end
+  G:Refresh("bank")
+  local PW = Panoply.ProfWindow
+  if PW and PW.Refresh then PW:Refresh() end
 end
 -- 0.9.5 (phase 4B): the global choice set any way (settings, slash, a profile) sets every profession's own plan too
 Panoply.optionHooks.profStrategy = function(v) if Panoply.ProfPlans then Panoply.ProfPlans:ApplyStrategyToAll(v) end G:Invalidate(); G:Refresh("strategy") end

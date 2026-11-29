@@ -891,6 +891,10 @@ function Probe:Slash(arg)
     if rec then Panoply:Print("Probe of " .. tostring(key) .. ":") end
     for _, l in ipairs(self:Lines(rec)) do Panoply:Print(l) end
     return
+  elseif arg:find("^questarea") then
+    -- Nov 28 2026: one quest's area on WoW Forever (Engine/QuestAreaProbe.lua); asks and prints, keeps nothing
+    if Panoply.QuestArea and Panoply.QuestArea.Probe then Panoply.QuestArea:Probe(arg:match("^questarea%s*(.*)$")) end
+    return
   elseif arg == "clear" or arg == "forget" then
     _G.PanoplySuiteProbeDB = nil
     Panoply:Print("The probe's saved answers are forgotten.")

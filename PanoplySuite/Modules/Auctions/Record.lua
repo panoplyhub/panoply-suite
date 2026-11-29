@@ -20,6 +20,8 @@
 --                         auction houses is yours. Read only use of the scan; at most R.HOUSE_KEEP realm-factions. 0.9.9.5: Hub matches
 --                         by faction and the realm is a label: with no realm name from the game (WoW Forever since 1.60.1) the key is
 --                         "-Faction" and realm is "", and the fingerprint is saved all the same.
+--   vendorDeals[realm-faction]  (0.9.9.7) the auctions below the vendor price of the last scan, for the Vendor tab after a reload
+--                         (written and read by Auctions.lua; forgotten with the scans). realmless: Prices.lua.
 --   rec[realmGroup][character] = { f = faction, seen = time, mail = { "subject|minute" ... },
 --                                  listed / sold / bought / unsold = { "csv row", ... } }
 -- Rows are text, not tables: a Lua table per item costs several times more in the saved file and in memory.
@@ -1110,6 +1112,9 @@ function R.ForgetScans()
   for k in pairs(R.OldSnaps() or {}) do if not seen[k] then n = n + 1 end end
   P.DB().agg = {}
   P.DB().house = nil
+  -- 0.9.9.7: the vendor deals kept from the last scan go with the scans they came from (Auctions.lua, vendorDeals)
+  P.DB().vendorDeals = nil
+  Auc.savedDeals = nil
   if P.DB().snaps ~= nil then P.DB().snaps = {} end
   Panoply:Fire("AUCTION_RECORD_CHANGED", "scan")
   return n

@@ -1,7 +1,8 @@
 -- Map module, the toolbar on the world map (bottom edge of the map window).
 --   [grip] [zone name v] [Levels 30 to 45] [You 30.4, 72.6] [Cursor 54.2, 17.6]     [search] [Places v] [Layers v] [Dungeons]
 -- The zone name opens the jump menu (continent tabs and a grid of zones). Layers switches the icon
--- groups and the other Panoply Suite layers. Places switches the trainers, services, vendors and stations. Go to opens the search window
+-- groups and the other Panoply Suite layers. Places switches the trainers, services, vendors and stations, and its search box finds
+-- the nearest of any kind of place or the nearest seller of an item (NavData.lua; the list opens in Go to). Go to opens the search window
 -- (Navigate.lua: the magnifier). Dungeons opens the instance map window. Every width is measured, so nothing overlaps at
 -- 1.3x text or in the small map window; what does not fit is dropped (level range first, then your
 -- coordinates, then the cursor's).
@@ -125,7 +126,8 @@ function B:Create()
   f.you = text(f, 12)
   f.cur = text(f, 12)
   f.layers = Skin.Button(f, "Layers", 80, 26, function(self) B:OpenLayers(self) end, "Layers", "Choose which icons Panoply Suite adds to the map.")
-  f.places = Skin.Button(f, "Places", 80, 26, function(self) B:OpenPlaces(self) end, "Places", "Choose which trainers, services, vendors and crafting stations show on the map and the minimap.")
+  f.places = Skin.Button(f, "Places", 80, 26, function(self) B:OpenPlaces(self) end, "Places",
+    "Choose which trainers, services, vendors and crafting stations show on the map and the minimap. The search box at the top finds the nearest of any kind of place, or who sells an item.")
   f.go = Skin.IconButton(f, "Search", 26, function() if M.Navigate then M.Navigate:Toggle() end end, "Go to a place",
     "Type a place and the arrow takes you there: towns, dungeons, trainers, the auction house, flight masters. Save favourites, set a Home, add stops.")
   f.dungeons = Skin.Button(f, "Dungeons", 90, 26, function() if M.Instances then M.Instances:Toggle() end end, "Dungeon and raid maps",
@@ -521,6 +523,19 @@ function B:OpenPlaces(owner)
       f:Hide()
       if M.FavWindow then M.FavWindow:Open() end
     end, "Favorites", "Every map favorite you saved: this zone or all zones, by name or by distance. Click one to see it on the map or to go there.")
+    -- the search: a kind of place or an item, as you type; Enter and "Nearest" take the first match, Esc closes the menu
+    f.search = Skin.Input(f, 150, 24, B.SEARCH_HINT)
+    f.search:SetScript("OnTextChanged", function(box)
+      if box.placeholder then if (box:GetText() or "") == "" then box.placeholder:Show() else box.placeholder:Hide() end end
+      if f:IsShown() then B:LayoutPlaces(f) end
+    end)
+    f.search:SetScript("OnEnterPressed", function() B:PlacesNearest() end)
+    f.search:SetScript("OnEscapePressed", function(box) box:ClearFocus() Skin.Popups:Close(f) end)
+    f.nearest = Skin.Button(f, "Nearest", 70, 24, function() B:PlacesNearest() end, "Nearest",
+      "Points the arrow at the closest match of what you typed, and lists the next closest in the Go to window. Type a kind of place (cooking trainer, inn, mailbox) or an item a vendor sells.")
+    f.found, f.foundHeads = {}, {}
+    f.foundNote = text(f, 12, Skin.colors.inkSoft)
+    f.foundNote:Hide()
     f:Hide()
     Skin.Popups:Adopt(f)
     self.placesMenu = f
@@ -529,6 +544,81 @@ function B:OpenPlaces(owner)
   if Skin.Popups:Reopening(f, owner) then return f end
   if f:IsShown() then f:Hide() return f end
   f.panoplyOwner = owner
+  if (f.search:GetText() or "") ~= "" then f.search:SetText("") end      -- a fresh menu each time
+  if f.search.placeholder then f.search.placeholder:Show() end
+  self:LayoutPlaces(f)
+  f:ClearAllPoints()
+  f:SetPoint("BOTTOMRIGHT", owner, "TOPRIGHT", 0, 6)    -- the bar is at the bottom of the screen: open upward
+  f:Show()
+  return f
+end
+
+B.SEARCH_HINT = "Find a place or an item"
+B.SEARCH_MIN_W = 236       -- the menu is at least this wide inside, so the search box and its results have room
+B.FOUND_H = 24             -- a row of the search's results
+B.FOUND_PLACES, B.FOUND_ITEMS = 5, 5
+
+-- what the search box found for its text now: { q, places = { kinds }, items = { items } } (NavData.lua), or nil for an empty box
+function B:PlacesFound()
+  local f = self.placesMenu
+  local ND = M.NavData
+  local txt = f and f.search and f.search:GetText() or ""
+  if not ND or txt:gsub("%s+", "") == "" then return nil end
+  return ND:Search(txt, B.FOUND_PLACES, B.FOUND_ITEMS)
+end
+
+local function pickOf(res, i)
+  if not res then return nil end
+  local k = res.places[i]
+  if k then return { kind = k.kind, label = k.label } end
+  local it = res.items[i - #res.places]
+  if it then return { item = it.itemId, label = it.name } end
+  return nil
+end
+
+-- "Nearest", and Enter in the search box: the arrow goes to the closest one of the first match (Navigate.lua N:GoNearest)
+function B:PlacesNearest()
+  local f = self.placesMenu
+  if not (f and M.Navigate) then return false end
+  local res = self:PlacesFound()
+  if not res then
+    if f.search.SetFocus then f.search:SetFocus() end      -- nothing typed yet: the box is where to start
+    return false
+  end
+  local pick = pickOf(res, 1)
+  if not pick then Panoply:Print(("Nothing matches \"%s\"."):format(f.search:GetText() or "")) return false end
+  f.search:ClearFocus()
+  Skin.Popups:Close(f)
+  return M.Navigate:GoNearest(pick)
+end
+
+-- a click on a result: the nearest few of it are listed in the Go to window (Navigate.lua N:ShowPick); nothing is set yet
+function B:PlacesPick(pick)
+  local f = self.placesMenu
+  if not (f and pick and M.Navigate) then return false end
+  f.search:ClearFocus()
+  Skin.Popups:Close(f)
+  return M.Navigate:ShowPick(pick) ~= nil
+end
+
+local function foundRow(f)
+  local r = CreateFrame("Button", nil, f)
+  r:SetHeight(B.FOUND_H)
+  r.hl = r:CreateTexture(nil, "BACKGROUND"); r.hl:SetAllPoints(r)
+  local a = Skin.colors.accent
+  r.hl:SetColorTexture(a[1], a[2], a[3], 0.14); r.hl:Hide()
+  r.name = text(r, 12)
+  r.what = text(r, 11, Skin.colors.inkSoft)
+  Skin.Tooltip(r, "Show the nearest", "Lists the nearest ones in the Go to window, closest first. Enter or the Nearest button points the arrow at the closest match straight away.")
+  r:SetScript("OnEnter", function(self) self.hl:Show() if self.panoplyShowTip then self.panoplyShowTip() end end)
+  r:SetScript("OnLeave", function(self) if not self.first then self.hl:Hide() end if _G.GameTooltip then GameTooltip:Hide() end end)
+  r:SetScript("OnClick", function(self) B:PlacesPick(self.pick) end)
+  return r
+end
+
+-- Lays the menu out: the Favorites button, the search box and "Nearest", then the switches; while there is text in the search box
+-- its results take the place of the switches (PLACES, then ITEMS).
+function B:LayoutPlaces(f)
   local pad, gap = 12, 6
   local content = f.area.content
   local y, wmax, nh = 0, 0, 0
@@ -577,18 +667,87 @@ function B:OpenPlaces(owner)
   if not sh or sh <= 0 then sh = 768 end
   local below = gap + 24 + pad                       -- the button under the list and the bottom margin
   local tall = math.max(180, math.min(self.PLACES_MAX_H, sh - 150))
-  local viewH = math.min(contentH, tall - pad - below - favTop)
+  -- the search row: the box, and "Nearest" at its right
+  local nw = Skin.FitButton(f.nearest, 60, 120)
+  -- wide enough for the words in the empty box at any text size (measured), and never narrower than B.SEARCH_MIN_W
+  local hintW = 0
+  if f.search.placeholder then
+    f.search.placeholder:SetText(B.SEARCH_HINT)
+    hintW = math.ceil(Skin.TextWidth(f.search.placeholder) * 1.04) + 3 + 24 + 8
+  end
+  wmax = math.max(wmax, B.SEARCH_MIN_W, hintW + gap + nw)
+  local searchTop = 24 + gap
+  local top = pad + favTop + searchTop
+  local viewH = math.min(contentH, tall - top - below)
   local scrolls = contentH > viewH + 0.5
   local areaW = wmax + (scrolls and 12 or 0)
-  f.area:ClearAllPoints(); f.area:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -(pad + favTop))
+  f.search:ClearAllPoints(); f.search:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -(pad + favTop))
+  f.search:SetWidth(areaW - nw - gap)
+  f.nearest:ClearAllPoints(); f.nearest:SetPoint("TOPLEFT", f, "TOPLEFT", pad + areaW - nw, -(pad + favTop))
+  local res = self:PlacesFound()
+  f.nearest:SetEnabledLook(res ~= nil and pickOf(res, 1) ~= nil)
+  -- the results of the search, in place of the switches
+  local ry, nr, nfh = 0, 0, 0
+  f.foundNote:Hide()
+  if res then
+    local function head(str)
+      nfh = nfh + 1
+      local h = f.foundHeads[nfh]
+      if not h then h = Skin.Label(f, 10, Skin.colors.gold) f.foundHeads[nfh] = h end
+      h:SetText(str)
+      if h.SetWordWrap then h:SetWordWrap(false) end
+      h:SetWidth(math.ceil(Skin.TextWidth(h) * 1.04) + 3)
+      h:ClearAllPoints(); h:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -(top + ry + (nfh > 1 and 4 or 0)))
+      h:Show()
+      ry = ry + (nfh > 1 and 4 or 0) + Skin.TextHeight(h) + 3
+    end
+    local function row(pick, what)
+      nr = nr + 1
+      local r = f.found[nr]
+      if not r then r = foundRow(f) f.found[nr] = r end
+      r.pick, r.first = pick, nr == 1
+      r.what:SetText(what or "")
+      local ww = what and what ~= "" and (math.ceil(Skin.TextWidth(r.what) * 1.04) + 3) or 0
+      r.what:SetWidth(ww)
+      r.what:ClearAllPoints(); r.what:SetPoint("RIGHT", r, "RIGHT", -4, 0)
+      if ww > 0 then r.what:Show() else r.what:Hide() end
+      Skin.Ellipsize(r.name, pick.label, areaW - ww - 4 - 4 - (ww > 0 and 8 or 0))
+      r.name:ClearAllPoints(); r.name:SetPoint("LEFT", r, "LEFT", 4, 0)
+      r:ClearAllPoints(); r:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -(top + ry))
+      r:SetSize(areaW, B.FOUND_H)
+      if r.first then r.hl:Show() else r.hl:Hide() end       -- the first match is the one Enter and "Nearest" take
+      r:Show()
+      ry = ry + B.FOUND_H
+    end
+    local ND = M.NavData
+    if #res.places > 0 then
+      head("PLACES")
+      for i, k in ipairs(res.places) do row(pickOf(res, i), ND.GROUP_LABEL[k.group or ""] or "Place") end
+    end
+    if #res.items > 0 then
+      head("ITEMS")
+      for i, it in ipairs(res.items) do
+        local n = it.sellers
+        row(pickOf(res, #res.places + i), n and (n == 1 and "1 seller" or ("%d sellers"):format(n)) or "Item")
+      end
+    end
+    if nr == 0 then
+      f.foundNote:SetText("No matches.")
+      f.foundNote:ClearAllPoints(); f.foundNote:SetPoint("TOPLEFT", f, "TOPLEFT", pad + 4, -(top + 4))
+      f.foundNote:Show()
+      ry = B.FOUND_H
+    end
+  end
+  for i = nr + 1, #f.found do f.found[i]:Hide() f.found[i].pick = nil end
+  for i = nfh + 1, #f.foundHeads do f.foundHeads[i]:Hide() end
+  f.area:ClearAllPoints(); f.area:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -top)
   f.area:SetSize(areaW, viewH)
   f.area:SetContentHeight(contentH)
   content:SetWidth(f.area:ContentWidth(contentH))
-  f.settings:ClearAllPoints(); f.settings:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -(pad + favTop + viewH + gap))
-  f:SetSize(areaW + 2 * pad, pad + favTop + viewH + below)
-  f:ClearAllPoints()
-  f:SetPoint("BOTTOMRIGHT", owner, "TOPRIGHT", 0, 6)    -- the bar is at the bottom of the screen: open upward
-  f:Show()
+  local bodyH = viewH
+  if res then f.area:Hide() bodyH = ry else f.area:Show() end
+  f.settings:ClearAllPoints(); f.settings:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -(top + bodyH + gap))
+  f:SetSize(areaW + 2 * pad, top + bodyH + below)
   return f
 end
 

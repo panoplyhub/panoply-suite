@@ -4,7 +4,7 @@ local ADDON, Panoply = ...
 Panoply = Panoply or {}
 
 Panoply.name    = "Panoply Suite"
-Panoply.version = "0.9.9.6"
+Panoply.version = "0.9.9.7"
 Panoply.prefix  = "HPATH1"          -- addon message prefix (<=16 chars)
 Panoply.debugLog = {}
 
@@ -176,8 +176,10 @@ Panoply.defaults = {
     autoExtendPlan = true,   -- when a plan runs out, plan the next few levels automatically
     autoReplan = true,       -- 0.7: re-plan when the plan no longer fits (abandon, level, moved, not offered)
     dropOnReplan = true,     -- 0.5.7: after Replan, offer to drop quests the new route doesn't use (asks first)
+    cleanupPopups = true,    -- 0.9.9.7 (NEW key): the guide asks by itself, one box at a time, before dropping a leftover quest or destroying its quest item (Engine/GuideCleanup.lua)
     syncPartner = "",        -- optional name; empty = any group member running Panoply Suite
     arrowShown = true,
+    questArea = true,        -- Nov 28 2026 (a NEW key): WoW Forever, near a quest's objectives the arrow points at the game's quest area (Engine/QuestArea.lua)
     blizzWaypoint = true,
     windowLocked = false,
     minimapButton = true,    -- the shield button on the minimap
@@ -213,6 +215,7 @@ Panoply.defaults = {
     profTracker = false,     -- floating profession-step tracker next to the guide. 0.9.5 phase 4L (spec 06a 2.6): off in the standard settings,
                              -- so "Start fresh" opens no window the other setup choices don't (an account that has it on keeps it)
     profPlanFrom = "current", -- Professions tab: plan from your current skill or "scratch"
+    profIncludeBank = false, -- "Include bank" (the Professions page and the profession window): off = only your bags count as stock
     questingMode = "guide",  -- no longer a choice: the levelling guide is always on (any saved value is set back to "guide" at load)
     questingAsked = false,   -- 0.7.1: saved name kept; the one-time note it belonged to is gone (0.9.7 hotfix)
     thanksSeen = false,      -- Step 2 A: the one-page thank-you (UI/Wizard.lua) was shown on this account; never again
@@ -222,6 +225,11 @@ Panoply.defaults = {
     -- Step 2 B: which lines the Home page shows (Home's gear); each opens its page in one click
     homeNext = true, homeNeeds = true, homeGold = true, homeBags = true, homeAuction = true,
     whatsNewSeen = nil,      -- Step 2 B: the version whose "What's new" note this account has seen (UI/WhatsNew.lua)
+    -- 0.9.9.7 bag overhaul (a NEW key, one table; Modules/Bags/Categories.lua reads it): outlines and slot colors on, items placed
+    -- only when asked, Panoply Suite's bank and guild bank windows on, the game's own windows off, the standard colors.
+    -- colors = { [category] = { r, g, b } } holds only the colors the player changed; custom = the categories the player added.
+    bagSettings = { outlines = true, slotColors = true, autoPlace = false, bankWindow = true, guildBankWindow = true, gameFrames = false,
+      preset = "standard", colors = {}, custom = {} },
   },
   char = {
     plan = nil,              -- serialized action list
@@ -250,6 +258,11 @@ Panoply.defaults = {
                              -- a section that is not here is closed, so every section starts closed
     notTaken = {},           -- Nov 13 2026: quests whose pick-up the guide moved past untaken (too hard then, or skipped): { [questID] = true };
                              -- their later Finish / Collect / Kill / Hand in goals stay hidden until the quest is in the log (Engine/Steps.lua)
+    cleanupDeclined = {},    -- 0.9.9.7 (NEW key): the leftover quests and quest items this character answered No about when the guide asked
+                             -- (Engine/GuideCleanup.lua): { ["q:<questID>"] = true, ["i:<itemID>"] = true }; never asked about again
+    -- 0.9.9.7 bag overhaul (a NEW key): the category this character gave each bag, bank bag and guild bank tab
+    -- ({ [container or tab] = category }), and the guild bank tabs' names as last seen (Modules/Bags/Categories.lua)
+    bagCategories = { bags = {}, bank = {}, guild = {}, guildNames = {} },
   },
 }
 

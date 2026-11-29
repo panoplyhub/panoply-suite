@@ -62,6 +62,8 @@ local function setRotation(tex, a)
   tex:SetTexCoord(ulx, uly, llx, lly, urx, ury, lrx, lry)
 end
 Arrow.SetRotation = setRotation
+-- The distance at which the pill reads "You are here" (StepText.Distance: under 10 yards); the arrow then stands straight up
+function Arrow.IsHere(yards) return type(yards) == "number" and yards < HERE_YARDS end
 
 -- Point at a spot picked by hand (the arrow buttons on the Professions tab). Cleared when you get
 -- there or the guide moves to another step.
@@ -357,8 +359,10 @@ function Arrow:Update()
   self.tex:SetVertexColor(col[1], col[2], col[3], 1)
   local dir = aimB or bearing
   local shown = bearing and d or aimD
-  if facing then
-    setRotation(self.tex, Nav.ArrowAngle(dir, facing))
+  -- "You are here" (the pill's own rule, StepText.Distance): the arrow stands straight up, it no longer turns to the last few yards
+  local angle = facing and ((bearing and Arrow.IsHere(d)) and 0 or Nav.ArrowAngle(dir, facing)) or nil
+  if angle then
+    setRotation(self.tex, angle)
     self.tex:Show()
   else
     self.tex:Hide()
@@ -366,13 +370,14 @@ function Arrow:Update()
   self.dist:SetText(Panoply.StepText.Distance(shown))
   self.last.yards, self.last.color = shown, col
   self.last.via = aimB and via or nil
-  self.last.angle = facing and Nav.ArrowAngle(dir, facing) or nil
+  self.last.angle = angle
   if Panoply.UI and Panoply.UI.UpdateArrow then pcall(Panoply.UI.UpdateArrow, Panoply.UI) end
 end
 
 -- WoW Forever with PanoplyGuide's engine: the direction and the distance are the ones PanoplyGuide's own (hidden) arrow would show:
 -- along its walking route, to the flight master or the dock of its travel plan, or straight at the target.
 Arrow.SEE_GUIDE = "See the guide"
+Arrow.IN_AREA = "You're in the area"   -- Nov 28 2026: standing in the game's area for the quest (Engine/QuestArea.lua)
 function Arrow:UpdatePanoplyGuide(t)
   local st, yards, angle, zone = Panoply.PanoplyGuideEngine:Sample()
   local function done() if Panoply.UI and Panoply.UI.UpdateArrow then pcall(Panoply.UI.UpdateArrow, Panoply.UI) end end
@@ -402,6 +407,19 @@ function Arrow:UpdatePanoplyGuide(t)
     return done()
   end
   self.last.stateText = nil
+  -- Nov 28 2026: near a quest's objectives, the game's own quest area (Engine/QuestArea.lua): in it, the words and no arrow; close
+  -- to it, the arrow points at its centre. Anywhere else (and with no area) the arrow is exactly as before.
+  local QA = Panoply.QuestArea
+  local how, aYards, aAngle
+  if QA and QA.ArrowAim then how, aYards, aAngle = QA:ArrowAim(st) end
+  self.last.inArea, self.last.areaAim = nil, nil
+  if how == "here" then
+    self.tex:Hide(); self.dist:SetText(Arrow.IN_AREA); self.last.inArea = true; self.last.yards = nil; self.last.target = nil
+    return done()
+  elseif how == "aim" then
+    yards, angle = aYards, aAngle
+    self.last.areaAim = true
+  end
   if st == "instruction" and not (yards and angle) then
     -- a flight, a boat, a portal or the hearthstone with nothing to walk to: the guide window says what to do
     self.tex:Hide(); self.dist:SetText(Arrow.SEE_GUIDE); self.last.target = nil
@@ -412,8 +430,10 @@ function Arrow:UpdatePanoplyGuide(t)
     return done()
   end
   local col = Skin.colors.arrowFar
-  if st == "arrived" or yards <= HERE_YARDS then col = Skin.colors.arrowHere elseif yards <= NEAR_YARDS then col = Skin.colors.arrowNear end
+  if (st == "arrived" and not self.last.areaAim) or yards <= HERE_YARDS then col = Skin.colors.arrowHere elseif yards <= NEAR_YARDS then col = Skin.colors.arrowNear end
   self.tex:SetVertexColor(col[1], col[2], col[3], 1)
+  -- arrived, or "You are here" on the pill: the arrow stands straight up instead of turning to the last few yards
+  if angle and (st == "arrived" or Arrow.IsHere(yards)) then angle = 0 end
   if angle then setRotation(self.tex, angle) self.tex:Show() else self.tex:Hide() end
   self.dist:SetText(Panoply.StepText.Distance(yards))
   self.last.yards, self.last.color, self.last.angle = yards, col, angle

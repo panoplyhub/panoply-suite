@@ -998,7 +998,8 @@ end)
 
 -------------------------------------------------------------------------------
 -- Notices about your reports (0.9.4): "Report queued" after a reload, "Report PS-0042 received" when the companion app has
--- recorded a ticket number, "PS-0042 was fixed in 0.9.5. Thank you." when it is fixed. Each is shown once (Core/Reports.lua
+-- recorded a ticket number, "PS-0042 was fixed in 0.9.5. Thank you." when it is fixed, "Reply to report PS-0042: ..." when a
+-- reply to the report has come (0.9.9.7; plain text only, see R.CleanReply). Each is shown once (Core/Reports.lua
 -- R:TakeNotices decides and remembers), all together in ONE small card at the next load, never a pile of windows.
 -------------------------------------------------------------------------------
 local NT = {}

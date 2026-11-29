@@ -2,7 +2,12 @@
 -- After a scan: every live auction whose BUYOUT is below what a vendor pays for the same items, so the player can buy it
 -- and sell it to a vendor at a profit. Profit = vendor price x count - buyout (a vendor sale has no auction house cut).
 -- Auctions with only a bid are never listed (a bid can be outbid); items the game gives no vendor price for are never listed.
--- The list is what the last scan kept (Auctions.lua, Auc.deals: replaced by every scan, in memory only, capped).
+-- The list is what the last scan kept (Auctions.lua, Auc.deals: replaced by every scan, capped).
+-- 0.9.9.7: the last scan's deals are saved (Auctions.lua, Auc.SavedDeals), so after a reload or on another character the tab
+-- still lists them, marked as the last scan's. A saved deal has no position in the game's list, so it is never bought: Buy
+-- (the button reads "Scan to buy") refuses and asks for a new scan; nothing is sent. The empty states say which of these it is:
+-- no scan yet, a scan with no auction below the vendor price, deals that are all under the "Hide deals under" amount, deals
+-- that are all bought, or a scan that could not be compared with vendor prices.
 -- Nothing here scans or buys by itself: the game window's own Scan button fills the list. Buying is two clicks, one purchase
 -- per click: Buy selects the row, Confirm buy re-checks that the auction at that position is still the same item, count and
 -- buyout, and only then sends ONE purchase (Trade.lua T:BuyClick / T:ConfirmBuy). A bought row leaves the list; the list is
@@ -19,6 +24,9 @@ local D = {}
 Auc.Vendor = D
 D.ROW_H = 30
 D.MAIL = "Bought items arrive by mail: buy, then the mailbox, then any vendor."
+D.IDLE = "One click, one auction: Buy, then Confirm buy."
+D.IDLE_SAVED = "This list is from your last scan. Scan again to buy."
+D.RESCAN = "Scan again before buying: this list is from your last scan."
 D.WHY = {
   stale = "That auction has changed. Scan again.", yours = "That is your own auction.", ["not armed"] = "Click Buy first.",
   busy = "A request is still on its way.", refused = "That click could not send the purchase.",
@@ -34,9 +42,13 @@ function D.HideUnder()
   return c or 10
 end
 
+-- The deals to show: this session's scan, else the ones saved from the last scan of this realm + faction (0.9.9.7).
+function D.Deals()
+  return Auc.deals or (Auc.SavedDeals and Auc.SavedDeals()) or nil
+end
 -- The rows to show, best profit first, the hidden count, the total profit of the rows shown, and the scan record.
 function D.Rows()
-  local deals = Auc.deals
+  local deals = D.Deals()
   if not deals then return nil, 0, 0, nil end
   local hide, rows, hidden, total = D.HideUnder(), {}, 0, 0
   for _, d in ipairs(deals.rows) do
@@ -51,13 +63,18 @@ end
 function D.Say(text, bad)
   local ui = D.ui
   if not ui then return end
-  if (text or "") == "" then text = "One click, one auction: Buy, then Confirm buy." bad = false end
+  if (text or "") == "" then
+    local deals = D.Deals()
+    text, bad = (deals and deals.saved and #deals.rows > 0) and D.IDLE_SAVED or D.IDLE, false
+  end
   ui.note:SetText(text)
   tint(ui.note, bad and "warn" or "inkSoft")
 end
 
 function D.RowClick(d)
   if not d then return end
+  -- 0.9.9.7: a deal saved from the last scan has no position in the game's list any more: nothing is sent, the player scans again
+  if d.saved then D.Say(D.RESCAN, true) D.Refresh() return end
   local modern = T.Kind() == "modern"
   local cur = T.buy
   local confirming = cur and cur.row == d and (cur.state == "armed" or cur.state == "quoted")
@@ -68,6 +85,8 @@ function D.RowClick(d)
       local qty = (cur and cur.qty) or d.count
       local paid = (cur and cur.quote and cur.quote.total) or d.buyout
       D.Say(("Bought %d x %s for %s. Collect it from the mailbox, then sell it to any vendor for %s."):format(qty, d.name or "item", money(paid), money(d.vendor * qty)))
+      -- the saved list loses the bought auction too, so it is not shown again after a reload
+      if Auc.SaveDeals and Auc.deals then pcall(Auc.SaveDeals, Auc.deals) end
     else
       D.Say(D.WHY[why] or tostring(why), true)
       if why == "stale" then d.stale = true end
@@ -90,7 +109,8 @@ end
 local function columns(rowW)
   local c, x = {}, rowW - 2
   x = x - 98; c.buy = { x, 98 }
-  x = x - 4 - 96; c.profit = { x, 96 }
+  -- 0.9.9.7: the profit column is 8 wider (the item name 8 narrower), so a profit in gold, silver and copper is not cut at 1.3x text
+  x = x - 4 - 104; c.profit = { x, 104 }
   x = x - 4 - 84; c.age = { x, 84 }
   x = x - 4 - 100; c.vendor = { x, 100 }
   x = x - 4 - 96; c.buyout = { x, 96 }
@@ -133,7 +153,8 @@ local function build(body, W, H)
     fs:SetText(text)
   end
   local ly = hy - 20
-  local listH = H - 2 * PAD - (-ly) - 40
+  -- 0.9.9.7: the list stops above the note in the footer (two lines, 16 to 48 from the bottom): a full list ran under it
+  local listH = H - 2 * PAD - (-ly) - 52
   ui.list = Auc.Panel.List(card, IW, listH, D.ROW_H, function(parent)
     local r = Auc.Panel.Row(parent)
     r.slot = U.ItemSlot(r, 24)
@@ -233,10 +254,39 @@ local function fillRow(r, d)
   r.age:SetText(V.Ago(age, true)); tint(r.age, age > P.OLD and "warn" or "inkSoft")
   r.profit:SetText(V.Signed(profit)); tint(r.profit, profit > 0 and "done" or "loss")
   local armed = mine and (cur.state == "armed" or cur.state == "quoted")
-  r.buy.label:SetText((mine and cur.state == "asking") and "Asking..." or armed and "Confirm buy" or "Buy")
+  r.buy.label:SetText(d.saved and "Scan to buy" or (mine and cur.state == "asking") and "Asking..." or armed and "Confirm buy" or "Buy")
   r.buy:SetSelected(armed and true or false)
   r.buy:SetEnabledLook(not (T:Busy() or (mine and cur.state == "asking")))
   r:SetSelected(armed and true or false)
+end
+
+-- 0.9.9.7: the words of the empty list: the heading, the text and which state it is. `deals` is the scan record (nil: no scan
+-- yet), `hidden` the deals the "Hide deals under" amount hides. The scan's own counts (deals.stats, Auctions.lua) tell an auction
+-- house with nothing below the vendor price from deals that are hidden or bought, and from a scan that could not be checked.
+function D.Empty(deals, hidden)
+  if not deals then
+    return "Scan first", "Panoply Suite needs a scan to know what is for sale. Click the Scan button on the auction window. Nothing is scanned or bought by itself.", "none"
+  end
+  local st = deals.stats
+  if hidden > 0 then
+    return "Only small deals in the last scan",
+      ("%d auction%s under the vendor price %s hidden: the profit is under %s. Lower \"Hide deals under\" to see %s."):format(hidden, hidden == 1 and "" or "s",
+        hidden == 1 and "is" or "are", money(D.HideUnder()), hidden == 1 and "it" or "them"), "small"
+  end
+  if (st and st.below > 0) or (not st and #deals.rows > 0) then
+    return "No deals left", "The deals of the last scan are bought. Scan again later: prices change all day.", "bought"
+  end
+  if st then
+    -- every auction with a buyout had no vendor price or could not be read: nothing was compared, so "no deals" would be a guess
+    local listed = st.read - st.bidOnly
+    if (listed > 0 and st.noVendor + st.errors >= listed) or (st.read == 0 and st.errors > 0) then
+      return "The last scan could not be checked",
+        "Panoply Suite could not compare the last scan with vendor prices, so it cannot say there are no deals. Scan again later.", "unchecked"
+    end
+  end
+  local read = (st and st.read > 0) and ("The last scan read %s auction%s: none"):format(Auc.Commas(st.read), st.read == 1 and "" or "s") or "In the last scan no auction"
+  return "No deals in the last scan",
+    read .. " is listed for less than a vendor pays. This auction house is priced at or above the vendor price. Deals go fast: scan again later.", "priced"
 end
 
 function D.Refresh()
@@ -245,6 +295,9 @@ function D.Refresh()
   local rows, hidden, total, deals = D.Rows()
   local list = rows or {}
   ui.list:Set(list, fillRow)
+  -- the resting note follows the list (a saved list says so), and "scan again" goes once a scan has replaced the saved list
+  local note = ui.note:GetText()
+  if note == D.IDLE or note == D.IDLE_SAVED or (note == D.RESCAN and not (deals and deals.saved)) then D.Say("") end
   -- last scan
   if deals then
     local age = math.max(0, P.Now() - deals.t)
@@ -255,18 +308,18 @@ function D.Refresh()
   end
   -- the line above the list
   if #list > 0 then
-    ui.sum:SetText(("%d auction%s you can buy and sell to a vendor. Profit if you buy them all: %s"):format(#list, #list == 1 and "" or "s", V.Signed(total)))
+    if deals.saved then
+      ui.sum:SetText(("From your last scan: %d auction%s under the vendor price, %s profit. Scan again to buy."):format(#list, #list == 1 and "" or "s", V.Signed(total)))
+    else
+      ui.sum:SetText(("%d auction%s you can buy and sell to a vendor. Profit if you buy them all: %s"):format(#list, #list == 1 and "" or "s", V.Signed(total)))
+    end
     ui.emptyHead:Hide(); ui.emptyText:Hide()
   else
     ui.sum:SetText("")
     ui.emptyHead:Show(); ui.emptyText:Show()
-    if not deals then
-      ui.emptyHead:SetText("Scan first")
-      ui.emptyText:SetText("Panoply Suite needs a scan to know what is for sale. Click the Scan button on the auction window. Nothing is scanned or bought by itself.")
-    else
-      ui.emptyHead:SetText("No deals in the last scan")
-      ui.emptyText:SetText(("No auction is listed for less than a vendor pays (deals under %s are hidden). Scan again later: prices change all day."):format(money(D.HideUnder())))
-    end
+    local head, text = D.Empty(deals, hidden)
+    ui.emptyHead:SetText(head)
+    ui.emptyText:SetText(text)
   end
   ui.hidden:SetText(hidden > 0 and ("%d smaller deal%s %s hidden"):format(hidden, hidden == 1 and "" or "s", hidden == 1 and "is" or "are") or "")
   local typed = ui.hide:GetText() or ""

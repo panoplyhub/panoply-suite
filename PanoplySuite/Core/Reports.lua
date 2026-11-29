@@ -9,6 +9,7 @@
 -- 0.9.4 (ticket pipeline, step 11): a saved report never carries the character's name, realm, race or class (R:Build scrubs
 -- every string in it); "feedback" is a third kind; R:ReloadNow reloads the UI outside combat only; the companion app's ticket
 -- file (PanoplySuite_Plans/Tickets.lua, global PanoplySuiteTickets) is read as untrusted data and turned into one-time notices.
+-- 0.9.9.7: a ticket may carry "reply", the latest reply written to the player; R.CleanReply makes it plain text before it is shown.
 local ADDON, Panoply = ...
 local R = Panoply.Reports or {}
 Panoply.Reports = R
@@ -310,13 +311,65 @@ end
 -- Tickets (0.9.4): the companion app cannot write saved variables while the game runs, so it writes
 -- Interface/AddOns/PanoplySuite_Plans/Tickets.lua, which sets ONE global when it loads:
 --   PanoplySuiteTickets = { format = 1, stamp = "...", tickets = { ["<report id>"] = { ticket = "PS-0042", n = 42,
---                           status = "new", fixedIn = "0.9.5" }, ... } }
+--                           status = "new", fixedIn = "0.9.5", reply = "..." }, ... } }
 -- It is untrusted data: anything that does not fit is ignored silently (never an error, never shown). The global may be absent.
+-- reply (0.9.9.7, optional; the format is still 1) is the latest reply written to the player for that ticket.
 -------------------------------------------------------------------------------
 R.TICKET_STATUS = { new = true, triaged = true, in_fix = true, fix_ready = true, fixed = true, wont_fix = true, duplicate = true }
 R.MAX_TICKETS, R.MAX_TICKET_ID, R.MAX_TICKET_TEXT, R.MAX_FIXED_IN = 500, 120, 16, 20
+R.MAX_REPLY = 280   -- characters: what the report server takes and the companion app writes
+R.MAX_REPLY_NOTICES = 1   -- replies in one notice card (one can be 280 characters, and the card must fit a 1024x668 screen
+                          -- with every other line it may hold); more wait for the next login, and all show in Reports & privacy
 
--- The valid entries of the file for the reports of THIS account only: { [report id] = { ticket, n, status, fixedIn } }.
+-- A reply as it may be shown: plain text, or nil when it is not text or nothing is left. It is text someone else typed, so:
+-- the game's escape codes go first (textures |T...|t and |A...|a, |K...|k, colours |cAARRGGBB and |cnNAME:, links |H...|h, the
+-- closing |h |r |t |a |k, |n as a space), then EVERY "|" that is left, so nothing in it can colour, draw or link anything;
+-- then control characters (a line break or tab becomes a space), bytes that are not UTF-8 and direction-changing characters
+-- (U+061C, U+200E, U+200F, U+2028..U+202E, U+2066..U+2069); runs of spaces become one, the ends are trimmed, and it is cut to
+-- R.MAX_REPLY characters (never inside a character).
+function R.CleanReply(s)
+  if type(s) ~= "string" then return nil end
+  -- 280 characters are at most 1120 bytes, and the companion app writes no more: the rest of a longer string is not looked at
+  -- (the patterns below would otherwise cost more and more on a file made to be slow)
+  if #s > R.MAX_REPLY * 4 then s = s:sub(1, R.MAX_REPLY * 4) end
+  s = s:gsub("|T.-|t", ""):gsub("|A.-|a", ""):gsub("|K.-|k", ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[%w_]-:", "")
+  s = s:gsub("|H.-|h", ""):gsub("|[nN]", " "):gsub("|[hrRtak]", ""):gsub("|", "")
+  s = s:gsub("[\n\r\t]", " "):gsub("%c", "")
+  local out, n, i, len = {}, 0, 1, #s
+  while i <= len and n < R.MAX_REPLY do
+    local b = s:byte(i)
+    local size = (b < 128 and 1) or (b >= 194 and b <= 223 and 2) or (b >= 224 and b <= 239 and 3) or (b >= 240 and b <= 244 and 4) or 0
+    local b2, b3, b4 = s:byte(i + 1, i + 3)
+    local good = size > 0 and i + size - 1 <= len
+    if good and size >= 2 then good = b2 >= 128 and b2 <= 191 end
+    if good and size >= 3 then good = b3 >= 128 and b3 <= 191 end
+    if good and size == 4 then good = b4 >= 128 and b4 <= 191 end
+    if good and ((b == 224 and b2 < 160) or (b == 237 and b2 >= 160) or (b == 240 and b2 < 144) or (b == 244 and b2 >= 144)) then good = false end
+    if not good then
+      i = i + 1   -- a stray byte
+    else
+      local drop = (b == 194 and b2 <= 159) or (b == 216 and b2 == 156)
+        or (b == 226 and b2 == 128 and (b3 == 142 or b3 == 143 or (b3 >= 168 and b3 <= 174)))
+        or (b == 226 and b2 == 129 and b3 >= 166 and b3 <= 169)
+      local ch = s:sub(i, i + size - 1)
+      if ch == " " and (n == 0 or out[n] == " ") then drop = true end   -- no space at the start, never two in a row
+      if not drop then n = n + 1 out[n] = ch end
+      i = i + size
+    end
+  end
+  while n > 0 and out[n] == " " do out[n] = nil n = n - 1 end
+  if n == 0 then return nil end
+  return table.concat(out)
+end
+-- What is remembered of a reply that was shown (report.toldReply): its length and a checksum, not the text.
+function R.ReplyKey(s)
+  local h = 5381
+  for i = 1, #s do h = (h * 33 + s:byte(i)) % 4294967296 end
+  return #s .. ":" .. h
+end
+
+-- The valid entries of the file for the reports of THIS account only: { [report id] = { ticket, n, status, fixedIn, reply } }.
+-- reply is already plain (R.CleanReply); a reply that is not usable is left out and never costs the entry its other fields.
 function R:ReadTickets()
   local out = {}
   local ok = pcall(function()
@@ -341,7 +394,10 @@ function R:ReadTickets()
           if good and fx ~= nil then
             good = type(fx) == "string" and #fx >= 1 and #fx <= R.MAX_FIXED_IN and fx:find("^[%d%.]+$") ~= nil
           end
-          if good then out[id] = { ticket = t, n = n, status = st, fixedIn = fx } end
+          if good then
+            local okReply, reply = pcall(R.CleanReply, e.reply)
+            out[id] = { ticket = t, n = n, status = st, fixedIn = fx, reply = okReply and reply or nil }
+          end
         end)
       end
     end
@@ -354,6 +410,9 @@ end
 -- ticket number is known for a report), "PS-0042 was fixed in 0.9.5. Thank you." (the first time its status is fixed and the
 -- version is known). What was shown is remembered on the report (ticket, ticketN, ticketStatus, fixedIn, toldReceived, toldFixed)
 -- and as db.queuedNotice (removed when shown). Calling it again returns nothing new.
+-- 0.9.9.7: "Reply to report PS-0042: ..." the first time a reply is seen, and once more for each later reply that reads differently.
+-- Which reply was shown is remembered in a NEW key on the report, toldReply (R.ReplyKey: a length and a checksum, never the text).
+-- At most R.MAX_REPLY_NOTICES replies go into one card; the others are shown at the next login.
 -- 0.9.4 (review K10): R:OwedNotices() changes nothing; it returns the lines and a commit function. The card calls commit only after it
 -- has been drawn, so an error while drawing does not lose a notice for good. R:TakeNotices() is the two together.
 function R:OwedNotices()
@@ -366,7 +425,7 @@ function R:OwedNotices()
     clearQueued = true
   end
   local found = self:ReadTickets()
-  local fixed, marks = {}, {}
+  local fixed, replies, marks = {}, {}, {}
   for _, r in ipairs(db.reports) do
     local t = type(r) == "table" and found[r.id]
     if t then
@@ -379,10 +438,19 @@ function R:OwedNotices()
         mark.fixed = true
         fixed[#fixed + 1] = R.NOTICE_FIXED:format(t.ticket, t.fixedIn)
       end
+      if t.reply then
+        local key = R.ReplyKey(t.reply)
+        -- a card holds at most MAX_REPLY_NOTICES replies, so it always fits the screen; one left out stays owed (it is not marked)
+        if r.toldReply ~= key and #replies < R.MAX_REPLY_NOTICES then
+          mark.reply = key
+          replies[#replies + 1] = R.NOTICE_REPLY:format(t.ticket, t.reply)
+        end
+      end
       marks[#marks + 1] = mark
     end
   end
   for _, l in ipairs(fixed) do lines[#lines + 1] = l end
+  for _, l in ipairs(replies) do lines[#lines + 1] = l end
   local done = false
   local function commit()
     if done then return end
@@ -393,6 +461,7 @@ function R:OwedNotices()
       r.ticket, r.ticketN, r.ticketStatus, r.fixedIn = t.ticket, t.n, t.status, t.fixedIn
       if m.received then r.toldReceived = true end
       if m.fixed then r.toldFixed = true end
+      if m.reply then r.toldReply = m.reply end
     end
     if #lines > 0 and Panoply.Fire then Panoply:Fire("REPORTS_CHANGED", "notices") end
   end
@@ -406,6 +475,7 @@ end
 R.NOTICE_QUEUED = "Report queued"
 R.NOTICE_RECEIVED = "Report %s received"
 R.NOTICE_FIXED = "%s was fixed in %s. Thank you."
+R.NOTICE_REPLY = "Reply to report %s: %s"
 
 -------------------------------------------------------------------------------
 -- "What we'll send": the report as plain lines, in a fixed order, every field shown.

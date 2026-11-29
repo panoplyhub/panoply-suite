@@ -214,9 +214,9 @@ function ST:ShowClassPanel()
   local spend = self:Spendable(p.money)
   local f = self:PanelFrame()
   self.panelKind = "class"
-  local planName = plan and plan.name or "none"
+  local planName = plan and self:ShownName(plan.name) or "none"
   if from == "talents" then planName = planName .. " (from your talents)" end
-  -- 0.9.9.4: the spells named for the build they come from ("Spells for your Survival leveling build (Icy Veins)"), and its card
+  -- 0.9.9.4: the spells named for the build they come from ("Spells for your Survival leveling build"), and its card
   local buildWords, build = self:BuildWords()
   local noun = (build and build.source == "public") and "build" or "plan"
   local headSub = (build and build.source == "public") and ("Spells for " .. buildWords .. ".") or ("Plan: " .. planName .. ".")

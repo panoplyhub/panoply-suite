@@ -138,8 +138,9 @@ A:Source("class", function()
   if points > 0 then
     local detail = "Open the Talents tab to see your next talent."
     local n = ST:Next()
-    -- (0.9.9.4: the sentence names the build it comes from: "Next talent: Lethal Shots, rank 2 of 5, from your Survival leveling build (Icy Veins).")
-    if n and n.tal then
+    -- (0.9.9.4: the sentence names the build it comes from: "Next talent: Lethal Shots, rank 2 of 5, from your Survival leveling build.";
+    -- no talent is named before the level talents start)
+    if n and n.tal and (C.XP() or 0) >= (ST.FIRST_LEVEL or 10) then
       local from = ST.BuildWords and ST:BuildWords() or nil
       detail = ("Next talent: %s, rank %d of %d%s."):format(n.tal.name, n.rank, n.tal.ranks, from and (", from " .. from) or "")
     end

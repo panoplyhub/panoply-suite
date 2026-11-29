@@ -264,7 +264,8 @@ UI.SCROLL_STEP = 36
 UI.FIXED_LEVEL = 20          -- frame levels the header and footer buttons sit above the window (the scrolling body is under them)
 UI.BODY_MIN = 56             -- at least this much of the scrolling body shows, however short the window is made
 function UI:BodyParts()
-  local out = { self.partnerRow, self.partnerCard, self.card, self.waitBanner, self.tripLine, self.paceText, self.profLine, self.profSub, self.profGo, self.profLater, self.profMore }
+  local out = { self.partnerRow, self.partnerCard, self.card, self.waitBanner, self.tripLine, self.paceText, self.profLine, self.profSub, self.profGo, self.profLater, self.profMore,
+                self.cleanBox }
   for _, key in ipairs(UI.SECTIONS) do out[#out + 1] = self.heads and self.heads[key] end
   for _, o in ipairs(self.upRows or {}) do out[#out + 1] = o end
   return out
@@ -272,21 +273,30 @@ end
 
 -- 0.9.5 phase 4K (spec 06a section 3.3): the docked sections, in their order, and what is open (NEW key Panoply.cdb.guideSections; open
 -- until the player closes one)
-UI.SECTIONS = { "trip", "upnext", "prof" }
-UI.SECTION_TITLE = { trip = "Trip", upnext = "Up next", prof = "Profession" }
+-- 0.9.9.7: Clean up, the leftover quests and quest items (Engine/GuideCleanup.lua, UI/GuideCleanup.lua). It is there only while there is
+-- something to clean, and it starts folded (UI.SECTION_FOLDED): one line that says how much.
+UI.SECTIONS = { "trip", "upnext", "prof", "cleanup" }
+UI.SECTION_TITLE = { trip = "Trip", upnext = "Up next", prof = "Profession", cleanup = "Clean up" }
+UI.SECTION_FOLDED = { cleanup = true }
 UI.SECTION_TIP = {
   trip = "How long the trip to this step takes at your pace, leg by leg, and when you reach the next level. Click the header to fold it; click the line for the details.",
   upnext = "The steps after this one. Click the header to fold it.",
   prof = "The next step of the profession you follow, or of the one the profession card shows. Click the header to fold it.",
+  cleanup = "Quests in your log that your guide has moved past, skips or does not use for this character, and the quest items only they use. Each click of Clean Up cleans one ticked entry. Click the header to open or fold it.",
 }
 function UI:SectionOpen(key)
   local s = Panoply.cdb and Panoply.cdb.guideSections
-  return not (type(s) == "table" and s[key] == false)
+  local saved
+  if type(s) == "table" then saved = s[key] end
+  if saved == nil then return not UI.SECTION_FOLDED[key] end
+  return saved ~= false
 end
 function UI:ToggleSection(key)
   if not Panoply.cdb then return end
   if type(Panoply.cdb.guideSections) ~= "table" then Panoply.cdb.guideSections = {} end
   Panoply.cdb.guideSections[key] = not self:SectionOpen(key)
+  -- 0.9.9.7: Clean up is the last section: opened in a window that then scrolls, its button is brought into view
+  if key == "cleanup" and Panoply.cdb.guideSections[key] then self.scrollToEnd = true end
   self:Refresh()
 end
 -- spec 06a section 3.4: Compact (step card, trip line and actions; Up next and Profession one line each) below this width, Full above;
@@ -675,7 +685,7 @@ function UI:Create()
     h.summary = Skin.Ink(h, 11, Skin.colors.inkSoft)
     if h.summary.SetWordWrap then h.summary:SetWordWrap(false) end
     h.tip, h.tipBody = UI.SECTION_TITLE[key], UI.SECTION_TIP[key]
-    h:SetScript("OnClick", function() if not UI.compact then UI:ToggleSection(key) end end)
+    h:SetScript("OnClick", function() if not UI.compact or UI.SECTION_FOLDED[key] then UI:ToggleSection(key) end end)
     h:SetScript("OnEnter", function(self)
       local GT = _G.GameTooltip
       if not GT then return end
@@ -730,6 +740,8 @@ function UI:Create()
     "Hide this step for 15 minutes and carry on levelling.")
   self.profMore = Skin.IconButton(f, "Settings", 22, function(b) UI:OpenProfMenu(b) end, "More", "Switch profession, or open the profession plan.")
   self.profMore.panoplyKitIcon = "icon.ui.more"
+  -- 0.9.9.7 Clean up: the leftover quests and quest items, each with a checkbox, and the Clean Up button (UI/GuideCleanup.lua)
+  self.cleanBox = Panoply.GuideCleanupUI and Panoply.GuideCleanupUI:Create(f) or nil
 
   -- Level bar, at the bottom edge of the window (never scrolls): the rested part shaded, and the pace mark (UI/PaceMark.lua)
   self.xpBar = Skin.Bar(f, 8)
@@ -812,6 +824,11 @@ function UI:Create()
   for _, ev in ipairs({ "STEP_CHANGED", "STEP_UPDATED", "STEPS_CHANGED", "SYNC_STATUS", "PLAN_FINISHED", "OPTION_CHANGED", "GUIDE_SWITCHED", "LEVEL_CHANGED", "NOGUIDE_CHANGED", "PARTNER_CHANGED" }) do
     Panoply:Listen(ev, function() UI:Refresh() end)
   end
+  -- 0.9.9.7: the clean-up list changed. After a click in it ("action") its note and buttons stay in view in a window that scrolls.
+  Panoply:Listen("CLEANUP_CHANGED", function(why)
+    if why == "action" and UI.cleanupOpen then UI.scrollToEnd = true end
+    UI:Refresh()
+  end)
   self:Refresh()
   return f
 end
@@ -852,7 +869,10 @@ function UI:UpdateArrow()
   self.arrowGlow:Show()
   if info.angle then
     self.arrow:Show()
-    Panoply.Arrow.SetRotation(self.arrow, info.angle)
+    -- "You are here" (info.yards under 10, as the distance line below says): straight up, whatever angle was left behind.
+    -- Not on the way to a route's next waypoint in another zone (info.via): there the big arrow keeps its direction too
+    local here = Panoply.Arrow.IsHere(info.yards) and not info.otherZone and not info.via
+    Panoply.Arrow.SetRotation(self.arrow, here and 0 or info.angle)
     local c = info.color or Skin.colors.arrowFar
     self.arrow:SetVertexColor(c[1], c[2], c[3], 1)
   else
@@ -1249,8 +1269,8 @@ function UI:Refresh()
   for _, o in ipairs({ self.profLine, self.profSub, self.profGo, self.profLater, self.profMore }) do o:Hide() end
   local function head(key, summary)
     local h = self.heads[key]
-    -- one line (no fold) in Compact, or when the window would not fit the screen otherwise (the fitting below)
-    local oneLine = compact or (self.fitFold and self.fitFold[key]) or false
+    -- one line (no fold) in Compact, or when the window would not fit the screen otherwise (the fitting below); Clean up always folds
+    local oneLine = not UI.SECTION_FOLDED[key] and (compact or (self.fitFold and self.fitFold[key])) or false
     local open = (not oneLine) and self:SectionOpen(key)
     h:ClearAllPoints(); h:SetPoint("TOPLEFT", f, "TOPLEFT", CARD_INSET, fy); h:SetWidth(inner)
     local lx = 0
@@ -1403,6 +1423,24 @@ function UI:Refresh()
     end
   end
 
+  -- Clean up (0.9.9.7): the leftover quests and quest items. Not there when there is nothing to clean; folded, one line.
+  local CS, GCL = Panoply.GuideCleanupUI, Panoply.GuideCleanup
+  self.cleanupOpen = false
+  if CS and GCL and self.cleanBox then
+    local leftovers = self.mode ~= "ask" and GCL:List() or {}
+    if #leftovers > 0 then
+      if head("cleanup", GCL:Summary()) then
+        self.cleanupOpen = true
+        fy = fy - CS:Layout(f, CARD_INSET, fy, inner)
+      else
+        CS:Hide()
+      end
+      fy = fy - SP.s
+    else
+      CS:Hide()
+    end
+  end
+
   -- Level bar, at the bottom edge (never scrolls): the rested part shaded and the pace mark
   local pct = (S.xpMax or 0) > 0 and (S.xp or 0) / S.xpMax or 0
   local barW = W - 24 - 14     -- clear of the resize grip
@@ -1467,8 +1505,9 @@ function UI:Refresh()
     -- this client: the window grows to its content, as before)
     -- 0.9.7: with the partner line or a partner card up the window is never taller than the screen: the body scrolls instead
     local partnerUp = self.partnerDrawn and (self.partnerDrawn.line or self.partnerDrawn.card)
+    -- 0.9.9.7: the same with the Clean up section open (a long list scrolls; the step's own words are not cut for it)
     if self.canScroll and userH then f:SetHeight(userH)
-    elseif self.canScroll and partnerUp and need > maxH then f:SetHeight(maxH)
+    elseif self.canScroll and (partnerUp or self.cleanupOpen) and need > maxH then f:SetHeight(maxH)
     else f:SetHeight(math.max(need, userH or 0)) end
   end
   if self.clip then
@@ -1487,6 +1526,18 @@ function UI:Refresh()
       if not ok then error(err, 0) end
       return
     end
+    if self.scrollToEnd and not self.reflow then
+      -- the Clean up section was opened or clicked in: the end of the body (its note and buttons) is brought into view
+      self.scrollToEnd = nil
+      if self.cleanupOpen and maxScroll > 0 and sy ~= maxScroll then
+        self.scrollY = maxScroll
+        self.reflow = true
+        local ok, err = pcall(self.Refresh, self)
+        self.reflow = nil
+        if not ok then error(err, 0) end
+        return
+      end
+    end
     local viewH = have - top - bottom
     if maxScroll > 0 and viewH > 12 then
       local full = viewH + maxScroll
@@ -1498,7 +1549,7 @@ function UI:Refresh()
     else self.scrollMark:Hide() end
   end
   -- After 0.8.4: taller than the screen because of a long tip: cut the tip until the window fits (never below UI.WHY_MIN)
-  if self.mode == "step" and not self.fitting and not f.panoplySizing and self.whyFull and not (self.canScroll and userH) then
+  if self.mode == "step" and not self.fitting and not f.panoplySizing and self.whyFull and not (self.canScroll and (userH or self.cleanupOpen)) then
     local _, sh = Panoply.Windows:ScreenSize()
     local scale = f.GetScale and f:GetScale() or 1
     -- 0.9.5 phase 4K: measured at 100% at most. Over 100% Window size already holds the window to what fits (Panoply.Windows:ScaleFor);

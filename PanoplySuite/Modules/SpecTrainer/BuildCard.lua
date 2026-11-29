@@ -5,15 +5,16 @@
 -- the level-up card, the next-talent card) come from here too (ST:BuildWords).
 --
 --   The facts (ST:BuildFacts)   spec, kind ("Leveling, level 10-60" or "Level-60 layout": a build the guide gives only as its level-60
---                               layout has no order, and none is invented), source ("From Icy Veins, via TimeSaver"), the point split
+--                               layout has no order, and none is invented), source ("From a public guide"), the point split
 --                               ("31 Survival, 20 Marksmanship"), three key talents (the deepest ones the build takes), the build's own
---                               short summary when the data has one, its web address, and "In use" when this character follows it.
+--                               short summary when the data has one, and "In use" when this character follows it.
 --   The card (ST:BuildCard)     mode "full": name, In use, kind and source, three talent icons and the split, the summary, and the
 --                               buttons Follow this build and Show on tree. mode "pick": the same card in setup (a click anywhere picks
 --                               it; Chosen instead of In use). mode "line": one compact card (a talent icon, name, kind and source, the
 --                               mark, and the buttons a place asks for). Two more kinds of card in the same shape: "No suggested build for
 --                               this spec yet" (a spec with no public build that fits the tree in use) and "Plan by hand".
--- The web address is in the card's tooltip. Show on tree shows the build on the Talents tab without following it (ST:ShowOnTree).
+-- No outside site or product is named in anything a player reads (ST:ShownName, ST:BuildSourceText); the guide and the web address stay
+-- in the facts and in NOTICE.md. Show on tree shows the build on the Talents tab without following it (ST:ShowOnTree).
 -- Nothing here spends a point, buys a spell or changes a talent.
 local ADDON, Panoply = ...
 local ST = Panoply.SpecTrainer
@@ -37,7 +38,8 @@ local WORDS = ST.BUILD_WORDS
 -------------------------------------------------------------------------------
 -- The facts
 -------------------------------------------------------------------------------
--- "TimeSaver (from Icy Veins)" -> "Icy Veins", "TimeSaver"; any other source line -> it, nil
+-- "TimeSaver (from Icy Veins)" -> "Icy Veins", "TimeSaver"; any other source line -> it, nil (the facts and the tests read these;
+-- they are never shown to the player)
 function ST:BuildGuide(sourceLine)
   if type(sourceLine) ~= "string" or sourceLine == "" then return nil, nil end
   local via, guide = sourceLine:match("^(.-) %(from (.-)%)$")
@@ -45,14 +47,25 @@ function ST:BuildGuide(sourceLine)
   return sourceLine, nil
 end
 
--- "From Icy Veins, via TimeSaver" (a public build), "Panoply Suite's own plan" (Classic Era's basic set), "Your own plan"
+-- The outside guide sites a build's stored name or source line may name. A player never reads them: the name a player sees has them
+-- taken out (ST:ShownName), and a public build's source reads "From a public guide". The stored names, keys and source lines are kept.
+ST.GUIDE_SITES = { "maxroll", "wowhead", "icy veins", "icyveins", "icy-veins", "method", "timesaver", "mobalytics", "warcraft tavern" }
+-- The name of a build or plan as a player reads it: "Protection leveling (Maxroll)" -> "Protection leveling",
+-- "Protection leveling (Maxroll) (mine)" -> "Protection leveling (mine)". Any other name comes back as it is.
+function ST:ShownName(name)
+  if type(name) ~= "string" then return name end
+  local out = name:gsub("%s*%(([^()]*)%)", function(inner)
+    local low = inner:lower():gsub("^%s+", ""):gsub("%s+$", ""):gsub("^from%s+", "")
+    for _, site in ipairs(self.GUIDE_SITES) do if low == site then return "" end end
+  end)
+  out = out:gsub("^%s+", ""):gsub("%s+$", "")
+  return out ~= "" and out or name
+end
+
+-- "From a public guide" (a public build: no site is named), "Panoply Suite's own plan" (Classic's basic set), "Your own plan"
 function ST:BuildSourceText(p)
   if type(p) ~= "table" then return nil end
-  if p.source == "public" then
-    local guide, via = self:BuildGuide(p.sourceLine)
-    if guide and via then return ("From %s, via %s"):format(guide, via) end
-    return guide and ("From " .. guide) or "From a public guide"
-  end
+  if p.source == "public" then return "From a public guide" end
   if p.source == "basic" then return "Panoply Suite's own plan" end
   if p.source == "own" then return "Your own plan" end
   return "From " .. tostring(p.source)
@@ -114,7 +127,8 @@ end
 
 -- Everything a card shows about a ready-made plan p (any source), as plain values (the tests read these):
 -- { key, name, class, spec, specName, kind, noOrder, source, guide, via, split, keys = { { name, rank, max, icon } }, summary, url,
---   inUse, previewing, default, public, inferred }
+--   inUse, previewing, default, public, inferred }  (name and source are the words a player reads: no outside site in them; guide, via,
+--   url and alsoFrom are kept as facts and are not shown)
 function ST:BuildFacts(p)
   if type(p) ~= "table" then return nil end
   local T = self:Trees(p.class)
@@ -122,7 +136,7 @@ function ST:BuildFacts(p)
   local guide, via = self:BuildGuide(p.sourceLine)
   local followed = self:FollowedBuild()
   return {
-    key = p.key, name = p.name or p.key, class = p.class, spec = spec, specName = spec and T and T.tabs[spec] and T.tabs[spec].name or nil,
+    key = p.key, name = self:ShownName(p.name or p.key), class = p.class, spec = spec, specName = spec and T and T.tabs[spec] and T.tabs[spec].name or nil,
     kind = self:BuildKind(p), noOrder = self:NoOrder(p) or nil, source = self:BuildSourceText(p), guide = guide, via = via,
     split = self:TreeSummary(p.class, p.points or {}), keys = self:BuildKeyTalents(p, 3),
     -- (a short summary only when the build's data has one of its own; a "Source: ..." line is not a summary)
@@ -156,19 +170,16 @@ function ST:BuildsBySpec(classFile, filter)
   return out, total
 end
 
--- The words that name the followed build in a sentence: "your Survival leveling build (Icy Veins)", "your plan \"My Hunter\"", or nil
+-- The words that name the followed build in a sentence: "your Survival leveling build", "your plan \"My Hunter\"", or nil
 -- with no plan. (Home's talent line, the level-up card, the next-talent card, the Trainer Helper, the Gear tab.)
 function ST:BuildWords(slot)
   local b = self:FollowedBuild(slot)
   if b then
-    if b.source == "public" then
-      local guide = self:BuildGuide(b.sourceLine)
-      return ("your %s build (%s)"):format(b.name or b.key, guide or "a public guide"), b
-    end
-    return ("your %s plan"):format(b.name or b.key), b
+    if b.source == "public" then return ("your %s build"):format(self:ShownName(b.name or b.key)), b end
+    return ("your %s plan"):format(self:ShownName(b.name or b.key)), b
   end
   local t = self:Tracked(slot)
-  if t then return ("your plan \"%s\""):format(t.name or t.key), nil end
+  if t then return ("your plan \"%s\""):format(self:ShownName(t.name or t.key)), nil end
   return nil, nil
 end
 
@@ -334,9 +345,8 @@ function ST:BuildCard(parent, opts)
       if f.noOrder then body[#body + 1] = WORDS.layoutTip end
       if f.inferred then body[#body + 1] = WORDS.inferredTip end
       if f.alsoFrom then
-        body[#body + 1] = ("A similar build for this spec is in %s's guide; it is not listed apart."):format(table.concat(f.alsoFrom, "'s and "))
+        body[#body + 1] = "Another public guide has a similar build for this spec; it is not listed apart."
       end
-      if f.url then body[#body + 1] = f.url end
       self.tip, self.tipBody = f.name, table.concat(body, "\n")
     end
     self.title:SetText(title or "")
@@ -545,11 +555,11 @@ function ST:TalentsCard()
     local o = t.from and self:Find(t.from, t.class)
     if o and o.source ~= "own" then
       local f = self:BuildFacts(o)
-      f.name, f.split, f.keys = t.name or t.key, self:TreeSummary(t.class, t.points or {}), self:BuildKeyTalents(t, 3)
+      f.name, f.split, f.keys = self:ShownName(t.name or t.key), self:TreeSummary(t.class, t.points or {}), self:BuildKeyTalents(t, 3)
       f.inUse = true
       return f, { actions = { "change" }, mark = "Your copy" }
     end
-    return { byHand = true, title = t.name or t.key, sub = "Your own plan: " .. self:TreeSummary(t.class, t.points or {}) .. "." }, { actions = { "change" } }
+    return { byHand = true, title = self:ShownName(t.name or t.key), sub = "Your own plan: " .. self:TreeSummary(t.class, t.points or {}) .. "." }, { actions = { "change" } }
   end
   if #self:ReadyMade() > 0 then
     return { none = true, title = "No build followed yet", sub = "Pick one on the Builds tab, or click talents to plan by hand." }, { actions = { "pick" } }

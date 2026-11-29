@@ -696,6 +696,13 @@ function P:GoToPetTrainer()
   if not (N and N.Go) then Panoply:Print("The Map feature is not in this build, so there is no pet trainer to point at.") return false end
   return N:Go({ kind = "type", name = "Pet trainer", type = "placeTrainPet" })
 end
+-- the pet trainer GoToPetTrainer points at (the nearest one the map knows): { name, map, x, y, ... }, or nil
+function P:NearestPetTrainer()
+  local N = Panoply.Map and Panoply.Map.Navigate
+  if not (N and N.Nearest) then return nil end
+  local ok, e = pcall(N.Nearest, N, "placeTrainPet")
+  return ok and type(e) == "table" and e or nil
+end
 function P:KnowsPetTrainers()
   local Places = Panoply.Map and Panoply.Map.Places
   local ok, n = pcall(function() return Places and Places.Count and Places.Count("placeTrainPet") or 0 end)

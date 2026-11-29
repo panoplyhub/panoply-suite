@@ -4,6 +4,7 @@
 local ADDON, Panoply = ...
 local C, Skin = Panoply.Compat, Panoply.Skin
 local Store = Panoply.Inventory
+local Cats = Panoply.BagCats      -- 0.9.9.7: what each bag is for and its color (Modules/Bags/Categories.lua)
 local Bags = Panoply.Modules:Register({
   key = "bags", label = "Bags", icon = "Bags",
   desc = "All your bags in one window, a combined bank, search, sort and your other characters' items.",
@@ -13,6 +14,10 @@ Panoply.Bags = Bags
 Bags.SLOT, Bags.GAP, Bags.PAD = 37, 4, 14
 Bags.HEAD, Bags.TOOL, Bags.FOOT = 58, 34, 40
 Bags.BUY = 30           -- 0.9.5 phase 16: the bank's "Buy a bag slot" / "Buy a bank tab" row
+-- 0.9.9.7 ("see the outline of each bag"): with outlines on, each bag's slots are a block of their own with a line around it
+Bags.OUTLINE = 5        -- from the line to the slots, left, right and bottom
+Bags.CAPTION = 16       -- the least room for the bag's name above its slots (taller when the text is larger)
+Bags.GROUP_GAP = 8      -- between two bags' blocks
 Bags.windows = {}
 
 local QUAL_WORDS = { poor = 0, junk = 0, grey = 0, gray = 0, common = 1, white = 1, uncommon = 2, green = 2,
@@ -394,16 +399,23 @@ function Bags:Fill(b, e, text)
   -- (never in combat: then the game's own click code stays untouched by add-on writes)
   if b.panoplyLive and not C.InCombat() then b.count = e.count or 0 end
   -- 0.8.1: a specialty bag's slots wear its family's tint
+  -- 0.9.9.7: a bag set for something (Bags:Refresh gives the entry its bag's category and, with slot colors on, its color): the
+  -- slot's line is that color and the slot is washed with a little of it; a specialty bag keeps its family's wash under the line
   local fam = Bags.Family(e.family)
+  local cc = e.catColor
+  local tint = cc or (fam and fam.color) or nil
   b.panoplyFamily = fam and fam.name or nil
-  b.panoplyTint = fam and fam.color or Skin.colors.slotLine
+  b.panoplyCat = e.cat
+  b.panoplyTint = tint or Skin.colors.slotLine
   if b.panoplyBG and b.panoplyBG.SetVertexColor then
+    local c = Skin.colors.slotBottom
     if fam then b.panoplyBG:SetVertexColor(fam.color[1] * 0.45, fam.color[2] * 0.45, fam.color[3] * 0.45, 1)
-    else local c = Skin.colors.slotBottom if c then b.panoplyBG:SetVertexColor(c[1], c[2], c[3], 1) end end
+    elseif cc and c then b.panoplyBG:SetVertexColor(c[1] * 0.8 + cc[1] * 0.2, c[2] * 0.8 + cc[2] * 0.2, c[3] * 0.8 + cc[3] * 0.2, 1)
+    elseif c then b.panoplyBG:SetVertexColor(c[1], c[2], c[3], 1) end
   end
   if b.panoplyLine and b.panoplyLine.SetVertexColor then
-    if fam then b.panoplyLine:SetVertexColor(fam.color[1], fam.color[2], fam.color[3], 1)
-    else local c = Skin.colors.slotLine if c then b.panoplyLine:SetVertexColor(c[1], c[2], c[3], 1) end end
+    local c = tint or Skin.colors.slotLine
+    if c then b.panoplyLine:SetVertexColor(c[1], c[2], c[3], 1) end
   end
   if b.panoplyIcon.SetDesaturated then b.panoplyIcon:SetDesaturated(e.locked and true or false) end
   Bags.SetSlotIDs(b, e)
@@ -485,7 +497,11 @@ function Bags:Create(kind)
   w.sortBtn:SetIcon("Sort")
   w.barBtn = Skin.IconButton(w, "", 24, function() w.showBar = not w.showBar; Bags:Refresh(kind) end, "Bag slots", "Show your bags so you can hide one from this window or swap a bag.")
   w.barBtn:SetIcon("Bags")
-  w.barBtn:SetPoint("TOPRIGHT", w, "TOPRIGHT", -P, -Bags.HEAD)
+  -- 0.9.9.7 ("settings button on the bag itself takes you directly there"): the gear opens the Bags page of the main window
+  w.gearBtn = Skin.IconButton(w, "Settings", 24, function() Bags:OpenSettings() end, "Bag settings",
+    "Opens the Bags page: what each bag is for, the colors, the outlines and which windows are used.")
+  w.gearBtn:SetPoint("TOPRIGHT", w, "TOPRIGHT", -P, -Bags.HEAD)
+  w.barBtn:SetPoint("RIGHT", w.gearBtn, "LEFT", -6, 0)
   w.sortBtn:SetPoint("RIGHT", w.barBtn, "LEFT", -6, 0)
   if kind == "bags" then
     w.bankBtn = Skin.IconButton(w, "", 24, function() Bags:Toggle("bank") end, "Bank", "Open your bank as it was the last time you visited a banker (live when you are at one).")
@@ -556,7 +572,10 @@ function Bags:Create(kind)
     "Show all", "Show the slots of every bag in this window again.")
   w.allHidden.show:SetPoint("LEFT", w.allHidden.text, "RIGHT", 10, 0)
   w.allHidden:Hide()
-  w:SetScript("OnHide", function() if kind == "bank" and Store.atBank then local B = _G.C_Bank local f = (B and B.CloseBankFrame) or _G.CloseBankFrame if f then pcall(f) end end end)
+  -- 0.9.9.7: the bank's strip (All, then one button per bank bag or tab) and the outlines' frames are made as they are needed
+  w.viewBar = CreateFrame("Frame", nil, w); w.viewBar:SetHeight(1); w.viewBar:Hide()
+  w.viewButtons, w.outlines = {}, {}
+  w:SetScript("OnHide", function() if Bags.keepBank then return end if kind == "bank" and Store.atBank then local B = _G.C_Bank local f = (B and B.CloseBankFrame) or _G.CloseBankFrame if f then pcall(f) end end end)
   self.windows[kind] = w
   return w
 end
@@ -588,7 +607,7 @@ Bags.COLS = { bags = { "bagColumns", 6, 16 }, bank = { "bankColumns", 8, 20 } }
 function Bags:ColumnsFromWidth(kind, width)
   local c = Bags.COLS[kind]
   if not (c and Panoply.db) then return nil end
-  local cols = math.floor(((width or 0) - 2 * Bags.PAD + Bags.GAP) / (Bags.SLOT + Bags.GAP) + 0.5)
+  local cols = math.floor(((width or 0) - 2 * Bags.PAD - (Cats.Outlines() and 2 * Bags.OUTLINE or 0) + Bags.GAP) / (Bags.SLOT + Bags.GAP) + 0.5)
   cols = math.max(c[2], math.min(c[3], cols))
   if Panoply.db[c[1]] ~= cols then Panoply:SetOption(c[1], cols) else self:Refresh(kind) end
   return cols
@@ -604,6 +623,208 @@ function Bags:NextCharacter(kind)
   self:Refresh(kind)
 end
 
+-------------------------------------------------------------------------------
+-- 0.9.9.7 ("see the outline of each bag, different highlight colors to make it easier to know what is in each"; "a custom
+-- screen for ... player bank"). Each bag's slots are one block with a rounded line around it in the color of what the bag is for,
+-- and its name and category above the slots. The bank also has a strip under the toolbar: All, then one button per bank bag (or
+-- bank tab), so one of them can be looked at by itself. Outlines and colors are settings of the Bags page (Modules/Bags/Page.lua).
+-------------------------------------------------------------------------------
+function Bags:OpenSettings() return Cats:OpenPage() end
+
+-- the short name of a bank bag in the strip ("Bank", "Bag 2", "Tab 3")
+function Bags.ViewLabel(bag)
+  local n = Cats:BagName("bank", bag)
+  if n == "Bank" then return n end
+  n = n:gsub("^Bank ", "")
+  return n:sub(1, 1):upper() .. n:sub(2)
+end
+Bags.VIEW_ALL_MAX = 196       -- more slots than this in the bank: it opens on its first bag, not on All (All is one click away)
+function Bags:SetView(kind, bag)
+  local w = self.windows[kind]
+  if not w then return end
+  w.viewBag, w.viewChosen = bag, true
+  self:Refresh(kind)
+end
+
+-- The bank's strip for this width. Returns its height (0 when the bank has fewer than two bags with slots: nothing to pick).
+function Bags:LayoutViews(w, entries, width, mine)
+  if w.kind ~= "bank" then return 0 end
+  local seen, list = {}, {}
+  for _, e in ipairs(entries) do
+    if not seen[e.bag] then seen[e.bag] = true list[#list + 1] = { bag = e.bag, family = e.family } end
+  end
+  if w.viewBag ~= nil and not seen[w.viewBag] then w.viewBag = nil end
+  if #list < 2 then
+    w.viewBag = nil
+    if w.viewBar:IsShown() then w.viewBar:Hide() end
+    return 0
+  end
+  if w.viewBag == nil and not w.viewChosen and #entries > Bags.VIEW_ALL_MAX then w.viewBag = list[1].bag end
+  local used = {}
+  for i = 0, #list do
+    local b = w.viewButtons[i + 1]
+    if not b then
+      b = Skin.Button(w.viewBar, "", 60, 24, function(self) Bags:SetView(w.kind, self.viewBag) end)
+      b.chip = b:CreateTexture(nil, "ARTWORK")
+      b.chip:SetTexture("Interface\\Buttons\\WHITE8X8")
+      b.chip:SetHeight(3)
+      b.chip:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 5, 2); b.chip:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -5, 2)
+      w.viewButtons[i + 1] = b
+    end
+    local c = list[i]
+    if c then
+      local fam = Bags.Family(c.family)
+      local cat = mine and Cats:Of("bank", c.bag, c.family or 0) or Cats:DefaultFor("bank", c.bag, c.family or 0)
+      local col = Cats:Color(cat)
+      b.viewBag = c.bag
+      b.label:SetText(Bags.ViewLabel(c.bag))
+      b.tip = Cats:BagName("bank", c.bag) .. (fam and (" - " .. fam.name) or "")
+      b.tipBody = "For: " .. Cats:Name(cat) .. ". Click to see only this one."
+      b.chip:SetVertexColor(col[1], col[2], col[3], 1); b.chip:Show()
+    else
+      b.viewBag = nil
+      b.label:SetText("All")
+      b.tip, b.tipBody = "All", "Every bank bag in one window."
+      b.chip:Hide()
+    end
+    b:SetSelected(b.viewBag == w.viewBag)
+    b:Show()
+    used[#used + 1] = b
+  end
+  for i = #list + 2, #w.viewButtons do w.viewButtons[i]:Hide() end
+  local h = Skin.FlowButtons(w.viewBar, used, 0, 0, width, 4, 44)
+  w.viewBar:ClearAllPoints()
+  w.viewBar:SetPoint("TOPLEFT", w, "TOPLEFT", Bags.PAD, -(Bags.HEAD + Bags.TOOL))
+  w.viewBar:SetSize(width, h)
+  if not w.viewBar:IsShown() then w.viewBar:Show() end
+  return h + 8
+end
+
+-- Where every slot goes, and the blocks. Without outlines: one grid, as it always was. With outlines: each bag starts a block of
+-- its own. Every entry is told its bag's category (e.cat) and, with slot colors on and a bag set for something, its color
+-- (e.catColor), which Bags:Fill draws. Another character's saved bags wear what their bags are by themselves (the choices are
+-- this character's).
+-- cap: the room above each block's slots (the caption's height, or just the line's margin when the names are left out)
+function Bags:GroupLayout(w, entries, cols, grouped, mine, cap)
+  local S, Gp = Bags.SLOT, Bags.GAP
+  local kind = w.kind
+  local tinted = Cats.SlotColors()
+  local place, groups, cats = {}, {}, {}
+  cap = cap or Bags.CAPTION
+  local y, g = 0, nil
+  for i, e in ipairs(entries) do
+    local cat = cats[e.bag]
+    if not cat then
+      cat = mine and Cats:Of(kind, e.bag, e.family or 0) or Cats:DefaultFor(kind, e.bag, e.family or 0)
+      cats[e.bag] = cat
+    end
+    e.cat = cat
+    e.catColor = (tinted and cat ~= "any") and Cats:Color(cat) or nil
+    if grouped then
+      if not g or g.bag ~= e.bag then
+        if g then y = y + g.h + Bags.GROUP_GAP end
+        g = { bag = e.bag, family = e.family, cat = cat, y = y, n = 0, h = 0, named = cap > Bags.OUTLINE }
+        groups[#groups + 1] = g
+      end
+      local c, r = g.n % cols, math.floor(g.n / cols)
+      place[i] = { Bags.OUTLINE + c * (S + Gp), -(g.y + cap + r * (S + Gp)) }
+      g.n = g.n + 1
+      g.h = cap + (r + 1) * (S + Gp) - Gp + Bags.OUTLINE
+    else
+      place[i] = { ((i - 1) % cols) * (S + Gp), -math.floor((i - 1) / cols) * (S + Gp) }
+    end
+  end
+  local gridH
+  if grouped then gridH = g and (g.y + g.h) or S
+  else
+    local rows = math.max(1, math.ceil(#entries / cols))
+    gridH = rows * S + (rows - 1) * Gp
+  end
+  return place, groups, gridH
+end
+
+-- the room the caption needs above a block's slots at the text size in use
+function Bags:CaptionHeight(w)
+  if not w.capProbe then w.capProbe = Skin.Text(w.grid, 11, Skin.colors.text) w.capProbe:SetText("Bag") w.capProbe:Hide() end
+  return math.max(Bags.CAPTION, math.ceil(Skin.TextHeight(w.capProbe) or 0) + 6)
+end
+
+-- the height of the blocks for these bags (counts: the slots of each bag, in order) at this many columns
+function Bags.BlocksHeight(counts, cols, cap)
+  local h = 0
+  for i, n in ipairs(counts) do
+    h = h + cap + math.ceil(n / cols) * (Bags.SLOT + Bags.GAP) - Bags.GAP + Bags.OUTLINE + (i > 1 and Bags.GROUP_GAP or 0)
+  end
+  return h
+end
+
+-- How the blocks are drawn so that the window still fits the screen. Blocks take more room than one grid (a bag's last row is
+-- seldom full, and each block has its name above it), so with many slots on a small screen: first the names are left out, then
+-- the window gets more columns than the setting (never more than the setting allows), and only when even that is too tall are
+-- the slots drawn as the one grid they always were. chrome: everything of the window that is not the grid.
+-- Returns grouped (true / false), the columns, and the room above each block's slots.
+function Bags:PickLayout(w, entries, cols, chrome)
+  if not Cats.Outlines() then return false, cols, 0 end
+  local full = self:CaptionHeight(w)
+  local sw, sh = Panoply.Windows:ScreenSize()
+  if not sh then return true, cols, full end
+  local sc = (w.GetScale and w:GetScale()) or 1
+  if type(sc) ~= "number" or sc <= 0 then sc = 1 end
+  local roomH, roomW = sh / sc - 8, sw / sc - 8
+  local counts, last = {}, nil
+  for _, e in ipairs(entries) do
+    if e.bag ~= last then counts[#counts + 1] = 0 last = e.bag end
+    counts[#counts] = counts[#counts] + 1
+  end
+  local maxCols = math.max(cols, (Bags.COLS[w.kind] or {})[3] or cols)
+  for c = cols, maxCols do
+    local winW = c * (Bags.SLOT + Bags.GAP) - Bags.GAP + 2 * Bags.OUTLINE + 2 * Bags.PAD
+    if c > cols and winW > roomW then break end
+    for _, cap in ipairs({ full, Bags.OUTLINE }) do
+      if chrome + Bags.BlocksHeight(counts, c, cap) <= roomH then return true, c, cap end
+    end
+  end
+  -- nothing fits: one grid, if that is shorter (it is unless every bag's last row is full)
+  local plain = math.max(1, math.ceil(#entries / cols)) * (Bags.SLOT + Bags.GAP) - Bags.GAP
+  if plain < Bags.BlocksHeight(counts, cols, Bags.OUTLINE) then return false, cols, 0 end
+  return true, cols, Bags.OUTLINE
+end
+
+-- the line around each block, its light wash and its caption ("Bag 2 (Herb bag): Profession goods"); plain frames under the slots
+function Bags:DrawOutlines(w, groups, gridW)
+  for i, g in ipairs(groups) do
+    local f = w.outlines[i]
+    if not f then
+      f = CreateFrame("Frame", nil, w.grid)
+      f.fill, f.line = Skin.Box(f, "M", { fill = { 1, 1, 1 }, fillA = 1, line = { 1, 1, 1 }, lineA = 1 })
+      f.caption = Skin.Text(f, 11, Skin.colors.text)
+      f.caption:SetPoint("TOPLEFT", f, "TOPLEFT", Bags.OUTLINE + 3, -3)
+      if f.caption.SetWordWrap then f.caption:SetWordWrap(false) end
+      if f.caption.SetJustifyH then f.caption:SetJustifyH("LEFT") end
+      w.outlines[i] = f
+    end
+    local col = Cats:Color(g.cat)
+    f.fill:SetVertexColor(col[1], col[2], col[3], 0.07)
+    f.line:SetVertexColor(col[1], col[2], col[3], 0.95)
+    f.caption:SetTextColor(col[1] * 0.6 + 0.4, col[2] * 0.6 + 0.4, col[3] * 0.6 + 0.4, 1)
+    local fam = Bags.Family(g.family)
+    local text = Cats:BagName(w.kind, g.bag) .. (fam and (" (" .. fam.name .. ")") or "") .. ": " .. Cats:Name(g.cat)
+    if g.named then
+      Skin.Ellipsize(f.caption, text, gridW - 2 * (Bags.OUTLINE + 3))
+      f.caption:Show()
+    else
+      f.caption:Hide()      -- no room for the names on this screen: the line and its color stay
+    end
+    f.panoplyBag, f.panoplyCat, f.panoplyColor, f.panoplyText = g.bag, g.cat, col, text
+    f.panoplyY, f.panoplyH = g.y, g.h
+    f:ClearAllPoints()
+    f:SetPoint("TOPLEFT", w.grid, "TOPLEFT", 0, -g.y)
+    f:SetSize(gridW, g.h)
+    if not f:IsShown() then f:Show() end
+  end
+  for i = #groups + 1, #w.outlines do if w.outlines[i]:IsShown() then w.outlines[i]:Hide() end end
+end
+
 function Bags:Refresh(kind)
   if not kind then for k in pairs(self.windows) do self:Refresh(k) end return end
   local w = self.windows[kind]
@@ -614,6 +835,39 @@ function Bags:Refresh(kind)
   w.live = live
   local cols = kind == "bank" and (Panoply.db.bankColumns or 14) or (Panoply.db.bagColumns or 10)
   local S, Gp, P = Bags.SLOT, Bags.GAP, Bags.PAD
+  -- 0.9.9.7: the bank's strip (one bank bag at a time), then each bag as a block of its own while outlines are on
+  local buy = kind == "bank" and self:BankBuyState(live) or nil
+  local function widths(c, blocks)
+    local gw = c * S + (c - 1) * Gp + (blocks and 2 * Bags.OUTLINE or 0)
+    return gw, math.max(380, gw + P * 2)
+  end
+  local gridW, winW = widths(cols, Cats.Outlines())
+  local all = entries
+  local strip = self:LayoutViews(w, all, winW - 2 * P, name == me)
+  if w.viewBag ~= nil then
+    local keep = {}
+    for _, e in ipairs(entries) do if e.bag == w.viewBag then keep[#keep + 1] = e end end
+    entries = keep
+  end
+  local chrome = Bags.HEAD + Bags.TOOL + strip + 12 + (w.showBar and 36 or 0) + (buy and Bags.BUY + 4 or 0) + Bags.FOOT
+  local grouped, fitCols, cap = self:PickLayout(w, entries, cols, chrome)
+  if fitCols ~= cols or not grouped then
+    cols = fitCols
+    gridW, winW = widths(cols, grouped)
+    if strip > 0 then strip = self:LayoutViews(w, all, winW - 2 * P, name == me) end
+  end
+  w.cols, w.grouped = cols, grouped
+  local place, groups, gridH = self:GroupLayout(w, entries, cols, grouped, name == me, cap)
+  local top = Bags.HEAD + Bags.TOOL + strip
+  if w.gridTop ~= top then
+    -- the slots hang from the grid: in a fight it is not moved (the strip only changes with the bank's bags, at a banker)
+    if C.InCombat() and w.gridTop then self.layoutPending = true
+    else
+      w.grid:ClearAllPoints()
+      w.grid:SetPoint("TOPLEFT", w, "TOPLEFT", P, -top)
+      w.gridTop = top
+    end
+  end
   local mode = live and "L" or "V"
   local pool = w.pool[mode]
   w.slots = w.slots or { L = {}, V = {} }
@@ -645,8 +899,7 @@ function Bags:Refresh(kind)
       pool[#pool + 1] = b
     end
     inUse[b] = true
-    local col, row = (i - 1) % cols, math.floor((i - 1) / cols)
-    local x, y = col * (S + Gp), -row * (S + Gp)
+    local x, y = place[i][1], place[i][2]
     if not protectedNow(b) then
       if b.panoplyX ~= x or b.panoplyY ~= y or b.panoplyGrid ~= w.grid then
         b:ClearAllPoints()
@@ -661,12 +914,10 @@ function Bags:Refresh(kind)
     if e.itemID then used = used + 1 else free = free + 1 end
   end
   hideUnused(pool, inUse)
-  local rows = math.max(1, math.ceil(n / cols))
-  local gridW, gridH = cols * S + (cols - 1) * Gp, rows * S + (rows - 1) * Gp
   w.grid:SetSize(gridW, gridH)
-  local buy = kind == "bank" and self:BankBuyState(live) or nil
-  local h = Bags.HEAD + Bags.TOOL + gridH + 12 + (w.showBar and 36 or 0) + (buy and Bags.BUY + 4 or 0) + Bags.FOOT
-  local winW = math.max(380, gridW + P * 2)
+  self:DrawOutlines(w, groups, gridW)
+  w.groups = groups
+  local h = (w.gridTop or top) + gridH + 12 + (w.showBar and 36 or 0) + (buy and Bags.BUY + 4 or 0) + Bags.FOOT
   w:SetSize(winW, h)
   if w.buy then
     if buy then
@@ -736,6 +987,8 @@ function Bags:Refresh(kind)
   w.panoplySubtitle:SetText(state)
   w.who.label:SetText(name .. (name == me and "" or "  (saved)") .. "  v")
   w.sortBtn:SetEnabledLook(live)
+  w.sortBtn.tipBody = (live and Cats:InUse(kind)) and "Tidy these bags: every item goes to the bag set for its kind, then same kinds together, best first."
+    or "Tidy these bags: same kinds of items together, best first."
   w.entries = entries
   Panoply:Fire("BAGS_REFRESHED", kind)
 end
@@ -856,6 +1109,11 @@ function Bags:Sort(kind)
   local w = self.windows[kind or "bags"]
   if w and not w.live then Panoply:Print("Only your own bags can be sorted, live.") return false end
   if C.InCombat() then Panoply:Print("Sorting waits until you leave combat.") return false end
+  -- 0.9.9.7: a sort or a tidy is still at work: a second press changes nothing
+  if self.sorting or Cats:Working() then return false end
+  -- 0.9.9.7: a bag is set for something: every item goes to the bag for its kind first, then each group of bags is put in order
+  -- by itself (Cats:Tidy). The game's own sort is not used then: it does not know the player's categories.
+  if Cats:InUse(kind or "bags") then return Cats:Tidy(kind or "bags") end
   if kind == "bank" then if C.SortBank() then return true end
   elseif C.CanSortBags() then if C.SortBags() then return true end end
   return self:StartSorter(kind or "bags")
@@ -866,7 +1124,8 @@ function Bags:SortPlan(kind)
   local pos = {}
   for _, bag in ipairs(ids) do
     local _, family = C.pc(_G.C_Container and C_Container.GetContainerNumFreeSlots or _G.GetContainerNumFreeSlots, bag)
-    if (family or 0) == 0 then
+    -- 0.9.9.7: Bags.sortBags (set by Cats:Tidy) keeps one round of sorting to the bags of one category
+    if (family or 0) == 0 and (not self.sortBags or self.sortBags[bag]) then
       for slot = 1, C.NumSlots(bag) do
         local i = C.SlotInfo(bag, slot)
         local e = { bag = bag, slot = slot }
@@ -956,14 +1215,17 @@ function Bags:NextSwap(kind)
   return nil
 end
 
-function Bags:StartSorter(kind)
+-- onDone(sorted, why, code) (0.9.9.7): told at the end in place of the BAGS_SORTED message and the chat line (Cats:Tidy sorts group
+-- by group); code is "full" when only moves that would merge two stacks of one item are left and no slot is free
+function Bags:StartSorter(kind, onDone)
   if self.sorting then return false end
   local s = { kind = kind, swaps = 0, rounds = 0, waited = 0, refused = 0 }
   self.sorting = s
-  local function stop(sorted, why)
+  local function stop(sorted, why, code)
     if Bags.sorting ~= s then return end
     Bags.sorting = nil
     Bags:Refresh(kind)
+    if onDone then onDone(sorted and true or false, why, code) return end
     if sorted then Panoply:Fire("BAGS_SORTED", kind)
     elseif why then Panoply:Print("Sorting stopped: " .. why) end
   end
@@ -976,7 +1238,7 @@ function Bags:StartSorter(kind)
     if s.rounds >= Bags.SORT_ROUNDS then return stop(false, "it took too many steps. Sort again to finish.") end
     local moves = Bags:SortRound(kind)
     if moves == nil then return stop(true) end
-    if moves == false then return stop(false, "your bags are full, so a few stacks of the same item stay in their order. Free a slot and sort again.") end
+    if moves == false then return stop(false, "your bags are full, so a few stacks of the same item stay in their order. Free a slot and sort again.", "full") end
     if #moves == 0 then
       s.waited = s.waited + Bags.SORT_POLL
       if s.waited > Bags.SORT_WAIT then return stop(false, "an item stayed locked (in a trade or mail?). Sort again later.") end
@@ -1114,7 +1376,7 @@ function Bags:ParkGameBags(on)
   return true
 end
 function Bags:TakeOver()
-  if not Panoply.db.bagReplaceDefault or self.took then return end
+  if not Panoply.db.bagReplaceDefault or Cats.GameFrames() or self.took then return end
   self.took = true
   self:HookGame()
   self:ParkGameBags(true)
@@ -1143,6 +1405,27 @@ local function restoreDefaultBank()
   if bf.ClearAllPoints then bf:ClearAllPoints(); bf:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 16, -116) end
 end
 
+-- 0.9.9.7: the Bags page's switches take effect at once. "Use the game's own windows" gives the bag frames back and closes
+-- ours; turning it off takes them again. Panoply Suite's bank window off: the game's bank window is shown again (at a banker ours
+-- closes without closing the bank); on again at a banker: ours opens.
+function Bags:ApplyFrames()
+  if not self.active then return end
+  if Cats.GameFrames() then
+    self:GiveBack()
+    if self.windows.bags and self.windows.bags:IsShown() then self.windows.bags:Hide() end
+  else
+    self:TakeOver()
+  end
+  local w = self.windows.bank
+  if not Cats.BankWindow() then
+    restoreDefaultBank()
+    if w and w:IsShown() and Store.atBank then self.keepBank = true w:Hide() self.keepBank = nil end
+  elseif Store.atBank then
+    hideDefaultBank()
+    self:Open("bank")
+  end
+end
+
 function Bags:Enable()
   Store:HookTooltip()
   self:TakeOver()
@@ -1152,9 +1435,14 @@ function Bags:Disable()
   self:GiveBack()
   restoreDefaultBank()
   for _, w in pairs(self.windows) do w:Hide() end
+  if Panoply.GuildBank then Panoply.GuildBank:ApplyFrames() end   -- 0.9.9.7: the game's own guild bank window again
 end
 
-Bags:Listen("BANK_OPENED", function() hideDefaultBank(); Bags:Open("bank"); Bags:Open("bags") end)
+-- 0.9.9.7: with Panoply Suite's bank window off (the Bags page) the game's own bank window is left as it is
+Bags:Listen("BANK_OPENED", function()
+  if Cats.BankWindow() then hideDefaultBank(); Bags:Open("bank") end
+  if not Cats.GameFrames() then Bags:Open("bags") end
+end)
 Bags:Listen("BANK_CLOSED", function() restoreDefaultBank(); Bags:Close("bank"); Bags:Refresh() end)
 Bags:Listen("INVENTORY_CHANGED", function() Bags:Refresh() end)
 Bags:Listen("NEVER_SELL_CHANGED", function() Bags:Refresh() end)

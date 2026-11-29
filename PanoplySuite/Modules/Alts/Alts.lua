@@ -20,6 +20,13 @@
 --     lockouts = { { name, reset (time()), diff } }  its raid and dungeon lockouts
 --     mail.letters = { { from, subject, money, cod, expires (time()), items = { itemID, ... } } }  one entry per letter
 --     mail.ahSold, mail.ahExpired  letters from the auction house: sales paid out, items that did not sell
+--   NEW fields in 0.9.9.7 (the companion app's Muster page reads them; nothing above is renamed, the format stays v1):
+--     skills = { { n = name, r = rank, m = max, c = the header it sits under ("Weapon Skills") }, ... }  every skill line the game
+--       lists, in its order (professions, weapon skills, riding, defense, languages), at most MAX_SKILLS
+--     rep = { { n = faction, s = standing id (1 Hated .. 8 Exalted), v = points into that standing, mx = points that standing holds,
+--       h = the header it sits under }, ... }  every reputation the game lists, in its order, at most MAX_REPS (v and mx are left
+--       out when the game does not say)
+--     Both are read with the slower readings and at logout; a list the game could not show whole leaves the last saved one.
 --   NEW key PanoplySuiteDB.musterGold = { v = 1, chars = { [realm] = { [name] = { { day, copper }, ... } } } }: one gold point per
 --     character a day (the last of the day wins), written at login and logout, kept 35 days (the 30-day chart and the 7-day change).
 -- Only the character being played is ever written, and only its own record. Bags and bank are not
@@ -61,6 +68,9 @@ Alts.DEDICATED_STUDY = 1225469
 Alts.MAX_MAIL_ITEMS = 600     -- distinct items remembered per mailbox
 Alts.MAX_PROFS = 12
 Alts.MAX_MONEY = 100000000000  -- copper: 10 million gold, far past any cap
+Alts.MAX_SKILLS = 80          -- skill lines remembered per character
+Alts.MAX_REPS = 200           -- reputations remembered per character
+Alts.MAX_ROWS = 400           -- rows of the game's skill or reputation list walked at most
 
 -------------------------------------------------------------------------------
 -- Small helpers (pure; the tests call them directly)
@@ -323,6 +333,8 @@ function Alts:Collect(first, final)
     section("cooldowns", function() Alts:ReadCooldowns(rec) end)
     section("camp", function() Alts:ReadCamp(rec) end)
     section("lockouts", function() Alts:ReadLockouts(rec) end)
+    section("skills", function() Alts:ReadSkills(rec) end)
+    section("reputation", function() Alts:ReadReputation(rec) end)
   end
   rec.t = t
   if first or final then section("goldlog", function() Alts:LogGold(realm, name, rec.money) end) end
@@ -500,6 +512,165 @@ function Alts:ReadLockouts(rec)
     end
   end
   rec.lockouts = out
+end
+
+-------------------------------------------------------------------------------
+-- 0.9.9.7: every skill line and every reputation (NEW fields rec.skills and rec.rep; see the top of the file)
+-------------------------------------------------------------------------------
+-- The game shows both as a list with headers that can be folded shut, and a folded header hides its rows. So each folded header is
+-- opened, its rows are read, and it is folded again afterwards: the player's lists end up exactly as they were. Nothing is opened in
+-- combat or while the player has that window up; a list that could not be read whole is not saved (the last good one stays).
+-- api = { count = fn() -> n, row = fn(i) -> { name, header, collapsed, ... } or nil, expand = fn(i) or nil, collapse = fn(i) or nil,
+--         shown = fn() -> the player is looking at this list }
+-- Returns the rows in the game's order (headers included), or nil.
+function Alts.WalkFolded(api, most)
+  local function count()
+    local ok, n = pcall(api.count)
+    n = ok and num(n, 0) or nil
+    if n and n > most then return nil end    -- longer than any real list: not walked, so never saved cut short
+    return n
+  end
+  local function row(i)
+    local ok, r = pcall(api.row, i)
+    return ok and type(r) == "table" and type(r.name) == "string" and r or nil
+  end
+  local n = count()
+  if not n then return nil end
+  local rows, opened, whole = {}, {}, true
+  local i = 1
+  while i <= n do
+    local r = row(i)
+    if r and r.header and r.collapsed then
+      -- never while the player looks at the list, never in combat, and only when it can be folded again
+      if api.expand and api.collapse and not C.InCombat() and not (api.shown and api.shown()) then
+        Alts.foldQuiet = Alts.Now() + 2    -- the game answers a fold with its own "list changed" event: not a reason to save again
+        local name = r.name
+        pcall(api.expand, i)
+        n = count() or n
+        r = row(i)
+        -- only a header that really opened is folded again afterwards
+        if r and r.header and not r.collapsed and r.name == name then opened[#opened + 1] = name else whole = false end
+      else
+        whole = false
+      end
+    end
+    if r then rows[#rows + 1] = r else whole = false end    -- a row the game would not show: the list is not whole
+    i = i + 1
+  end
+  -- fold what was opened, the last one first (folding a lower header never moves the ones above it)
+  for k = #opened, 1, -1 do
+    local total = count() or 0
+    for j = total, 1, -1 do
+      local r = row(j)
+      if r and r.header and not r.collapsed and r.name == opened[k] then pcall(api.collapse, j) break end
+    end
+  end
+  return whole and rows or nil
+end
+
+local function frameShown(name)
+  local f = _G[name]
+  if type(f) ~= "table" or type(f.IsVisible) ~= "function" then return false end
+  local ok, v = pcall(f.IsVisible, f)
+  return ok and v and true or false
+end
+
+-- The skill list: C_SkillInfo (WoW Forever; a table a row) or the old global functions (Classic; a tuple a row). nil: neither is there.
+function Alts.SkillApi()
+  local S = _G.C_SkillInfo
+  local api
+  if type(S) == "table" and type(S.GetNumSkillLines) == "function" and type(S.GetSkillLineInfo) == "function" then
+    api = { count = S.GetNumSkillLines, expand = S.ExpandSkillHeader or _G.ExpandSkillHeader, collapse = S.CollapseSkillHeader or _G.CollapseSkillHeader,
+      row = function(i)
+        local d = S.GetSkillLineInfo(i)
+        if type(d) ~= "table" then return nil end
+        return { name = C.Readable(d.name or d.skillName), header = C.Readable(d.isHeader) and true or false,
+          collapsed = C.Readable(d.isCollapsed) and true or false, rank = d.rank or d.skillRank or d.currentLevel,
+          max = d.maxRank or d.skillMaxRank or d.maxLevel }    -- the same names Compat's skill reading accepts
+      end }
+  elseif type(_G.GetNumSkillLines) == "function" and type(_G.GetSkillLineInfo) == "function" then
+    api = { count = _G.GetNumSkillLines, expand = _G.ExpandSkillHeader, collapse = _G.CollapseSkillHeader,
+      row = function(i)
+        -- name, isHeader, isExpanded, skillRank, numTempPoints, skillModifier, skillMaxRank
+        local name, header, expanded, rank, _, _, max = _G.GetSkillLineInfo(i)
+        header = C.Readable(header) and true or false
+        return { name = C.Readable(name), header = header, collapsed = header and not C.Readable(expanded), rank = rank, max = max }
+      end }
+  end
+  if not api then return nil end
+  if type(api.expand) ~= "function" or type(api.collapse) ~= "function" then api.expand, api.collapse = nil, nil end
+  api.shown = function() return frameShown("SkillFrame") end
+  return api
+end
+
+-- The reputation list: C_Reputation (a table a row) or the old global functions (a tuple a row). nil: neither is there.
+function Alts.RepApi()
+  local R = _G.C_Reputation
+  local api
+  if type(R) == "table" and type(R.GetNumFactions) == "function" and type(R.GetFactionDataByIndex) == "function" then
+    api = { count = R.GetNumFactions, expand = R.ExpandFactionHeader or _G.ExpandFactionHeader, collapse = R.CollapseFactionHeader or _G.CollapseFactionHeader,
+      row = function(i)
+        local d = R.GetFactionDataByIndex(i)
+        if type(d) ~= "table" then return nil end
+        local lo, hi, v = num(d.currentReactionThreshold, -1e7, 1e7), num(d.nextReactionThreshold, -1e7, 1e7), num(d.currentStanding, -1e7, 1e7)
+        local header = C.Readable(d.isHeader) and true or false
+        return { name = C.Readable(d.name), header = header, collapsed = C.Readable(d.isCollapsed) and true or false,
+          hasRep = not header or (C.Readable(d.isHeaderWithRep) and true or false), standing = d.reaction, lo = lo, hi = hi, value = v }
+      end }
+  elseif type(_G.GetNumFactions) == "function" and type(_G.GetFactionInfo) == "function" then
+    api = { count = _G.GetNumFactions, expand = _G.ExpandFactionHeader, collapse = _G.CollapseFactionHeader,
+      row = function(i)
+        -- name, description, standingID, barMin, barMax, barValue, atWarWith, canToggleAtWar, isHeader, isCollapsed, hasRep
+        local name, _, standing, lo, hi, v, _, _, header, collapsed, hasRep = _G.GetFactionInfo(i)
+        header = C.Readable(header) and true or false
+        return { name = C.Readable(name), header = header, collapsed = C.Readable(collapsed) and true or false,
+          hasRep = not header or (C.Readable(hasRep) and true or false), standing = standing,
+          lo = num(lo, -1e7, 1e7), hi = num(hi, -1e7, 1e7), value = num(v, -1e7, 1e7) }
+      end }
+  end
+  if not api then return nil end
+  if type(api.expand) ~= "function" or type(api.collapse) ~= "function" then api.expand, api.collapse = nil, nil end
+  api.shown = function() return frameShown("ReputationFrame") end
+  return api
+end
+
+-- rec.skills = { { n = name, r = rank, m = max, c = the header it sits under }, ... } in the game's order (professions too: the
+-- one list). A row without a readable name or rank is left out; an empty or half-read list changes nothing.
+function Alts:ReadSkills(rec)
+  local api = Alts.SkillApi()
+  if not api then return end
+  local rows = Alts.WalkFolded(api, Alts.MAX_ROWS)
+  if not rows then return end
+  local out, head = {}, nil
+  for _, r in ipairs(rows) do
+    if r.header then
+      head = cut(r.name, 40)
+    else
+      local rank = num(r.rank, 0, 100000)
+      if rank and r.name ~= "" and #out < Alts.MAX_SKILLS then out[#out + 1] = { n = cut(r.name, 60), r = rank, m = num(r.max, 0, 100000) or 0, c = head } end
+    end
+  end
+  if #out > 0 then rec.skills = out end
+end
+
+-- rec.rep = { { n = faction, s = standing (1 Hated .. 8 Exalted), v = points into that standing, mx = points the standing holds,
+-- h = the header it sits under }, ... } in the game's order. A row without a readable name or standing is left out.
+function Alts:ReadReputation(rec)
+  local api = Alts.RepApi()
+  if not api then return end
+  local rows = Alts.WalkFolded(api, Alts.MAX_ROWS)
+  if not rows then return end
+  local out, head = {}, nil
+  for _, r in ipairs(rows) do
+    local standing = r.hasRep and num(r.standing)
+    if standing and standing >= 1 and standing <= 8 and r.name ~= "" and #out < Alts.MAX_REPS then
+      local e = { n = cut(r.name, 60), s = standing, h = head }
+      if r.lo and r.hi and r.value and r.hi > r.lo and r.value >= r.lo and r.value <= r.hi then e.v, e.mx = r.value - r.lo, r.hi - r.lo end
+      out[#out + 1] = e
+    end
+    if r.header then head = cut(r.name, 40) end
+  end
+  if #out > 0 then rec.rep = out end
 end
 
 -------------------------------------------------------------------------------
@@ -757,8 +928,16 @@ end
 -- Events
 -------------------------------------------------------------------------------
 for _, ev in ipairs({ "PLAYER_LEVEL_UP", "PLAYER_XP_UPDATE", "UPDATE_EXHAUSTION", "PLAYER_UPDATE_RESTING", "PLAYER_MONEY",
-                      "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "SKILL_LINES_CHANGED" }) do
+                      "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED" }) do
   Alts:On(ev, function() Alts:Touch() end)
+end
+-- 0.9.9.7: a skill or a reputation changed. Not while Muster itself has a folded header open to read under it (Alts.WalkFolded), nor
+-- in the two seconds after: that is the game answering the fold, not the player's skills or standing changing.
+for _, ev in ipairs({ "SKILL_LINES_CHANGED", "UPDATE_FACTION" }) do
+  Alts:On(ev, function()
+    if Alts.foldQuiet and Alts.Now() <= Alts.foldQuiet then return end
+    Alts:Touch()
+  end)
 end
 for _, ev in ipairs({ "PROF_UPDATED", "PROFS_DETECTED", "STEP_CHANGED", "PLAN_ADOPTED", "LEVEL_CHANGED", "STEPS_CHANGED" }) do
   Alts:Listen(ev, function() Alts:Touch() end)

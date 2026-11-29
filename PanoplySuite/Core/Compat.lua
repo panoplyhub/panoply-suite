@@ -103,6 +103,8 @@ function C.Features()
   f.gossip = (G("C_GossipInfo.GetAvailableQuests") and "C_GossipInfo") or "missing"
   f.taxi = (G("C_TaxiMap.GetAllTaxiNodes") and "C_TaxiMap") or (_G.NumTaxiNodes and "legacy") or "missing"
   f.addonMessages = (G("C_ChatInfo.SendAddonMessage") and "C_ChatInfo") or (_G.SendAddonMessage and "legacy") or "missing"
+  -- Nov 28 2026: the game's quest areas (Engine/QuestArea.lua; its setting is shown only where this is true)
+  f.questArea = (f.flavor == "forever" and G("C_QuestLog.GetQuestsOnMap") and G("C_QuestLog.IsOnQuest")) and true or false
   C.features = f
   return f
 end

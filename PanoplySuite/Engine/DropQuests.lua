@@ -9,7 +9,9 @@
 --    provided item AND the game says it is a quest item (quest flag or item class Quest).
 --    Never gear, never a non-quest item, never anything with a sell value unless it is a quest item;
 --    an item another kept quest also uses is left alone;
---  * nothing happens until Confirm, and nothing at all in combat.
+--  * nothing happens until Confirm, and nothing at all in combat;
+--  * 0.9.9.7: ONE thing a Confirm click: one quest item destroyed, or one quest abandoned (the game lets an add-on do these only from
+--    a real click). The log and the bags are read again inside every click, and what changed since the list was shown is left alone.
 local ADDON, Panoply = ...
 local C = Panoply.Compat
 local D = { }
@@ -121,32 +123,88 @@ function D:Unneeded(oldHash, oldSet)
   return out
 end
 
--- Run on Confirm (inside the click). Returns a report { dropped = n, items = n, manual = { names }, failed = { titles } }.
+-- What the Confirm clicks of one offer did so far: { dropped = n, items = n, manual = { names }, failed = { titles } }.
+function D:NewReport()
+  self.report = { dropped = 0, items = 0, manual = {}, failed = {} }
+  return self.report
+end
+
+local function slotKey(it) return ("%d:%d:%d"):format(it.itemID, it.bag, it.slot) end
+
+-- Is anything on the list still to be dropped?
+function D:Left(list)
+  for _, e in ipairs(list or {}) do if not e.keep then return true end end
+  return false
+end
+
+-- Run on Confirm (inside the click). Does ONE thing: destroys one quest item of the first ticked quest, or, when none of its items
+-- is left to destroy, abandons that quest. The list is read again first (D:Unneeded with the offer's own partner route): a quest that
+-- is no longer unneeded leaves the list untouched, and a quest's items are the ones in the bags now. `list` is changed in place.
+-- Returns "item", entry, item, ok | "quest", entry, nil, ok | "done", changed (nothing ticked is left; changed: this click's reading
+-- took a ticked quest off the list) | nil, "combat".
 function D:Drop(list)
   if C.InCombat() then
-    Panoply:Print("You are in combat. Quests can be dropped once the fight is over: press Replan again then.")
+    Panoply:Print("You are in combat. Quests can be dropped once the fight is over: press Confirm again then.")
     return nil, "combat"
+  end
+  local report = self.report or self:NewReport()
+  local fresh = self:Unneeded(self.offerHash, self.offerSet)
+  local now = {}
+  for _, e in ipairs(fresh or {}) do now[e.questID] = e end
+  local changed = false
+  for i = #list, 1, -1 do
+    local old = list[i]
+    local e = now[old.questID]
+    if e then
+      e.keep, e.tried = old.keep, old.tried
+      list[i] = e
+    else
+      if not old.keep then changed = true end
+      table.remove(list, i)   -- no longer unneeded (or no longer in the log): left alone
+    end
   end
   local dropping = {}
   for _, e in ipairs(list) do if not e.keep then dropping[e.questID] = true end end
-  local report = { dropped = 0, items = 0, manual = {}, failed = {} }
-  local canDelete = C.CanDeleteItems()
-  for _, e in ipairs(list) do
+  for i, e in ipairs(list) do
     if not e.keep then
+      e.tried = e.tried or {}
+      local canDelete = C.CanDeleteItems()
       for _, it in ipairs(e.items) do
         -- an item another quest that stays in the log also uses is kept
         local shared = false
         for qid in pairs((self.users or {})[it.itemID] or {}) do if not dropping[qid] then shared = true end end
-        if not shared then
-          local ok = canDelete and C.DeleteSlot(it.bag, it.slot, it.itemID)
-          if ok then report.items = report.items + 1 else report.manual[#report.manual + 1] = it.name end
+        if not shared and not e.tried[slotKey(it)] then
+          e.tried[slotKey(it)] = true
+          if canDelete then
+            local ok = C.DeleteSlot(it.bag, it.slot, it.itemID)
+            if ok then report.items = report.items + 1 else report.manual[#report.manual + 1] = it.name end
+            return "item", e, it, ok
+          end
+          report.manual[#report.manual + 1] = it.name   -- this game cannot destroy items: the player is told; the quest is next
         end
       end
-      if C.AbandonQuest(e.questID) then report.dropped = report.dropped + 1 else report.failed[#report.failed + 1] = e.title end
+      local ok = C.AbandonQuest(e.questID)
+      if ok then report.dropped = report.dropped + 1 else report.failed[#report.failed + 1] = e.title end
+      table.remove(list, i)
+      return "quest", e, nil, ok
     end
   end
-  local msg = ("Dropped %d quest%s"):format(report.dropped, report.dropped == 1 and "" or "s")
-  if report.items > 0 then msg = msg .. (" and destroyed %d quest item%s"):format(report.items, report.items == 1 and "" or "s") end
+  return "done", changed
+end
+
+-- The offer is over (nothing ticked is left, or the player closed it after some clicks): say what was done.
+function D:Finish()
+  local report = self.report
+  self.report, self.offerHash, self.offerSet = nil, nil, nil
+  if not report then return nil end
+  if report.dropped == 0 and report.items == 0 and #report.manual == 0 and #report.failed == 0 then return report end
+  local msg
+  if report.dropped > 0 or report.items == 0 then
+    msg = ("Dropped %d quest%s"):format(report.dropped, report.dropped == 1 and "" or "s")
+    if report.items > 0 then msg = msg .. (" and destroyed %d quest item%s"):format(report.items, report.items == 1 and "" or "s") end
+  else
+    msg = ("Destroyed %d quest item%s"):format(report.items, report.items == 1 and "" or "s")   -- closed before its quest was dropped
+  end
   Panoply:Print(msg .. ".")
   if #report.manual > 0 then
     Panoply:Print("The game did not let Panoply Suite delete these quest items. Delete them by hand: " .. table.concat(report.manual, ", ") .. ".")
@@ -166,6 +224,9 @@ function D:Offer(reason, oldHash, oldSet)
     return nil, why
   end
   if #list == 0 then return nil, "none" end
+  -- the partner route this offer was made with: every Confirm click reads the list again with it
+  self.offerHash, self.offerSet = oldHash, oldSet
+  self:NewReport()
   if Panoply.DropDialog then Panoply.DropDialog:Open(list) end
   return list
 end

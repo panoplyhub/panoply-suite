@@ -296,6 +296,9 @@ function Panoply:Slash(msg)
     if res and #res.problems > 0 then for _, p in ipairs(res.problems) do Panoply:Print(p) end Panoply:Print("Fix that, then type /reload to try again.") end
   elseif cmd == "reset" then
     Panoply:ResetPlan()
+  elseif (cmd == "plans" or cmd == "hub") and Panoply.PlansPage then
+    -- 0.9.9.7: the plans sent from the companion app (UI/Plans.lua); "hub" is the command's older name, kept working, not shown
+    Panoply.PlansPage:Slash(table.concat(args, " ", 2))
   elseif cmd == "class" and Panoply.Catalog and Panoply.Catalog.class then
     -- 0.9.5 phase 4A4 (spec 06 section 2.3): the Class page by its new name. Phase 4H: "/panoply class talents" (spells, play, gear,
     -- pet, or an older name: rotation, macros, plan) opens that tab

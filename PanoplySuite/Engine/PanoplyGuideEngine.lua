@@ -226,6 +226,7 @@ end
 -- A PanoplyGuide message: the mirror is rebuilt once, a moment later (PanoplyGuide fires several in a row)
 function PS:Changed(why)
   if why == "STEP_CHANGED" or why == "GUIDE_CHANGED" or why == "TABS_CHANGED" then self.stale = true end
+  if Panoply.QuestArea then Panoply.QuestArea:Changed(why) end   -- Nov 28 2026: the quest's area follows the guide's target (Engine/QuestArea.lua)
   if self.queued then return end
   self.queued = true
   C.After(0, function()

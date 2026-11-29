@@ -477,12 +477,15 @@ function QT:SavePosition()
     cdb().trackerPos = { "TOPLEFT", "BOTTOMLEFT", math.floor(l + 0.5), math.floor(t + 0.5) }
   end
 end
+-- Where the tracker starts while the character has no saved place: to the left of the guide window's own starting place (that is 360
+-- wide and 90 in from the right edge of the screen, UI/MainFrame.lua), so the two do not lie on each other. A saved place is kept.
+QT.DEFAULT_X, QT.DEFAULT_Y = -466, -210
 function QT:ApplyPosition()
   local f = self.frame
   local p = cdb().trackerPos
   f:ClearAllPoints()
   if type(p) == "table" and p[3] and p[4] then f:SetPoint(p[1], UIParent, p[2], p[3], p[4])
-  else f:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -230, -210) end
+  else f:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", QT.DEFAULT_X, QT.DEFAULT_Y) end
 end
 function QT:ResetPosition()
   if C.InCombat() then return self:Queue("position") end

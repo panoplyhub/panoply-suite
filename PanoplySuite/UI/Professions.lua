@@ -21,7 +21,7 @@ PUI.IsSecondary = function(n) return isSecondary[n] or false end
 PUI.PAGES = { "Steps", "Shopping", "Recipes", "Where", "Scarce", "Camp", "Together" }
 PUI.PAGE_TIPS = {
   Steps = "Every stage of the plan from your skill to 300, with trainer visits. Ticked when done.",
-  Shopping = "What you still need for the whole plan (counting bags, bank and mail) and where to buy or gather it.",
+  Shopping = "What you still need for the whole plan, after what you already have, and where to buy or gather it.",
   Recipes = "Every recipe of this profession, learned or not, and where each one comes from. Tools and specialization too.",
   Where = "Where to gather for your skill range. The map button shows the place on your map.",
   Scarce = "Scarce materials you gathered: what the gather log counted since 0.9.5.",
@@ -186,6 +186,15 @@ end
 local function row(t) return t end
 local function head(text) return { text = text, header = true } end
 
+-- the Shopping tab's first heading says what stock came off (it follows the Include bank switch)
+PUI.SHOP_HEAD_BAGS = "Materials for the whole plan (after your bags)"
+PUI.SHOP_HEAD_BANK = "Materials for the whole plan (after your bags, bank and mail)"
+PUI.SHOP_ELSEWHERE = "Not counted: %s. Turn on Include bank to count it."
+PUI.ALT_TIP = "Another of your characters has this. It is not counted; mail it over if you want to use it."
+PUI.USE_HEAD = "Use what you have"
+PUI.USE_THEN = "Then the plan"
+PUI.USE_TIP = "You already have the materials for these, and the recipes still give skill. Do them before you buy anything."
+
 function PUI:ShoppingRows(name, plan, v)
   local rows = {}
   local pos = Panoply.State.pos
@@ -196,7 +205,9 @@ function PUI:ShoppingRows(name, plan, v)
   local R_ = Panoply.Auctions and Panoply.Auctions.Record
   local function ago(sec) return R_ and R_.Ago and R_.Ago(sec) or (math.floor(sec / 3600) .. " hours ago") end
   if plan.kind == "crafting" then
-    local h = head("Materials for the whole plan (bags + bank + mail)")
+    -- the stock that comes off follows Include bank: the bags, or the bags, the bank and the mail
+    local incl = PR():IncludeBank()
+    local h = head(incl and PUI.SHOP_HEAD_BANK or PUI.SHOP_HEAD_BAGS)
     if aucOn then h.right = scanAge and ("Auction prices: scanned " .. ago(scanAge)) or "No auction scan yet" end
     rows[#rows + 1] = h
     local ids = U.Keys(plan.shopping)
@@ -204,9 +215,8 @@ function PUI:ShoppingRows(name, plan, v)
     local total = 0
     for _, id in ipairs(ids) do
       local s = plan.shopping[id]
-      local have, bagBank, mail = PR():Have(id)
-      local bags = PR():HaveInBags(id)
-      local get = math.max(0, s.need - have)
+      local have, bags, bank, mail = PR():Stock(id)
+      local get = math.max(0, s.need - have - (s.made or 0))   -- (s.made: what a Use what you have stretch makes of it)
       local how, spot, vguard, ahGuard
       if get == 0 then how = "you have enough"
       elseif s.how == "mine" then
@@ -224,8 +234,10 @@ function PUI:ShoppingRows(name, plan, v)
       if s.how ~= "mine" then total = total + get * (s.price or 0) end
       local split = {}
       if bags > 0 then split[#split + 1] = bags .. " bags" end
-      if (bagBank or 0) - bags > 0 then split[#split + 1] = ((bagBank or 0) - bags) .. " bank" end
-      if (mail or 0) > 0 then split[#split + 1] = mail .. " mail" end
+      if incl and (bank or 0) > 0 then split[#split + 1] = bank .. " bank" end
+      if incl and (mail or 0) > 0 then split[#split + 1] = mail .. " mail" end
+      -- Include bank off: what the bank and the mail hold is a note, not stock
+      local elsewhere = (not incl) and PR().ElsewhereText(bank, mail) or nil
       local srcWords
       if s.priceSource == "vendor" then srcWords = "vendor price"
       elseif s.priceSource == "you" then srcWords = "your price"
@@ -241,7 +253,17 @@ function PUI:ShoppingRows(name, plan, v)
       rows[#rows + 1] = row({ text = ("%s  %d / %d"):format(s.name, math.min(have, s.need), s.need), done = get == 0,
         right = get > 0 and ("get %d: %s"):format(get, how) or how, spot = spot, item = id, onClick = onClick,
         tip = s.name, tipBody = ("Have %d%s, need %d for the plan. About %s each (%s)."):format(have, #split > 0 and (" (" .. table.concat(split, ", ") .. ")") or "",
-          s.need, money(s.price), srcWords) .. (vguard and (" " .. PUI.VendorGuardLine()) or "") .. (ahGuard and (" " .. PD.AH_COPY.guard) or "") .. (onClick and " Click: see it on the Auctions page." or "") })
+          s.need, money(s.price), srcWords) .. (elsewhere and (" " .. PUI.SHOP_ELSEWHERE:format(elsewhere)) or "")
+          .. (vguard and (" " .. PUI.VendorGuardLine()) or "") .. (ahGuard and (" " .. PD.AH_COPY.guard) or "") .. (onClick and " Click: see it on the Auctions page." or "") })
+      -- under a material still to get: what is in your bank or mail but not counted, and what your other characters hold
+      if get > 0 then
+        if elsewhere then
+          rows[#rows + 1] = row({ text = "    " .. elsewhere, right = "", note = true, bankNote = true, tip = s.name, tipBody = PUI.SHOP_ELSEWHERE:format(elsewhere) })
+        end
+        for i, a in ipairs(PR():AltNotes(id, s.name)) do
+          if i <= 3 then rows[#rows + 1] = row({ text = "    " .. a.text, right = "", note = true, altNote = true, tip = s.name, tipBody = PUI.ALT_TIP }) end
+        end
+      end
     end
     v.toBuy = total
     -- Made along the way (bolts, bars)
@@ -251,11 +273,15 @@ function PUI:ShoppingRows(name, plan, v)
       rows[#rows + 1] = head("You make these along the way")
       for _, id in ipairs(mids) do
         local m = plan.intermediates[id]
-        local have, _, mail = PR():Have(id)
+        local have, _, bank, mail = PR():Stock(id)
+        -- Include bank off: what the bank and the mail hold of it is a note, not stock
+        local elsewhere = (not incl) and PR().ElsewhereText(bank, mail) or nil
+        if not incl then mail = 0 end
         rows[#rows + 1] = row({ text = ("%s  %d / %d"):format(PD.ItemName(id), math.min(have, m.need), m.need), item = id,
           right = m.how == "smelt" and "smelt at a forge" or ("craft: " .. (m.recipe and m.recipe.name or "")),
           spot = m.how == "smelt" and PD.NearestFocus("forge", pos) or nil, done = have >= m.need,
-          tip = PD.ItemName(id), tipBody = ("Have %d%s. You make the rest from the materials above."):format(have, (mail or 0) > 0 and (" (" .. mail .. " in mail)") or "") })
+          tip = PD.ItemName(id), tipBody = ("Have %d%s. You make the rest from the materials above."):format(have, (mail or 0) > 0 and (" (" .. mail .. " in mail)") or "")
+            .. (elsewhere and (" " .. PUI.SHOP_ELSEWHERE:format(elsewhere)) or "") })
       end
     end
   end
@@ -340,7 +366,7 @@ function PUI:DisenchantRows(plan)
       local src = PD.DisenchantSources(id)[1]
       if src then
         rows[#rows + 1] = row({ text = ("%s: green %s, item level %d-%d"):format(s.name, src.kind, src.minIlvl, src.maxIlvl),
-          right = ("about %d%% each"):format(math.floor(src.chance)), done = PR():Have(id) >= s.need,
+          right = ("about %d%% each"):format(math.floor(src.chance)), done = PR():Stock(id) >= s.need,
           tip = s.name, tipBody = "Disenchant (the Enchanting spell) any green item in this item level range. Uncommon (green) armor and weapons both work." })
         local best
         for _, r in ipairs(tailoring and tailoring.recipes or {}) do
@@ -372,7 +398,17 @@ function PUI:StepRows(name, plan, rank)
   table.sort(events, function(a, b) return a.at < b.at end)
   local markedCurrent = false
   local _, mx = PR():CurrentSkill(name)
+  -- Use what you have: its stretches under their own heading, then "Then the plan" before whatever comes next
+  local useState
   for _, e in ipairs(events) do
+    local use = e.seg and e.seg.useStock or false
+    if use and useState == nil then
+      useState = "use"
+      rows[#rows + 1] = { text = PUI.USE_HEAD, header = true, useHead = true, tip = PUI.USE_HEAD, tipBody = PUI.USE_TIP }
+    elseif useState == "use" and not use then
+      useState = "plan"
+      rows[#rows + 1] = { text = PUI.USE_THEN, header = true, useThen = true }
+    end
     if e.train then
       local t = e.train
       -- 0.9.6 phase M: a trainer of your side who teaches this rank (else the data's hint, else ask a city guard)
@@ -390,8 +426,10 @@ function PUI:StepRows(name, plan, rank)
       local mats = {}
       for id, n in pairs(sg.mats or {}) do mats[#mats + 1] = n .. " " .. PD.ItemName(id) end
       table.sort(mats)
-      rows[#rows + 1] = row({ text = PR():SegmentText(plan, sg):gsub(" in .*$", ""), right = table.concat(mats, ", "), done = done, current = current,
-        tip = sg.name, tipBody = #mats > 0 and ("Materials: " .. table.concat(mats, ", ") .. ".") or nil })
+      -- a Use what you have stretch says where each material is: "6 Linen Cloth (12 in bags)"
+      local matText = sg.useStock and PR():StockMatsText(sg) or table.concat(mats, ", ")
+      rows[#rows + 1] = row({ text = PR():SegmentText(plan, sg):gsub(" in .*$", ""), right = matText, done = done, current = current, useStock = sg.useStock or nil,
+        tip = sg.name, tipBody = #mats > 0 and ("Materials: " .. matText .. "." .. (sg.useStock and (" " .. PUI.USE_TIP) or "")) or nil })
       if name == "Blacksmithing" and sg.from < 200 and sg.to >= 200 then
         rows[#rows + 1] = row({ text = "At 200: Armorsmith or Weaponsmith (optional)", right = "see Trainers & recipes", tip = "Specialization", tipBody = PR():SpecNote(name) })
       end
@@ -788,9 +826,11 @@ function PUI:MatsLine(r, plan, rank)
   if not (sg and sg.mats) then return nil end
   local need = {}
   for id, n in pairs(sg.mats) do
-    local have = PR():Have(id)
+    local have = PR():Stock(id)
     if have < n then need[#need + 1] = { n = n - have, name = PD.ItemName(id) } end
   end
+  -- a Use what you have stretch: the bag counts of each material
+  if sg.useStock and #need == 0 then return PUI.USE_HEAD .. ": " .. PR():StockMatsText(sg) .. "." end
   if #need == 0 then return "You have the materials." end
   table.sort(need, function(a, b) if a.n ~= b.n then return a.n > b.n end return a.name < b.name end)
   local parts = {}

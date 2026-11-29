@@ -121,7 +121,7 @@ function PR:LearnedFromText(msg)
 end
 
 -------------------------------------------------------------------------------
--- Items you have: bags + bank (+ mail seen at the mailbox)
+-- Items you have: bags + bank (+ mail seen at the mailbox); and what of it counts as stock (Include bank)
 -------------------------------------------------------------------------------
 function PR:Have(id)
   local n = C.ItemCount(id, true) or 0
@@ -130,6 +130,85 @@ function PR:Have(id)
 end
 
 function PR:HaveInBags(id) return C.ItemCount(id, false) or 0 end
+
+-- "Include bank" (Nov 2026): one account-wide switch, PanoplySuiteDB.profIncludeBank, off by default. Off: only what is in your
+-- bags counts as stock (Can make, Have mats, reserved favourites, the shopping list, Use what you have); what the bank and the mail
+-- hold is said as a note. On: this character's bank counts too (and, for the plan, the mail seen at the mailbox). Make and Make all
+-- use the bags only, whatever the switch says.
+function PR:IncludeBank() return (Panoply.db and Panoply.db.profIncludeBank) == true end
+function PR:SetIncludeBank(on) Panoply:SetOption("profIncludeBank", on and true or false) end
+PR.BANK_LABEL = "Include bank"
+PR.BANK_TIP = "When on, Can make counts, Have mats, reserved favourites, the shopping list, and Use what you have also count materials in your bank. Make and Make All still use only what is in your bags."
+
+-- What this character owns of an item: bags (live), bank, mail. The bank is the Inventory store's last saved bank where that store
+-- is kept (the game's own count leaves the bank out while it is closed on some clients), else the game's count.
+-- (bankOf: PR:BankReader()'s function, for a caller that asks about many items at once)
+function PR:Owned(id, bankOf)
+  local bags = C.ItemCount(id, false) or 0
+  local bank
+  if bankOf == nil then bankOf = self:BankReader() end
+  if bankOf then
+    bank = bankOf(id)
+  else
+    bank = math.max(0, (C.ItemCount(id, true) or 0) - bags)
+  end
+  local mail = Panoply.cdb and Panoply.cdb.mailItems and Panoply.cdb.mailItems[id] or 0
+  return bags, bank, mail
+end
+-- A function id -> how many this character's last saved bank holds (the Inventory store), or false when that store is not kept
+function PR:BankReader()
+  local inv = Panoply.Inventory
+  if not (inv and inv.Enabled and inv:Enabled()) then return false end
+  local _, me = inv:Me()
+  local counts = inv:Counts()
+  return function(id)
+    local c = counts[id]
+    c = c and c[me]
+    return c and c.bank or 0
+  end
+end
+
+-- What counts as stock for the plan: the bags; with Include bank on, the bank and the mail too. Returns counted, bags, bank, mail.
+function PR:Stock(id, bankOf)
+  local bags, bank, mail = self:Owned(id, bankOf)
+  if self:IncludeBank() then return bags + bank + mail, bags, bank, mail end
+  return bags, bags, bank, mail
+end
+
+-- "your bags" or "your bags, bank and mail": what the shopping list has taken off
+function PR:StockWords() return self:IncludeBank() and "your bags, bank and mail" or "your bags" end
+
+-- "5 more in bank", "5 more in bank, 4 in mail", "4 in mail", or nil: what you own that is not in your bags
+function PR.ElsewhereText(bank, mail)
+  local parts = {}
+  if (bank or 0) > 0 then parts[#parts + 1] = bank .. " more in bank" end
+  if (mail or 0) > 0 then parts[#parts + 1] = mail .. " in mail" end
+  return #parts > 0 and table.concat(parts, ", ") or nil
+end
+
+-- Other characters of this account on this realm who hold an item (the Inventory store): pull notes such as
+-- "8 Linen Cloth on Mirabel (bags)". They are never added to any count. A character known to be of the other side is left out
+-- (it cannot mail to you).
+function PR:AltNotes(id, name)
+  local inv = Panoply.Inventory
+  if not (inv and inv.Enabled and inv:Enabled() and inv.Counts) then return {} end
+  local counts = inv:Counts()[id]
+  if not counts then return {} end
+  local _, me, p = inv:Me()
+  local out = {}
+  for _, who in ipairs(inv:Characters()) do
+    local cn = who ~= me and counts[who]
+    local c = cn and inv:Char(who)
+    if cn and not (c and c.faction and p and p.faction and c.faction ~= p.faction) then
+      for _, where in ipairs({ "bags", "bank" }) do
+        if (cn[where] or 0) > 0 then
+          out[#out + 1] = { who = who, where = where, n = cn[where], text = ("%d %s on %s (%s)"):format(cn[where], name or PD.ItemName(id), who, where) }
+        end
+      end
+    end
+  end
+  return out
+end
 
 -------------------------------------------------------------------------------
 -- Live skills
@@ -318,10 +397,214 @@ function PR:FishZones(skill, level)
 end
 
 -------------------------------------------------------------------------------
+-- Use what you have (Nov 2026: "use up what you have first, even if that recipe is yellow"). Before the cheapest / fastest
+-- plan, a "from your skill" plan starts with the recipes you ALREADY KNOW that are still orange or yellow at your skill and that
+-- your stock (PR:Stock: the bags; with Include bank, the bank and the mail too) pays for. Green and grey recipes are never used
+-- for this, and no recipe is learned for it. What the stock does not cover may only be plain vendor goods (thread, vials, flux).
+-- The plan's own next recipe is not one of them, and what that recipe needs is held back for it: the stretches use what is spare
+-- (so what you gather or buy for the plan's step is not spent on something else on the way).
+-- Recipes are ranked by how much of them comes from your stock, then by the gold still to spend per skill point, then by the
+-- points they give. A stretch asks for the crafts the stock pays for, with the planner's own chance (PR.Chance: a yellow craft
+-- counts as less than a point), and ends where the recipe turns green or the materials run out. What a stretch uses is gone for
+-- the next one; what it makes (bolts) is there for it. Fishing and the gathering professions have no such stretches.
+-------------------------------------------------------------------------------
+PR.USE_TITLE = "Use what you have"
+PR.USE_MAX = 40           -- the most stretches one plan starts with
+
+local function vendorMat(id)
+  local _, src = PD.ItemPrice(id)
+  return src == "vendor" and not PD.VendorLimited(id)
+end
+PR.VendorMat = vendorMat
+
+-- what is left of your stock while the stretches are worked out (an item is read when first asked for)
+local function newLedger(self)
+  local bankOf = self:BankReader()
+  return setmetatable({}, { __index = function(t, id) local n = self:Stock(id, bankOf) rawset(t, id, n) return n end })
+end
+local function copyLedger(L)
+  local c = setmetatable({}, getmetatable(L))
+  for k, v in pairs(L) do c[k] = v end
+  return c
+end
+local function sortedIds(t)
+  local ids = U.Keys(t or {})
+  table.sort(ids)
+  return ids
+end
+
+-- Take `want` of an item out of the ledger: what is there, then made from what is there with a recipe of this profession you
+-- know (bolts from cloth, two levels deep). Returns how many it got.
+function PR:DrawStock(L, profName, prof, id, want, depth)
+  depth = depth or 0
+  local have = L[id]
+  local got = math.min(have, want)
+  L[id] = have - got
+  if got >= want or depth >= 2 then return got end
+  local m = makersIndex(prof)[id]
+  if not (m and not m.cooldown and m.reagents and next(m.reagents) and self:KnowsRecipe(profName, m)) then return got end
+  local per = math.max(1, m.count or 1)
+  while got < want do
+    local T = copyLedger(L)
+    local ok = true
+    for _, rid in ipairs(sortedIds(m.reagents)) do
+      local rn = m.reagents[rid]
+      if self:DrawStock(T, profName, prof, rid, rn, depth + 1) < rn then ok = false break end
+    end
+    if not ok then break end
+    for k, v in pairs(T) do L[k] = v end
+    local take = math.min(per, want - got)
+    got = got + take
+    L[id] = L[id] + (per - take)   -- what the craft makes beyond what was asked for stays in stock
+  end
+  return got
+end
+
+-- One craft of r paid from the ledger. Returns ok, units taken from stock, units to buy, copper to buy them.
+local function payCraft(self, L, profName, prof, r)
+  local own, buy, cost = 0, 0, 0
+  for _, id in ipairs(sortedIds(r.reagents)) do
+    local n = r.reagents[id]
+    local got = self:DrawStock(L, profName, prof, id, n, 0)
+    own = own + got
+    if got < n then
+      if not vendorMat(id) then return false end
+      buy = buy + (n - got)
+      cost = cost + (n - got) * (PD.ItemPrice(id) or 0)
+    end
+  end
+  if own <= 0 then return false end   -- nothing of this craft is yours: that is the plan's business
+  return true, own, buy, cost
+end
+
+-- What recipe r gives from the ledger at skill s, never past `limit`: { option, k (crafts paid for), crafts (expected crafts, as the
+-- planner counts them), to, own, buy, cost, ledger (the ledger after it) }, or nil when it is not orange or yellow there or the
+-- stock pays for no craft.
+function PR:StockRun(profName, prof, r, L, s, limit)
+  local l, y, g, gr = self:Thresholds(profName, r)
+  if s < l or s >= g or s >= gr then return nil end
+  local top = math.min(limit, g, gr)
+  if top <= s then return nil end
+  local needAll = 0
+  for e = s, top - 1 do
+    local p = PR.Chance(e, l, y, g, gr)
+    if p <= 0 then return nil end
+    needAll = needAll + 1 / p
+  end
+  local maxCrafts = math.max(1, math.ceil(needAll - 0.05))
+  local T = copyLedger(L)
+  local k, own, buy, cost = 0, 0, 0, 0
+  while k < maxCrafts do
+    local T2 = copyLedger(T)
+    local ok, o, b, c = payCraft(self, T2, profName, prof, r)
+    if not ok then break end
+    T, k, own, buy, cost = T2, k + 1, own + o, buy + b, cost + c
+  end
+  if k == 0 then return nil end
+  local e, crafts = top, needAll
+  if k < maxCrafts then
+    -- the stock runs out first: the skill those crafts are expected to reach (at least one point: a yellow craft more likely
+    -- gives its point than not)
+    local left = k
+    e, crafts = s, k
+    while e < top do
+      local need = 1 / PR.Chance(e, l, y, g, gr)
+      if left + 1e-9 < need then break end
+      left, e = left - need, e + 1
+    end
+    if e < top and left * PR.Chance(e, l, y, g, gr) >= 0.5 then e = e + 1 end
+    if e == s then e = s + 1 end
+  end
+  if r.makes then T[r.makes] = T[r.makes] + k * math.max(1, r.count or 1) end
+  return { option = r, k = k, crafts = crafts, to = e, own = own, buy = buy, cost = cost, ledger = T }
+end
+
+local function betterRun(a, b, s)
+  if not b then return true end
+  local ca, cb = a.own / (a.own + a.buy), b.own / (b.own + b.buy)
+  if math.abs(ca - cb) > 1e-9 then return ca > cb end                 -- how much of it is yours
+  local ga, gb = a.cost / (a.to - s), b.cost / (b.to - s)
+  if math.abs(ga - gb) > 1e-9 then return ga < gb end                 -- the gold still to spend, per point
+  if a.to ~= b.to then return a.to > b.to end                          -- the points it gives
+  return (a.option.name or "") < (b.option.name or "")
+end
+
+-- What the plan's own next segment needs is not spare: that much of your stock is held back for it (and, where it needs
+-- something you make yourself and do not hold, what that is made from).
+local function holdBack(self, L, profName, prof, id, qty, depth)
+  local have = L[id]
+  local h = math.min(have, qty)
+  L[id] = have - h
+  local rest = qty - h
+  if rest <= 0 or depth >= 2 then return end
+  local m = makersIndex(prof)[id]
+  if not (m and m.reagents and self:KnowsRecipe(profName, m)) then return end
+  local crafts = math.ceil(rest / math.max(1, m.count or 1))
+  for rid, rn in pairs(m.reagents) do holdBack(self, L, profName, prof, rid, rn * crafts, depth + 1) end
+end
+
+-- The stretches a plan from `from` starts with, and the skill they reach (`from` when there are none). `nextSeg`: the plan's
+-- own next segment. Its recipe is the plan's business (the guide gathers or buys for it, then crafts), so it is no stretch, and
+-- the materials it needs are held back for it: only what is spare goes to other recipes.
+function PR:StockFirst(profName, prof, from, to, nextBound, nextSeg)
+  local L = newLedger(self)
+  local skip = nextSeg and nextSeg.option
+  if skip then
+    local count = math.ceil((nextSeg.crafts or 0) - 0.05)
+    for id, n in pairs(skip.reagents or {}) do holdBack(self, L, profName, prof, id, n * count, 0) end
+  end
+  local segs, s = {}, from
+  for _ = 1, PR.USE_MAX do
+    if s >= to then break end
+    local limit = math.min(to, nextBound(s))
+    local best
+    for _, r in ipairs(prof.recipes or {}) do
+      if r ~= skip and not r.cooldown and r.reagents and next(r.reagents) and self:KnowsRecipe(profName, r) then
+        local run = self:StockRun(profName, prof, r, L, s, limit)
+        if run and betterRun(run, best, s) then best = run end
+      end
+    end
+    if not best then break end
+    local last = segs[#segs]
+    if last and last.option == best.option then
+      last.to, last.crafts, last.stockCrafts = best.to, last.crafts + best.crafts, last.stockCrafts + best.k
+    else
+      segs[#segs + 1] = { from = s, to = best.to, option = best.option, crafts = best.crafts, stockCrafts = best.k, useStock = true }
+    end
+    L, s = best.ledger, best.to
+  end
+  return segs, s
+end
+
+-- A stretch's materials, by name: { { id, name, need, bags, bank, mail, have (what counts) } }
+function PR:StockMats(sg)
+  local out = {}
+  for id, n in pairs(sg.option and sg.option.reagents or {}) do
+    local have, bags, bank, mail = self:Stock(id)
+    out[#out + 1] = { id = id, name = PD.ItemName(id), need = n * (sg.count or 1), bags = bags, bank = bank, mail = mail, have = have }
+  end
+  table.sort(out, function(a, b) return a.name < b.name end)
+  return out
+end
+-- "6 Linen Cloth (12 in bags)" or, with Include bank on, "6 Linen Cloth (4 in bags, 8 in bank)" for each material
+function PR:StockMatsText(sg)
+  local parts = {}
+  for _, m in ipairs(self:StockMats(sg)) do
+    local where = m.bags .. " in bags"
+    if self:IncludeBank() then
+      if m.bank > 0 then where = where .. ", " .. m.bank .. " in bank" end
+      if m.mail > 0 then where = where .. ", " .. m.mail .. " in mail" end
+    end
+    parts[#parts + 1] = ("%d %s (%s)"):format(m.need, m.name, where)
+  end
+  return table.concat(parts, ", ")
+end
+
+-------------------------------------------------------------------------------
 -- Plan
 -------------------------------------------------------------------------------
 -- opts: from, to, level, maxKnown (current rank cap), strategy ("cheapest"|"fastest"),
---       spec, mining (bool), allowDrops
+--       spec, mining (bool), allowDrops, useStock (start with the Use what you have stretches)
 function PR:Context(profName, opts)
   opts = opts or {}
   local ctx = { level = opts.level or 60, strategy = opts.strategy or (Panoply.db and Panoply.db.profStrategy) or "cheapest",
@@ -426,75 +709,103 @@ function PR:Plan(profName, opts)
   end
 
   local INF = math.huge
-  local dp, prev = {}, {}
-  for s = from, to do dp[s] = INF end
-  dp[from] = 0
   local thr = {}
   for i, r in ipairs(options) do thr[i] = { self:Thresholds(profName, r) } end
-  local function fill(first)
-    for s = first, to - 1 do
-      if dp[s] < INF then
-        local limit = math.min(to, nextBound(s), s + PR.MAX_SEGMENT)
-        for i, r in ipairs(options) do
-          local t = thr[i]
-          local l, y, g, gr = t[1], t[2], t[3], t[4]
-          if s >= l and s < gr then
-            local fee = (prof.kind == "crafting" and not self:KnowsRecipe(profName, r)) and self:RecipeFee(r) or 0
-            if ctx.strategy == "fastest" then fee = fee * 0.02 end
-            local acc, crafts = fee, 0
-            for e = s + 1, limit do
-              local p = PR.Chance(e - 1, l, y, g, gr)
-              if p <= 0 then break end
-              crafts = crafts + 1 / p
-              acc = acc + unit[i] / p
-              local v = dp[s] + acc
-              if v < dp[e] then dp[e] = v; prev[e] = { s = s, i = i, crafts = crafts } end
+  local foundAdded = false
+  local nBase = #options   -- the recipes a plan may use; the ones you have to find come after them, for a stretch nothing else covers
+  -- The cheapest (or fastest) way from `start` to `to`: its segments (the same recipe in a row is one segment), the skill it
+  -- reaches, and the skill from which it had to use recipes you have to find (nil when it did not).
+  local function route(start)
+    local dp, prev = {}, {}
+    for s = start, to do dp[s] = INF end
+    dp[start] = 0
+    local function fill(first, nopt)
+      for s = first, to - 1 do
+        if dp[s] < INF then
+          local limit = math.min(to, nextBound(s), s + PR.MAX_SEGMENT)
+          for i = 1, nopt do
+            local r = options[i]
+            local t = thr[i]
+            local l, y, g, gr = t[1], t[2], t[3], t[4]
+            if s >= l and s < gr then
+              local fee = (prof.kind == "crafting" and not self:KnowsRecipe(profName, r)) and self:RecipeFee(r) or 0
+              if ctx.strategy == "fastest" then fee = fee * 0.02 end
+              local acc, crafts = fee, 0
+              for e = s + 1, limit do
+                local p = PR.Chance(e - 1, l, y, g, gr)
+                if p <= 0 then break end
+                crafts = crafts + 1 / p
+                acc = acc + unit[i] / p
+                local v = dp[s] + acc
+                if v < dp[e] then dp[e] = v; prev[e] = { s = s, i = i, crafts = crafts } end
+              end
             end
           end
         end
       end
     end
-  end
-  local function highest()
-    local e = to
-    while e > from and dp[e] == INF do e = e - 1 end
-    return e
+    local function highest()
+      local e = to
+      while e > start and dp[e] == INF do e = e - 1 end
+      return e
+    end
+
+    fill(start, nBase)
+    local reached = highest()
+    local foundFrom
+    if reached < to and #found > 0 then
+      local stuck = reached
+      if not foundAdded then
+        foundAdded = true
+        for _, r in ipairs(found) do
+          local m, _, s = self:CraftCost(prof, r, ctx)
+          options[#options + 1] = r
+          unit[#options] = PR.Score(m, s, ctx) + 1
+          thr[#options] = { self:Thresholds(profName, r) }
+        end
+      end
+      fill(stuck, #options)
+      reached = highest()
+      if reached > stuck then foundFrom = stuck end
+    end
+    local segs = {}
+    local e = reached
+    while e > start and prev[e] do
+      local p = prev[e]
+      table.insert(segs, 1, { from = p.s, to = e, option = options[p.i], crafts = p.crafts })
+      e = p.s
+    end
+    local merged = {}
+    for _, sg in ipairs(segs) do
+      local last = merged[#merged]
+      if last and last.option == sg.option then last.to = sg.to; last.crafts = last.crafts + sg.crafts
+      else merged[#merged + 1] = sg end
+    end
+    return merged, reached, foundFrom
   end
 
-  fill(from)
-  local reached = highest()
-  if reached < to and #found > 0 then
-    local stuck = reached
-    for _, r in ipairs(found) do
-      local m, _, s = self:CraftCost(prof, r, ctx)
-      options[#options + 1] = r
-      unit[#options] = PR.Score(m, s, ctx) + 1
-      thr[#options] = { self:Thresholds(profName, r) }
+  local segs, reached, foundFrom = route(from)
+  -- Use what you have first (a "from your skill" crafting plan): stretches of other recipes your spare stock pays for, then the
+  -- plan from the skill they reach. What the plan's own next recipe needs is not spare (PR:StockFirst).
+  if opts.useStock and prof.kind == "crafting" then
+    local pre, upTo = self:StockFirst(profName, prof, from, to, nextBound, segs[1])
+    if #pre > 0 then
+      for _, sg in ipairs(pre) do plan.segments[#plan.segments + 1] = sg end
+      plan.useFirst, plan.useTo = pre, upTo
+      segs, reached, foundFrom = route(upTo)
     end
-    fill(stuck)
-    reached = highest()
-    if reached > stuck then
-      plan.foundFrom = stuck
-      plan.warnings[#plan.warnings + 1] = ("No trainer or vendor recipe covers %d-%d; those steps use recipes you have to find."):format(stuck, reached)
-    end
+  end
+  if foundFrom then
+    plan.foundFrom = foundFrom
+    plan.warnings[#plan.warnings + 1] = ("No trainer or vendor recipe covers %d-%d; those steps use recipes you have to find."):format(foundFrom, reached)
   end
   if reached < to then plan.warnings[#plan.warnings + 1] = ("No known recipe covers %d-%d with your options."):format(reached, to) end
   plan.to = reached
-
-  local segs = {}
-  local e = reached
-  while e > from and prev[e] do
-    local p = prev[e]
-    table.insert(segs, 1, { from = p.s, to = e, option = options[p.i], crafts = p.crafts })
-    e = p.s
-  end
-  for _, sg in ipairs(segs) do
-    local last = plan.segments[#plan.segments]
-    if last and last.option == sg.option then last.to = sg.to; last.crafts = last.crafts + sg.crafts
-    else plan.segments[#plan.segments + 1] = sg end
-  end
+  -- (a Use what you have stretch stays its own, also when the plan goes on with the same recipe)
+  for _, sg in ipairs(segs) do plan.segments[#plan.segments + 1] = sg end
   for _, sg in ipairs(plan.segments) do
     sg.count = math.ceil(sg.crafts - 0.05)
+    if sg.useStock then sg.count = math.max(1, math.min(sg.count, sg.stockCrafts or sg.count)) end   -- never more than the stock pays for
     sg.name = sg.option.name
     if prof.kind == "gathering" then
       sg.zones = self:NodeZones(sg.option, level)
@@ -544,11 +855,12 @@ function PR:Finish(plan, prof)
   local seconds, money = 0, 0
   for _, t in ipairs(plan.training) do money = money + (t.fee or 0) end
   if prof.kind == "crafting" then
-    local need, made = {}, {}
+    local need, made, stockMade = {}, {}, {}
     for _, sg in ipairs(plan.segments) do
       sg.mats = {}
       for id, n in pairs(sg.option.reagents or {}) do sg.mats[id] = n * sg.count; need[id] = (need[id] or 0) + n * sg.count end
       if sg.makes then made[sg.makes] = (made[sg.makes] or 0) + sg.count * (sg.option.count or 1) end
+      if sg.makes and sg.useStock then stockMade[sg.makes] = (stockMade[sg.makes] or 0) + sg.count * (sg.option.count or 1) end
       seconds = seconds + sg.count * PR.SECONDS_PER_CRAFT
     end
     -- Expand intermediates (same profession crafts, and smelting when you mine).
@@ -562,7 +874,8 @@ function PR:Finish(plan, prof)
         local c = self:ReagentCost(prof, id, ctx)
         if c.how == "craft" or c.how == "smelt" then
           local m = c.recipe
-          local extra = n - (made[id] or 0)
+          -- (what you already hold of it is not made again: the stock, as the shopping list below counts it)
+          local extra = n - (made[id] or 0) - self:Stock(id)
           plan.intermediates[id] = { need = n, recipe = m, how = c.how }
           need[id] = nil
           if extra > 0 then
@@ -577,12 +890,14 @@ function PR:Finish(plan, prof)
       if not changed then break end
     end
     for id, n in pairs(need) do
-      local have = self:Have(id)
+      -- your stock comes off: the bags; with Include bank on, the bank and the mail too (PR:Stock). What a Use what you have
+      -- stretch makes and the plan then does not make itself (it would buy it) comes off as well.
+      local have, bags, bank, mail = self:Stock(id)
       local c = self:ReagentCost(prof, id, ctx)
       local price, src = PD.Price(id)
-      local buy = math.max(0, n - have)
+      local buy = math.max(0, n - have - (stockMade[id] or 0))
       local it = PD.Item(id) or {}
-      plan.shopping[id] = { id = id, name = PD.ItemName(id), need = n, have = have, buy = buy, price = price, priceSource = src,
+      plan.shopping[id] = { id = id, name = PD.ItemName(id), need = n, have = have, bags = bags, bank = bank, mail = mail, made = stockMade[id], buy = buy, price = price, priceSource = src,
         how = c.how, vendors = it.vendors, limited = it.limited, farm = it.farm, disenchant = PD.IsDisenchantMat(id) or nil }
       if c.how ~= "mine" then money = money + buy * price end
       seconds = seconds + buy * c.sec
@@ -717,7 +1032,11 @@ function PR:PlanForPlayer(profName, mode, target, opts)
   opts.to = target or opts.to or 300
   if mode ~= "scratch" then
     local rank, max = self:CurrentSkill(profName)
-    if rank then opts.from = math.max(rank, 1); opts.maxKnown = max end
+    if rank then
+      opts.from = math.max(rank, 1); opts.maxKnown = max
+      -- a plan from your skill starts with what you have (not "from scratch": that one stays the whole plan from 1)
+      if opts.useStock == nil then opts.useStock = true end
+    end
   end
   return self:Plan(profName, opts)
 end
@@ -755,9 +1074,11 @@ function PR:Describe(plan)
   local function add(s) L[#L + 1] = s end
   add(("%s %d -> %d (%s)"):format(plan.prof, plan.from, plan.to, plan.strategy == "fastest" and "fastest" or "cheapest"))
   for _, t in ipairs(plan.training) do add("  " .. self:TrainingText(t)) end
-  for _, sg in ipairs(plan.segments) do add("  " .. self:SegmentText(plan, sg)) end
+  for _, sg in ipairs(plan.segments) do
+    add("  " .. (sg.useStock and (PR.USE_TITLE .. ": ") or "") .. self:SegmentText(plan, sg) .. (sg.useStock and (" - " .. self:StockMatsText(sg)) or ""))
+  end
   if plan.kind == "crafting" then
-    add("  Shopping list (after your bags, bank and mail):")
+    add(("  Shopping list (after %s):"):format(self:StockWords()))
     local ids = U.Keys(plan.shopping)
     table.sort(ids, function(a, b) return plan.shopping[a].name < plan.shopping[b].name end)
     for _, id in ipairs(ids) do

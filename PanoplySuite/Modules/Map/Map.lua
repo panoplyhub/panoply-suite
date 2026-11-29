@@ -33,6 +33,7 @@ local M = Panoply.Modules:Register({
     mapExits = true,             -- an arrow chip where a road leaves the zone, with the next zone's name and level range
     mapBoats = true,             -- boats
     mapZeppelins = true,         -- zeppelins
+    mapBoatTimer = true,         -- a countdown to the next boat or zeppelin at its docks, on the world map and the minimap (BoatTimer.lua)
     mapTram = true,              -- the Deeprun Tram
     mapPortals = true,           -- portals (Rut'theran Village and Darnassus)
     mapFlight = true,            -- flight points you know
@@ -369,7 +370,7 @@ Panoply.Look.AddThing({ id = "place", prefix = "place", name = "Places", short =
 -- the settings the minimap's "Connections" quick switch turns on and off together
 M.CONNECTION_KEYS = { "mapExits", "mapBoats", "mapZeppelins", "mapTram", "mapPortals", "mapFlight", "mapFlightUnseen" }
 M.KEYS = { "mapBar", "mapCoords", "mapFollow", "mapDim", "mapScale", "mapEntrances", "mapGraves", "mapExits", "mapBoats", "mapZeppelins",
-  "mapTram", "mapPortals", "mapFlight", "mapFlightUnseen" }
+  "mapTram", "mapPortals", "mapFlight", "mapFlightUnseen", "mapBoatTimer" }
 -- "mapSpots" (Saved spots on the map, Spots.lua) is not one of these: it is the Layers menu's own switch, not part of a profile
 for _, k in ipairs(M.PLACE_KEYS) do M.KEYS[#M.KEYS + 1] = k end
 local function redraw(k) return function() if M.active then M:Changed("option") end end end
@@ -413,8 +414,9 @@ M.options = {
   { type = "check", key = "mapEntrances", label = "Dungeon and raid entrances", tip = "Hover for the dungeon's level range and size. Click to point the arrow at the door; right-click to open its map." },
   { type = "check", key = "mapGraves", label = "Graveyards", tip = "Where the spirit healers stand." },
   { type = "check", key = "mapExits", label = "Zone exits", tip = "On a zone map, an arrow where a road leaves the zone, with the next zone's name and its level range." },
-  { type = "check", key = "mapBoats", label = "Boats", tip = "A dock icon at both ends of every boat, with where it goes." },
-  { type = "check", key = "mapZeppelins", label = "Zeppelins", tip = "A tower icon at both ends of every zeppelin, with where it goes." },
+  { type = "check", key = "mapBoats", label = "Boats", tip = "A dock icon at every stop of every boat, with where it goes. Hover one to see the way to the other end." },
+  { type = "check", key = "mapZeppelins", label = "Zeppelins", tip = "A tower icon at both ends of every zeppelin, with where it goes. Hover one to see the way to the other end." },
+  { type = "check", key = "mapBoatTimer", label = "Boat and zeppelin countdown", tip = "Counts down to the next boat or zeppelin at its docks on the world map and minimap, once one is seen arriving." },
   { type = "check", key = "mapTram", label = "Trams", tip = "The Deeprun Tram's two ends, in Stormwind and Ironforge." },
   { type = "check", key = "mapPortals", label = "Portals", tip = "The portals between Rut'theran Village and Darnassus, at both ends." },
   { type = "check", key = "mapFlight", label = "Flight points you know", tip = "The flight masters whose flight path Panoply Suite has seen on your list. Hover one to see its flights." },

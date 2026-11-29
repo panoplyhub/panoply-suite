@@ -10,6 +10,8 @@
 -- 0.9.4 adds these keys on a report (Core/Reports.lua): credit (text the player typed in "Credit me as", at most 40 characters,
 -- absent when empty) and, once the companion app has recorded a ticket (PanoplySuite_Plans/Tickets.lua): ticket ("PS-0042"),
 -- ticketN, ticketStatus, fixedIn, toldReceived, toldFixed. kind is "step", "general" or "feedback".
+-- 0.9.9.7 adds one more key on a report: toldReply (which reply to the report was last shown as a notice: its length and a
+-- checksum, "31:1234567890", never the reply's text; the text itself is only ever read from Tickets.lua).
 -- The game never sends anything. Panoply Hub (PanoplyHub/) reads the saved file when it runs and sends the
 -- confirmed reports that are waiting, unless settings.send is off. With World of Warcraft closed it writes
 -- sent = true (and sentAt) back on the reports it sent, through its write journal; nothing else is changed.

@@ -8,7 +8,7 @@ It is for **WoW Forever** now. Classic support is coming later.
 
 ## Install
 
-The release zip (`PanoplySuite-0.9.9.6.zip`) holds six folders, and all six go into the game's AddOns
+The release zip (`PanoplySuite-0.9.9.7.zip`) holds six folders, and all six go into the game's AddOns
 folder: `PanoplySuite` (the add-on), `PanoplySuite_QuestData`, `PanoplySuite_RouteData`,
 `PanoplySuite_Plans`, `PanoplySuite_Languages` (the guide's texts in nine more languages) and
 `Hearthpath` (a small stand-in with no code that keeps settings saved under the add-on's old name

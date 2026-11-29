@@ -110,7 +110,7 @@ function ST:SaveEdit()
   -- Nov 2026: a saved plan is brought in step with the talents the character really has
   local state, cmp = self:SyncPlan(plan)
   self.edit = copyPlan(plan)
-  local said = ("Saved \"%s\" for this character (%d of 51 points)."):format(plan.name, #plan.points)
+  local said = ("Saved \"%s\" for this character (%d of 51 points)."):format(self:ShownName(plan.name), #plan.points)
   if state == "reordered" then
     said = said .. " Its order now starts from the talents you have."
   elseif state == "differs" then
@@ -146,7 +146,7 @@ function ST:UseEdit()
   else key = self:SaveEdit().key end
   local p = self:Track(key)
   self.edit = copyPlan(p)
-  self:Say(("Following \"%s\": talent hints and the trainer groups use it."):format(p.name))
+  self:Say(("Following \"%s\": talent hints and the trainer groups use it."):format(self:ShownName(p.name)))
   return p
 end
 
@@ -635,8 +635,8 @@ function ST:PlannerView()
   return { show = show, nShown = nShown, ranks = ranks, spent = spent, nextId = e.points[nShown + 1], T = self:Trees(e.class) }
 end
 
--- 0.9.9.4: the line under the Next point card that names a public build's source and its page: "Source: TimeSaver (from Icy Veins),
--- https://timesaver.gg/..." (for the build and the untouched copy that stands for it); nil for any other plan
+-- 0.9.9.4: the line under the Next point card that says a public build's source: "Source: a public guide." (for the build and the
+-- untouched copy that stands for it; no site or web address is named); nil for any other plan
 function ST:BuildSourceLine(e)
   if type(e) ~= "table" then return nil end
   local p = (e.ready and e.key and self:Find(e.key, e.class)) or nil
@@ -644,8 +644,8 @@ function ST:BuildSourceLine(e)
     local cur = self:CDB().specPlans[e.key or ""]
     if cur and self:IsMirror(cur) then p = self:Find(e.from, e.class) end
   end
-  if not (p and p.source == "public" and p.sourceLine) then return nil end
-  return ("Source: %s%s"):format(p.sourceLine, p.link and (", " .. p.link) or "")
+  if not (p and p.source == "public") then return nil end
+  return "Source: a public guide."
 end
 
 -- the plain line on why a talent is in the plan
@@ -704,7 +704,7 @@ function ST:TalentTipText(tal)
     if pre then pres[#pres + 1] = ("%s %d/%d"):format(pre.name, self:NeedRank(T, pre, tal), pre.ranks) end
   end
   if #pres > 0 then meta[#meta + 1] = ("Requires %s."):format(table.concat(pres, " or ")) end
-  if tal.id == v.nextId then meta[#meta + 1] = ("Next in your %s plan."):format(e.name or "talent") end
+  if tal.id == v.nextId then meta[#meta + 1] = ("Next in your %s plan."):format(self:ShownName(e.name) or "talent") end
   -- 0.9.5 phase 4H: points your character has here that the plan never takes, and WoW Forever's own talents with their note
   if self.offPlan and self.offPlan[tal.id] then meta[#meta + 1] = "You have more points here than your plan: Match my talents starts the plan from your talents." end
   local new = self:ForeverNew(tal, e.class)
@@ -1333,6 +1333,6 @@ function ST:ImportEdit(text)
   self.ioMode = nil
   self.edit = copyPlan(p); self.edit.key = nil; self.edit.dirty = true
   self.showLevel = self.FIRST_LEVEL - 1 + #p.points
-  self:Say(("Imported \"%s\" (%d points). Save to keep it."):format(p.name, #p.points))
+  self:Say(("Imported \"%s\" (%d points). Save to keep it."):format(self:ShownName(p.name), #p.points))
   return self.edit
 end

@@ -32,8 +32,8 @@ ST.SETTINGS_ROWS = {
 function ST:PlanChoices()
   local own, ready = self:Plans()
   local out = {}
-  for _, p in ipairs(ready) do out[#out + 1] = { p.key, p.name } end
-  for _, p in ipairs(own) do if not self:IsMirror(p) then out[#out + 1] = { p.key, p.name or p.key } end end
+  for _, p in ipairs(ready) do out[#out + 1] = { p.key, self:ShownName(p.name) } end
+  for _, p in ipairs(own) do if not self:IsMirror(p) then out[#out + 1] = { p.key, self:ShownName(p.name or p.key) } end end
   out[#out + 1] = { "none", "No plan" }
   return out
 end
@@ -88,9 +88,9 @@ function ST:SettingsSourceText()
   local lines = {}
   if t then
     local from = (o and o.source == "basic") and "from the Panoply Suite basic set (free, built in)"
-      or (o and o.source == "public") and ("a public build: %s, %s"):format(o.sourceLine or "a public site", o.link or "")
+      or (o and o.source == "public") and "a build from a public guide"
       or (o and o.source ~= "own") and "from your PanoplySuite_SpecPlans file" or "your own plan"
-    lines[1] = ("Plan: %s, %s. Without a plan: the tree with the most points."):format(t.name or t.key, from)
+    lines[1] = ("Plan: %s, %s. Without a plan: the tree with the most points."):format(self:ShownName(t.name or t.key), from)
   else
     lines[1] = "Plan: none picked, so the tree with the most points decides."
   end
@@ -102,7 +102,7 @@ end
 
 -- custom rows for the gear sheet: build(parent, x, y, width) -> widget, y below it
 -- 0.9.9.4 (builds shown everywhere they are needed): "Plan I follow" is the shared build card (BuildCard.lua), as on the Talents tab:
--- the build followed, its kind and source (the web address in its tooltip), and Change build (the Class page's Builds tab). The cycling
+-- the build followed, its kind and source, and Change build (the Class page's Builds tab). The cycling
 -- button of older versions (planButton above) is no longer drawn; ST:PlanChoices / ST:SetPlanChoice stay.
 ST.PlanRow = function(parent, x, y, width)
   local card = ST:BuildCard(parent, { mode = "line",

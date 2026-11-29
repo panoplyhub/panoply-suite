@@ -323,6 +323,7 @@ Skin.GAME_ICONS = {
   GuideWindow = { I .. "INV_Misc_Book_09", I .. "INV_Misc_Book_01" },
   Bags = { I .. "INV_Misc_Bag_08" },
   Bank = { I .. "INV_Box_02" },
+  GuildBank = { I .. "INV_Shirt_GuildTabard_01", I .. "INV_Misc_Bag_10_Blue" },   -- 0.9.9.7: the guild bank window (Modules/Bags/GuildBank.lua), not the bank's
   Vendor = { I .. "INV_Misc_Coin_01" },
   Glow = { I .. "INV_Misc_Gem_Sapphire_02", I .. "INV_Misc_Gem_Emerald_02", I .. "INV_Misc_Gem_01" },
   Gathering = { I .. "Trade_Herbalism", I .. "INV_Misc_Flower_02" },

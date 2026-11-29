@@ -410,8 +410,13 @@ PUI.CRAFT_COPY = {
   make = "Make",   -- PLACEHOLDER COPY (Marketing)
   makeTip = "Makes this recipe the number of times in the box.",   -- PLACEHOLDER COPY (Marketing)
   makeAll = "Make All",   -- PLACEHOLDER COPY (Marketing)
-  makeAllTip = "Makes as many as your materials allow.",   -- PLACEHOLDER COPY (Marketing)
+  makeAllTip = "Makes as many as the materials in your bags allow.",   -- PLACEHOLDER COPY (Marketing)
   canMake = "You can make %d.",   -- PLACEHOLDER COPY (Marketing)
+  -- Include bank off, and the bank would raise the count: the count from your bags, and the note
+  canMakeNote = "You can make %d. %d more in bank.",   -- PLACEHOLDER COPY (Marketing)
+  -- Include bank on: the count with the bank, and how much of it is in your bags (what Make and Make All use)
+  canMakeBank = "You can make %d: %d from your bags, %d more with your bank. Make and Make All use your bags.",   -- PLACEHOLDER COPY (Marketing)
+  inBank = "%d in bank",   -- PLACEHOLDER COPY (Marketing)
   reagents = "MATERIALS",   -- PLACEHOLDER COPY (Marketing)
   none = "No recipe matches.",   -- PLACEHOLDER COPY (Marketing)
   pick = "Pick a recipe on the left.",   -- PLACEHOLDER COPY (Marketing)
@@ -421,7 +426,7 @@ PUI.CRAFT_COPY = {
 }
 PUI.CRAFT_FILTERS = {
   { text = "All recipes", value = "all", tip = "Every recipe you know." },   -- PLACEHOLDER COPY (Marketing)
-  { text = "Can make", value = "make", tip = "Only the recipes your bags have the materials for." },   -- PLACEHOLDER COPY (Marketing)
+  { text = "Can make", value = "make", tip = "Only the recipes you have the materials for: your bags, and your bank too when Include bank is on." },   -- PLACEHOLDER COPY (Marketing)
 }
 PUI.craftFilter, PUI.craftQuery, PUI.craftQty = "all", "", 1
 PUI.CRAFT_WAIT = 10   -- seconds a click of Open may take before the game opens the profession (else the claim lapses)
@@ -476,7 +481,9 @@ function PUI:CraftRows()
   self.craftKind = kind
   local q = (self.craftQuery or ""):lower()
   local out = {}
+  local incl = Panoply.Professions:IncludeBank()
   for _, r in ipairs(rows) do
+    -- (the profession window's own count: it also notes what the bank would add, r.bankMore, and each material's bank count)
     if W and W.CanMake then pcall(W.CanMake, W, r) end
     for _, rg in ipairs(r.reagents or {}) do
       if rg.have == nil and rg.itemID and C.ItemCount then local okC, n = pcall(C.ItemCount, rg.itemID) rg.bags = okC and tonumber(n) or 0
@@ -487,11 +494,22 @@ function PUI:CraftRows()
       ok = false
       for _, rg in ipairs(r.reagents or {}) do if rg.name and rg.name:lower():find(q, 1, true) then ok = true end end
     end
-    if ok and self.craftFilter == "make" and (W and W.Short and W.Short(r)) then ok = false end
+    -- Can make: the bags (the game's own count); with Include bank on, also a recipe the bank would let you make
+    if ok and self.craftFilter == "make" and (W and W.Short and W.Short(r)) and not (incl and (r.bankMore or 0) > 0) then ok = false end
     if ok then out[#out + 1] = r end
   end
   self.craftRowsAll = rows
   return out, kind
+end
+-- The count a recipe of the crafting view shows, and its words. Make and Make All use the bags (the game's own count); with
+-- Include bank on the count shown has the bank in it and the words say how much of it is in the bags; with it off, a bank that
+-- would raise the count is a note ("2 more in bank").
+function PUI.CraftCount(r)
+  local CC = PUI.CRAFT_COPY
+  local bags, more = tonumber(r and r.numAvailable) or 0, tonumber(r and r.bankMore) or 0
+  if more <= 0 then return bags, CC.canMake:format(bags), bags, 0 end
+  if Panoply.Professions:IncludeBank() then return bags + more, CC.canMakeBank:format(bags + more, bags, more), bags, more end
+  return bags, CC.canMakeNote:format(bags, more), bags, more
 end
 function PUI:CraftSelected()
   for _, r in ipairs(self.craftRowsList or {}) do if r.name == self.craftSel then return r end end
@@ -857,6 +875,11 @@ Panoply.Menu:RegisterTab("Professions", function(p)
     onChange = function() Panoply.Menu:RefreshCurrent() end })
   p.byHand = Skin.Button(p, "By hand", 90, 24, function() Panoply.SettingsUI:OpenOverrides() end, "Change by hand",
     "Panoply reads your professions from your skills by itself. Click to plan one you have not learned yet, or to hide one.")
+  -- Include bank (Nov 2026): one switch for the account, the same one as the profession window's. Beside the plan: it
+  -- changes the shopping list and Use what you have as well as the crafting view's Can make.
+  local PRm = Panoply.Professions
+  p.bankBtn = Skin.Button(p, PRm.BANK_LABEL, 110, 24, function() PRm:SetIncludeBank(not PRm:IncludeBank()) Panoply.Menu:RefreshCurrent() end,
+    PRm.BANK_LABEL, PRm.BANK_TIP)
   p.byHand.panoplyEditIcon = p.byHand:CreateTexture(nil, "ARTWORK")
   if Kit.Icon(p.byHand.panoplyEditIcon, "icon.ui.edit", { size = 14 }) ~= "missing" then
     p.byHand.panoplyEditIcon:SetSize(14, 14)
@@ -950,7 +973,7 @@ end, function(p) PUI:Render(p) end)
 
 -- the signature of what is drawn: when it is the same as last time, nothing is drawn again
 local function signature(p, entries, views, W, H, band)
-  local t = { tostring(PUI.selected), W, H, band, PUI.recipeFilter or "", PUI.recipeQuery or "" }
+  local t = { tostring(PUI.selected), W, H, band, PUI.recipeFilter or "", PUI.recipeQuery or "", tostring(Panoply.Professions:IncludeBank()) }
   for _, e in ipairs(entries) do
     local v = views[e.id] or {}
     local n = v.next or {}
@@ -973,8 +996,8 @@ local function signature(p, entries, views, W, H, band)
     tostring(PUI.craftSel) }, "~")
   for _, r in ipairs(PUI.craftRowsList or {}) do
     local rg = {}
-    for _, g in ipairs(r.reagents or {}) do rg[#rg + 1] = tostring(g.name) .. "=" .. tostring(g.bags) .. "/" .. tostring(g.need) end
-    t[#t + 1] = table.concat({ r.name or "", tostring(r.numAvailable), tostring(r.difficulty), r.category or "", table.concat(rg, ",") }, "~")
+    for _, g in ipairs(r.reagents or {}) do rg[#rg + 1] = tostring(g.name) .. "=" .. tostring(g.bags) .. "+" .. tostring(g.bank) .. "/" .. tostring(g.need) end
+    t[#t + 1] = table.concat({ r.name or "", tostring(r.numAvailable), tostring(r.bankMore), tostring(r.difficulty), r.category or "", table.concat(rg, ",") }, "~")
   end
   return table.concat(t, "|")
 end
@@ -1132,7 +1155,13 @@ function Page:DrawDetail(p, fixed, v, X, y, DW, H)
     Skin.FitButton(p.byHand, 80, 130)
     if p.byHand.panoplyEditW then p.byHand:SetWidth(p.byHand:GetWidth() + p.byHand.panoplyEditW) end
     ctrls[#ctrls + 1] = p.byHand
-  else p.planDD:Hide() p.byHand:Hide() end
+    -- Include bank: on a crafting profession (gathering and fishing plans use no materials)
+    if PUI.Kind(sel) == "crafting" then
+      Skin.FitButton(p.bankBtn, 90, 150)
+      p.bankBtn:SetSelected(Panoply.Professions:IncludeBank())
+      ctrls[#ctrls + 1] = p.bankBtn
+    else p.bankBtn:Hide() end
+  else p.planDD:Hide() p.byHand:Hide() p.bankBtn:Hide() end
   local CC = PUI.CRAFT_COPY
   local PWin = Panoply.ProfWindow
   local spell = learned and PWin and PWin:SpellFor(sel) or nil
@@ -1333,7 +1362,7 @@ function Page:DrawStarter(p, fixed, v, X, y, DW, H)
     p.openWin:Hide()
     if p.openWinR.open then p.openWinR.open:Hide() end
   end
-  for _, f in ipairs({ p.planDD, p.byHand, p.search, p.filterDD }) do f:Hide() end
+  for _, f in ipairs({ p.planDD, p.byHand, p.bankBtn, p.search, p.filterDD }) do f:Hide() end
   p.kitTabs:HideAll(); if p.kitTabs.dd then p.kitTabs.dd:Hide() end
   p.nextCard, p.bar, p.barLabel = nil, nil, nil
   local st = { cells = {}, pairRows = {}, extras = {} }
@@ -1574,7 +1603,7 @@ function Page:DrawCraft(p, fixed, v, X, y, DW, H)
     if not sel then hl:Hide() end
     local cnt = Skin.Ink(b, 11, Kit.Color("text.muted"))
     if cnt.SetWordWrap then cnt:SetWordWrap(false) end
-    local n = tonumber(r.numAvailable) or 0
+    local n, words = PUI.CraftCount(r)
     cnt:SetText(n > 0 and ("[%d]"):format(n) or "")
     local rw = n > 0 and (ceil(TW(cnt)) + 2) or 0
     cnt:SetWidth(rw); cnt:SetHeight(ceil(TH(cnt, max(rw, 1))))
@@ -1588,7 +1617,7 @@ function Page:DrawCraft(p, fixed, v, X, y, DW, H)
     cnt:SetPoint("TOPRIGHT", b, "TOPRIGHT", -4, -2)
     local rh = max(18, fh + 4)
     b:SetSize(cw, rh)
-    Skin.Tooltip(b, r.name or "", CC.canMake:format(n))
+    Skin.Tooltip(b, r.name or "", words)
     b:SetScript("OnEnter", function(self) hl:Show() if self.panoplyShowTip then self.panoplyShowTip() end end)
     b:SetScript("OnLeave", function() if not sel then hl:Hide() end if _G.GameTooltip then GameTooltip:Hide() end end)
     b:SetScript("OnClick", function() PUI:CraftSelect(r.name) end)
@@ -1635,20 +1664,26 @@ function Page:DrawCraft(p, fixed, v, X, y, DW, H)
     nm:SetPoint("TOPLEFT", ic, "TOPLEFT", nx, iy); nm:SetWidth(iw - nx); nm:SetText(r.name or "")
     local nmh = ceil(TH(nm, iw - nx)); nm:SetHeight(nmh)
     iy = iy - max(24, nmh) - SP.xs
-    local cnt = Skin.Ink(ic, 11, Kit.Color("text.muted")); cnt:SetText(CC.canMake:format(tonumber(r.numAvailable) or 0))
+    local _, countWords = PUI.CraftCount(r)
+    local cnt = Skin.Ink(ic, 11, Kit.Color("text.muted")); cnt:SetText(countWords)
     cnt:SetPoint("TOPLEFT", ic, "TOPLEFT", 4, iy); cnt:SetWidth(iw - 4)
     local ch = ceil(TH(cnt, iw - 4)); cnt:SetHeight(ch)
+    p.craftCount = cnt
     iy = iy - ch - SP.m
     local lab = Skin.Label(ic, 10); lab:SetText(CC.reagents)
     lab:SetPoint("TOPLEFT", ic, "TOPLEFT", 4, iy); lab:SetWidth(iw - 4)
     local lh = ceil(TH(lab, iw - 4)); lab:SetHeight(lh)
     iy = iy - lh - SP.xs
+    local inclBank = Panoply.Professions:IncludeBank()
+    p.craftAltNotes = {}
     for _, rg in ipairs(r.reagents or {}) do
       local have, need = tonumber(rg.bags) or 0, tonumber(rg.need) or 1
+      local bank = tonumber(rg.bank) or 0
       local rt = ic:CreateTexture(nil, "ARTWORK"); rt:SetSize(16, 16); rt:SetPoint("TOPLEFT", ic, "TOPLEFT", 4, iy)
       -- (0.9.7 hotfix: WoW Forever lists a material by item id only, with no picture: it had none here at all)
       if rg.itemID then Panoply.Icons:Apply(rt, rg.itemID, rg.icon) elseif rg.icon then rt:SetTexture(rg.icon) end
-      local right = Skin.Ink(ic, 12, Kit.Color(have >= need and "text.primary" or "state.bad"))
+      -- (the number is what is in your bags; short only when the stock that counts is short: the bank too with Include bank on)
+      local right = Skin.Ink(ic, 12, Kit.Color((have + (inclBank and bank or 0)) >= need and "text.primary" or "state.bad"))
       if right.SetWordWrap then right:SetWordWrap(false) end
       if right.SetJustifyH then right:SetJustifyH("RIGHT") end
       right:SetText(("%d / %d"):format(have, need))
@@ -1656,11 +1691,24 @@ function Page:DrawCraft(p, fixed, v, X, y, DW, H)
       right:SetWidth(rw); right:SetHeight(ceil(TH(right, rw)))
       right:SetPoint("TOPRIGHT", ic, "TOPLEFT", iw, iy)
       local nw = iw - 24 - rw - SP.s
-      local rn = Skin.Ink(ic, 12, Kit.Color("text.primary")); rn:SetText(rg.name or ("Item " .. tostring(rg.itemID or "?")))
+      local rn = Skin.Ink(ic, 12, Kit.Color("text.primary"))
+      rn:SetText((rg.name or ("Item " .. tostring(rg.itemID or "?"))) .. (bank > 0 and (" \194\183 " .. CC.inBank:format(bank)) or ""))
       rn:SetPoint("TOPLEFT", ic, "TOPLEFT", 24, iy); rn:SetWidth(nw)
       local rnh = ceil(TH(rn, nw)); rn:SetHeight(rnh)
-      p.craftReagents[#p.craftReagents + 1] = { name = rn, count = right, have = have, need = need }
+      p.craftReagents[#p.craftReagents + 1] = { name = rn, count = right, have = have, need = need, bank = bank }
       iy = iy - max(18, rnh + 2)
+      -- what your other characters hold of it: a pull note, never counted
+      if rg.itemID and #p.craftAltNotes < 3 then
+        for _, a in ipairs(Panoply.Professions:AltNotes(rg.itemID, rg.name)) do
+          if #p.craftAltNotes < 3 then
+            local an = Skin.Ink(ic, 11, Kit.Color("text.muted")); an:SetText(a.text)
+            an:SetPoint("TOPLEFT", ic, "TOPLEFT", 24, iy); an:SetWidth(iw - 24)
+            local anh = ceil(TH(an, iw - 24)); an:SetHeight(anh)
+            p.craftAltNotes[#p.craftAltNotes + 1] = an
+            iy = iy - anh - 2
+          end
+        end
+      end
     end
   end
   ic:SetSize(iw, max(1, -iy))

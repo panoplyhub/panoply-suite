@@ -18,7 +18,8 @@ rest of Panoply Suite. Until Nov 12 2026 it was labelled GPL-2.0-only; that "onl
    spell_template, spell_script_target, skill_line_ability, skill_fishing_base_level,
    creature_ai_events, creature_ai_scripts, game_event, game_event_quest, game_event_creature,
    game_event_gameobject, faction, faction_template, area_template, map_template,
-   areatrigger_template, areatrigger_teleport, areatrigger_tavern, points_of_interest, gossip_menu_option, gossip_scripts.
+   areatrigger_template, areatrigger_teleport, areatrigger_tavern, points_of_interest, gossip_menu_option, gossip_scripts,
+   conditions.
    All files under `Data/`, `Professions/`, `Gathering/`, `Trainers/`, `Maps/`, `Loot/` and `Gear/` are derived from it and are distributed under
    the GPL-3.0 (see above).
    `Trainers/Classes.lua` (0.7.0, Spec & Trainer) holds class trainer spells with their required
@@ -76,6 +77,22 @@ rest of Panoply Suite. Until Nov 12 2026 it was labelled GPL-2.0-only; that "onl
    guard's spot that is a person is left out (that NPC has its own spawn); a spot with an innkeeper within 15 yards
    is an inn. It also holds the towns the game's own world map labels (item 2: AreaPOI) and, for WoW Forever, the
    client's new named spots.
+   `Data/Vendors.lua` (the map's search for the nearest place of a kind and for the vendors of an item, in Panoply
+   Suite's Modules/Map; written by `tools/build_vendordata.py`) holds, in Panoply Suite's own record format: what
+   every vendor placed in the world sells (npc_vendor, npc_vendor_template through creature_template vendor_id),
+   with the limited supply of a row and its restock time (maxcount, incrtime) and a mark on a row the data ties
+   to a requirement (conditions: a row only a game event offers is left out, a row tied to a content patch
+   follows patch 1.12); for each of those items its name, quality, base buy price and how many one purchase gives
+   (item_template buy_price and buy_count; the game lowers the price with reputation); and the kinds of place: each
+   profession's trainers by the skill their lessons ask for (creature_template trainer_type, npc_trainer,
+   npc_trainer_template), weapon masters, riding, class, pet, demon and portal trainers (creature_template
+   trainer_type, trainer_class and title), vendors by what their stock holds (item_template class, subclass,
+   inventory type and spell category; spell_template for mounts and companion pets) or by their title, and
+   innkeepers, flight masters, bankers, auctioneers, stable masters and repair vendors by their service flags
+   (creature_template npc_flags). The kind names, labels and search words are Panoply Suite's own. A vendor's name,
+   title, side and position are not repeated there: they are its record in `Data/Npcs.lua`. The mailboxes, anvils,
+   forges, camp sites and guild masters of those kinds are the ones `Maps/Extras.lua` already holds. No other
+   add-on's vendor or trainer data was used.
 2. **World of Warcraft client tables** (UiMap, UiMapAssignment, ChrRaces, Lock, SpellMisc; AreaTable, UiMapXMapArt
    and WorldMapOverlay for the named areas of each zone map in `Maps/Extras.lua`: where the game lays an area's
    art once it is explored, and the area's name; AreaPOI for the town labels of the world map and WoW Forever's
@@ -87,7 +104,7 @@ rest of Panoply Suite. Until Nov 12 2026 it was labelled GPL-2.0-only; that "onl
 
 The converter scripts (`tools/vmangos_world.py`, `tools/build_questdata.py`,
 `tools/build_profdata.py`, `tools/build_gatherdata.py`, `tools/build_locnotes.py`,
-`tools/build_spectrainer_data.py`, `tools/build_mapdata.py`, `tools/build_lootdata.py`, `tools/build_geardata.py`, `tools/build_mapextras.py`, `tools/build_landmarks.py`, `tools/build_bossloot.py` in the Panoply Suite
+`tools/build_spectrainer_data.py`, `tools/build_mapdata.py`, `tools/build_lootdata.py`, `tools/build_geardata.py`, `tools/build_mapextras.py`, `tools/build_landmarks.py`, `tools/build_bossloot.py`, `tools/build_vendordata.py` in the Panoply Suite
 source) are our own work. `Data/Locations.lua` stores facts only (kind, building name as named in
 the server data, floor); the note wording is composed by Panoply Suite at runtime.
 

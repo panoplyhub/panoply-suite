@@ -409,6 +409,7 @@ RD.legs = {
 }
 -- ships, zeppelins, tram: {id, name, kind, faction, departure interval s, stops = {{name, cont, wx, wy, uiMap, x, y}}, rides = {{from, to, seconds}}}
 RD.transports = {
+{20808,"Ratchet and Booty Bay","ship","N",351,{{"Ratchet",1,-1005.6,-3841.6,1413,0.638,0.3875},{"Booty Bay",0,-14277.7,582.9,1434,0.2567,0.7308}},{{1,2,110},{2,1,121}}},
 {164871,"Orgrimmar and Undercity","zeppelin","H",356,{{"Orgrimmar",1,1318.1,-4658,1411,0.5098,0.1391},{"Undercity",0,2062.4,293,1420,0.6064,0.5893}},{{1,2,137},{2,1,99}}},
 {175080,"Grom'Gol Base Camp and Orgrimmar","zeppelin","H",303,{{"Grom'gol",0,-12464,231.6,1434,0.3117,0.3045},{"Orgrimmar",1,1360.9,-4631.3,1411,0.5047,0.1269}},{{1,2,110},{2,1,73}}},
 {176231,"Menethil Harbor and Theramore Isle","ship","A",329,{{"Menethil Harbor",0,-3905.2,-585.8,1437,0.0474,0.6376},{"Theramore",1,-4016.4,-4740.6,1445,0.7173,0.5666}},{{1,2,103},{2,1,107}}},

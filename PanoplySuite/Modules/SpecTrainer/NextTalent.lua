@@ -126,8 +126,8 @@ function ST:CardText(n, plan)
   local T = self:Trees(plan.class)
   local lines = {
     head = "Next talent",
-    -- (0.9.9.4: "Level 12, from your Survival leveling build (Icy Veins)")
-    sub = ("Level %d, from %s"):format(n.level, self:BuildWords() or ("your plan \"" .. (plan.name or "your plan") .. "\"")),
+    -- (0.9.9.4: "Level 12, from your Survival leveling build")
+    sub = ("Level %d, from %s"):format(n.level, self:BuildWords() or ("your plan \"" .. (self:ShownName(plan.name) or "your plan") .. "\"")),
     name = n.tal.name,
     rank = ("Point %d of %d, %s, row %d"):format(n.rank, n.tal.ranks, T.tabs[n.tal.tab].name, n.tal.tier + 1),
     why = n.why or "This is the next point in your plan.",

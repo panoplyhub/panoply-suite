@@ -11,6 +11,9 @@
 --     one auction. No "cancel all". "Post all worthwhile" is one post per click (Sell.lua).
 --   * 0.7.4: buying is two clicks. The first only selects (Era) or asks the game for a quote (Forever,
 --     StartCommoditiesPurchase); the second re-checks the auction and sends ONE purchase.
+--   * Forever weapons, armor and every other item that is not a commodity: the first click asks the game for that item's
+--     auctions (SendSearchQuery) and shows the cheapest one's price; the second re-checks that auction and sends ONE
+--     PlaceBid for its buyout price. See "Buying one item auction" below.
 -- Two API shapes, chosen at run time (feature-detected, never by version number):
 --   "classic": QueryAuctionItems / GetAuctionItemInfo("list"|"owner") / PostAuction / CancelAuction
 --   "modern":  C_AuctionHouse.SendBrowseQuery / GetBrowseResults / PostItem, PostCommodity /
@@ -636,6 +639,7 @@ function T:BuyClick(row, qty)
     Panoply:Fire("AUCTION_TRADE_BUY", "armed", row)
     return true, "armed"
   end
+  if row.isItem then return self:ItemBuyClick(row) end          -- not a commodity: its own piece, below
   local CAH = _G.C_AuctionHouse
   if not (CAH and CAH.StartCommoditiesPurchase and CAH.ConfirmCommoditiesPurchase) then return false, "not available" end
   qty = math.floor(tonumber(qty) or row.count or 1)
@@ -673,6 +677,9 @@ function T:ConfirmBuy(row)
     local ok, why = T.Recheck(row)
     if not ok then self.buy = nil Panoply:Fire("AUCTION_TRADE_BUY", "stale", row) return false, why end
     if not Auc:Request("buy", _G.PlaceAuctionBid, "list", row.index, row.buyout) then return false, "refused" end
+  elseif b.item then
+    local ok, why = self:ItemConfirm(row, b)
+    if not ok then return false, why end
   else
     local CAH = _G.C_AuctionHouse
     if b.state ~= "quoted" then return false, b.state == "asking" and "busy" or "not armed" end
@@ -682,6 +689,10 @@ function T:ConfirmBuy(row)
   end
   -- 0.7.4 (item F): what was paid, for the record (Forever: the quote the player confirmed)
   if k ~= "classic" and b.quote then row.paid, row.paidQty = b.quote.total, b.qty end
+  if b.item then
+    row.owner = b.quote.owner or row.owner
+    self.lastItemBuy = { row = row, auctionID = b.quote.auctionID }
+  end
   self.buy = nil
   row.bought = true
   Panoply:Fire("AUCTION_TRADE_BUY", "bought", row)
@@ -703,6 +714,159 @@ Auc:On("COMMODITY_PRICE_UNAVAILABLE", function()
 end)
 
 -------------------------------------------------------------------------------
+-- Buying one item auction on the modern auction house (Forever): weapons, armor and everything else that is not a
+-- commodity. A separate piece from the commodity purchase above: it shares only T.buy (one purchase waits at a time),
+-- the two clicks and the one-request-per-click rule. It is used only for a row the tab marked row.isItem (T.IsItemRow).
+--   click 1 (T:BuyClick -> T:ItemBuyClick): ONE request, C_AuctionHouse.SendSearchQuery(itemKey, sorts, false). The game
+--            answers with ITEM_SEARCH_RESULTS_UPDATED and that item's auctions. The cheapest one with a buyout that is not
+--            the player's own is chosen and its price is shown: T.buy.state = "quoted", quote = { unit, total, auctionID }.
+--            Nothing is bought. No auction to buy: nothing waits ("unavailable", or "yours" when only the player's own are there).
+--   click 2 (T:ConfirmBuy -> T:ItemConfirm): the chosen auction is read again from what the game holds (no request): it
+--            must still be there, the same item, the same buyout, not the player's own, and not above the limit the tab
+--            set (row.limitFor, when it set one). Only then ONE C_AuctionHouse.PlaceBid(auctionID, buyout): a bid of the
+--            buyout price buys the auction. Anything else sends nothing ("stale").
+-- Nothing is asked again by itself: no retry, no loop, no timer that sends. A new list from the game while a price is
+-- shown is only read; when the chosen auction is gone from it or re-priced, the purchase is put away.
+-- UNVERIFIED in a real client: every call, field and event named here (SendSearchQuery, GetNumItemSearchResults,
+-- GetItemSearchResultInfo and its fields, GetAuctionInfoByID, PlaceBid from our own button, ITEM_SEARCH_RESULTS_UPDATED,
+-- AUCTION_HOUSE_PURCHASE_COMPLETED) is written from the public API documentation and run against the offline stub only.
+-- The re-check reads the client's own list: an auction another player bought a moment ago can still be in it, and then
+-- the game itself refuses the bid.
+-------------------------------------------------------------------------------
+-- Is this row an item auction (true) or a commodity (false)? nil when this client cannot say.
+function T.IsItemRow(row)
+  if T.Kind() ~= "modern" or not row then return nil end
+  local CAH = _G.C_AuctionHouse
+  local info = CAH.GetItemKeyInfo and row.itemKey and C.pc(CAH.GetItemKeyInfo, row.itemKey)
+  if type(info) == "table" and info.isCommodity ~= nil then return info.isCommodity == false end
+  local ii = row.id and C.ItemInfo(row.id)
+  if ii and ii.stack then return ii.stack <= 1 end       -- what does not stack is never a commodity
+  return nil
+end
+-- the order asked for: cheapest buyout first, when this client names that order (else the game's own)
+local function buyoutFirst()
+  local E = _G.Enum and _G.Enum.AuctionHouseSortOrder
+  if type(E) == "table" and E.Buyout ~= nil then return { { sortOrder = E.Buyout, reverseSort = false } } end
+  return {}
+end
+-- The auctions of the row's item the game holds now: the cheapest with a buyout that is not the player's own (nil with
+-- none), and whether any of them is the player's own.
+local function cheapestItemAuction(row)
+  local CAH = _G.C_AuctionHouse
+  local n = C.pc(CAH.GetNumItemSearchResults, row.itemKey) or 0
+  local best, own
+  for i = 1, n do
+    local a = C.pc(CAH.GetItemSearchResultInfo, row.itemKey, i)
+    if type(a) == "table" and a.auctionID and (a.buyoutAmount or 0) > 0 then
+      if a.containsOwnerItem or a.containsAccountItem then own = true
+      elseif not best or a.buyoutAmount < best.buyoutAmount then best = a end
+    end
+  end
+  return best, own or false
+end
+-- one auction by its id, as the game holds it now (nil when it is gone)
+local function itemAuctionNow(row, auctionID)
+  local CAH = _G.C_AuctionHouse
+  if CAH.GetAuctionInfoByID then
+    local a = C.pc(CAH.GetAuctionInfoByID, auctionID)
+    return type(a) == "table" and a or nil
+  end
+  local n = C.pc(CAH.GetNumItemSearchResults, row.itemKey) or 0
+  for i = 1, n do
+    local a = C.pc(CAH.GetItemSearchResultInfo, row.itemKey, i)
+    if type(a) == "table" and a.auctionID == auctionID then return a end
+  end
+  return nil
+end
+-- Is the quoted auction still the same one? Returns true, or false and why. Reads only; sends nothing.
+function T.RecheckItem(row, quote)
+  local a = quote and itemAuctionNow(row, quote.auctionID)
+  if not a or a.auctionID ~= quote.auctionID then return false, "stale" end
+  if a.itemKey and a.itemKey.itemID and a.itemKey.itemID ~= row.id then return false, "stale" end
+  if (a.buyoutAmount or 0) ~= quote.total then return false, "stale" end
+  if a.containsOwnerItem or a.containsAccountItem then return false, "yours" end
+  local limit = row.limitFor and row.limitFor(quote.qty) or nil
+  if limit and quote.total > limit then return false, "stale" end
+  return true
+end
+-- Click 1. Must be inside T.Click (T:BuyClick checked the scan, the pending request and the row).
+function T:ItemBuyClick(row)
+  local CAH = _G.C_AuctionHouse
+  if not (CAH and CAH.SendSearchQuery and CAH.GetNumItemSearchResults and CAH.GetItemSearchResultInfo and CAH.PlaceBid) or not row.itemKey then
+    return false, "not available"
+  end
+  if self.buy and self.buy.item and self.buy.state == "asking" then return false, "busy" end   -- one question at a time
+  if not T.CanSend() then return false, "server busy" end
+  local sent = Auc:Request("quote", CAH.SendSearchQuery, row.itemKey, buyoutFirst(), false)
+  if not sent then return false, "refused" end
+  T.buyToken = (T.buyToken or 0) + 1
+  local token = T.buyToken
+  self.buy = { row = row, state = "asking", qty = 1, item = true, t = now(), token = token }
+  C.After(T.TIMEOUT, function()
+    if T.buy and T.buy.token == token and T.buy.state == "asking" then
+      T.buy = nil
+      Panoply:Fire("AUCTION_TRADE_BUY", "timeout", row)
+    end
+  end)
+  Panoply:Fire("AUCTION_TRADE_BUY", "asking", row)
+  return true, "asking"
+end
+-- The game's answer (an event: it reads, it never asks). itemKey: the item the list is for, when the game says.
+function T:OnItemResults(itemKey)
+  local b = self.buy
+  if not b or not b.item then return end
+  local row = b.row
+  if type(itemKey) == "table" and itemKey.itemID and itemKey.itemID ~= row.id then return end
+  if b.state == "quoted" then
+    -- a newer list while the price is shown: the chosen auction must still be in it, unchanged
+    local ok = T.RecheckItem(row, b.quote)
+    if not ok then self.buy = nil Panoply:Fire("AUCTION_TRADE_BUY", "stale", row) end
+    return
+  end
+  if b.state ~= "asking" then return end
+  local a, own = cheapestItemAuction(row)
+  if not a then
+    self.buy = nil
+    Panoply:Fire("AUCTION_TRADE_BUY", own and "yours" or "unavailable", row)
+    return
+  end
+  local qty = (a.quantity and a.quantity > 0) and a.quantity or 1
+  local quote = { unit = a.buyoutAmount / qty, total = a.buyoutAmount, auctionID = a.auctionID, qty = qty,
+    owner = type(a.owners) == "table" and a.owners[1] or nil, link = a.itemLink }
+  local limit = row.limitFor and row.limitFor(qty) or nil
+  if limit and quote.total > limit then
+    self.buy = nil
+    Panoply:Fire("AUCTION_TRADE_BUY", "stale", row)
+    return
+  end
+  b.state, b.quote, b.qty = "quoted", quote, qty
+  Panoply:Fire("AUCTION_TRADE_BUY", "quoted", row)
+end
+-- Click 2. Must be inside T.Click (T:ConfirmBuy checked that this row is the one waiting). Returns true when the ONE
+-- purchase was sent; false and why when nothing was.
+function T:ItemConfirm(row, b)
+  local CAH = _G.C_AuctionHouse
+  if b.state ~= "quoted" then return false, b.state == "asking" and "busy" or "not armed" end
+  if not (CAH and CAH.PlaceBid) then return false, "not available" end
+  local ok, why = T.RecheckItem(row, b.quote)
+  if not ok then
+    self.buy = nil
+    Panoply:Fire("AUCTION_TRADE_BUY", "stale", row)
+    return false, why
+  end
+  if not Auc:Request("buy", CAH.PlaceBid, b.quote.auctionID, b.quote.total) then return false, "refused" end
+  return true
+end
+Auc:On("ITEM_SEARCH_RESULTS_UPDATED", function(_, itemKey) T:OnItemResults(itemKey) end)
+-- the game says a purchase went through (UNVERIFIED): told on, so the tab can say so. Nothing is sent.
+Auc:On("AUCTION_HOUSE_PURCHASE_COMPLETED", function(_, auctionID)
+  local l = T.lastItemBuy
+  if not l or l.auctionID ~= auctionID then return end
+  T.lastItemBuy = nil
+  Panoply:Fire("AUCTION_TRADE_BUY", "completed", l.row)
+end)
+
+-------------------------------------------------------------------------------
 -- Events (answers only: nothing here sends a request)
 -------------------------------------------------------------------------------
 Auc:On("AUCTION_ITEM_LIST_UPDATE", function() T:OnList() end)
@@ -710,4 +874,4 @@ Auc:On("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", function() T:OnBrowse() end)
 Auc:On("AUCTION_OWNED_LIST_UPDATE", function() T:OnOwned() end)
 Auc:On("OWNED_AUCTIONS_UPDATED", function() T:OnOwned() end)
 Panoply:Listen("AUCTION_TRADE_SEARCH", function(res) applyChecks(res) end)
-Auc:On("AUCTION_HOUSE_CLOSED", function() T.pending, T.results, T.owned, T.sale, T.buy = nil, nil, nil, nil, nil end)
+Auc:On("AUCTION_HOUSE_CLOSED", function() T.pending, T.results, T.owned, T.sale, T.buy, T.lastItemBuy = nil, nil, nil, nil, nil, nil end)

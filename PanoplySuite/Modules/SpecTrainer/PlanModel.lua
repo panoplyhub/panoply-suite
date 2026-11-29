@@ -76,7 +76,7 @@ function ST:NameMineOnce()
     if type(p) == "table" and p.from and p.source == "own" and not self:IsMirror(p) then
       local r = self:Find(p.from, p.class)
       if r and r.source ~= "own" and p.name == r.name then
-        p.name = self:UniqueName(r.name .. self.MINE, p.class, key)
+        p.name = self:UniqueName(self:ShownName(r.name) .. self.MINE, p.class, key)
         n = n + 1
       end
     end
@@ -114,26 +114,25 @@ function ST:PlanItems()
   local own, ready = self:Plans()
   local out = {}
   for _, p in ipairs(ready) do
-    -- (a public build's tooltip: its source and its page's address)
-    out[#out + 1] = { text = p.name, value = p.key, tip = (p.link and p.summary) and (p.summary .. " " .. p.link) or p.summary, ready = true }
+    -- (a public build's tooltip: "From a public guide." No site or web address is named)
+    out[#out + 1] = { text = self:ShownName(p.name), value = p.key, tip = p.source == "public" and (self:BuildSourceText(p) .. ".") or p.summary, ready = true }
   end
   for _, p in ipairs(own) do
     if not self:IsMirror(p) then
-      out[#out + 1] = { text = p.name or p.key, value = p.key, tip = ("Your own plan: %s."):format(self:TreeSummary(p.class, p.points or {})) }
+      out[#out + 1] = { text = self:ShownName(p.name or p.key), value = p.key, tip = ("Your own plan: %s."):format(self:TreeSummary(p.class, p.points or {})) }
     end
   end
   return out
 end
 
 -- 0.9.9.4: the plan drop-down's rows, so a player can tell the builds apart: the suggested builds grouped by spec (header = the spec),
--- each with a second line of its kind and source ("Level 10-60 order · TimeSaver, from Icy Veins" or "Level-60 layout only · ..."),
+-- each with a second line of its kind and source ("Level 10-60 order · From a public guide" or "Level-60 layout only · ..."),
 -- then "Plan by hand" (value ST.BY_HAND: a new empty plan of your own) and your own plans. Each: { group, text, sub, tip, value }.
 ST.BY_HAND = "__byhand"
 function ST:PlanMenuItems()
   local own, ready = self:Plans()
   local T = self:Trees()
   local out = {}
-  local function srcText(p) return (p.sourceLine or ""):gsub(" %(from ", ", from "):gsub("%)$", "") end
   -- builds grouped by spec, in the tree's spec order
   local bySpec = {}
   for _, p in ipairs(ready) do
@@ -147,17 +146,17 @@ function ST:PlanMenuItems()
   for sp = 1, 3 do
     for _, p in ipairs(bySpec[sp] or {}) do
       local kind = p.noOrder and "Level-60 layout only" or (p.source == "basic" and (p.at60 and "Level 60" or "Leveling")) or "Level 10-60 order"
-      local src = p.sourceLine and srcText(p) or nil
-      out[#out + 1] = { group = (T and T.tabs[sp] and T.tabs[sp].name) or "Suggested", text = p.name, value = p.key, ready = true,
+      local src = p.source == "public" and self:BuildSourceText(p) or nil
+      out[#out + 1] = { group = (T and T.tabs[sp] and T.tabs[sp].name) or "Suggested", text = self:ShownName(p.name), value = p.key, ready = true,
         sub = src and (kind .. " \194\183 " .. src) or kind,
-        tip = (p.link and p.summary) and (p.summary .. " " .. p.link) or p.summary }
+        tip = src and (src .. ".") or p.summary }
     end
   end
   out[#out + 1] = { group = "Your plans", text = "Plan by hand", value = self.BY_HAND, sub = "An empty plan: click talents in the order you want them",
     tip = "Starts an empty plan of your own on the Talents tab." }
   for _, p in ipairs(own) do
     if not self:IsMirror(p) then
-      out[#out + 1] = { group = "Your plans", text = p.name or p.key, value = p.key,
+      out[#out + 1] = { group = "Your plans", text = self:ShownName(p.name or p.key), value = p.key,
         tip = ("Your own plan: %s."):format(self:TreeSummary(p.class, p.points or {})) }
     end
   end
@@ -175,7 +174,7 @@ end
 -- the plan's name for the header ("Beast Mastery leveling"); "No plan yet" when none is followed
 function ST:PlanName()
   local t = self:Tracked()
-  return t and (t.name or t.key) or "No plan yet"
+  return t and self:ShownName(t.name or t.key) or "No plan yet"
 end
 
 -- picking a plan in the dropdown: it is followed at once (talent hints, trainer, gear weights all follow it)
@@ -230,7 +229,7 @@ function ST:Commit()
   local origin = shown or cur or self:Find(e.key, e.class) or self:DefaultPlan(e.class)
   local readyKey = origin and (origin.source ~= "own" and origin.key or origin.from) or nil
   -- (no ready-made plan behind it, as on a WoW Forever class with no suggested build: a plan of your own under its own name, no "(mine)")
-  local name = origin and self:UniqueName(origin.name .. self.MINE, e.class) or self:UniqueName(e.name or "My plan", e.class)
+  local name = origin and self:UniqueName(self:ShownName(origin.name) .. self.MINE, e.class) or self:UniqueName(e.name or "My plan", e.class)
   local plan = self:SavePlan({ name = name, class = e.class, points = copyPoints(e.points),
     from = readyKey, source = "own" })
   local prev = cdb[tk]
@@ -295,12 +294,12 @@ function ST:ImportAndKeep(text)
   local e = self:ImportEdit(text)
   if not e then return nil end
   -- an imported plan is always a new plan of your own, followed
-  local plan = self:SavePlan({ name = self:UniqueName(e.name or "Imported plan", e.class), class = e.class, points = copyPoints(e.points),
+  local plan = self:SavePlan({ name = self:UniqueName(self:ShownName(e.name) or "Imported plan", e.class), class = e.class, points = copyPoints(e.points),
     from = e.from, source = "own" })
   self:Track(plan.key)
   self.undo = nil
   self:EditPlan(plan.key)
-  self:Say(("Imported \"%s\" (%d points) as a plan of your own, and following it."):format(plan.name, #plan.points))
+  self:Say(("Imported \"%s\" (%d points) as a plan of your own, and following it."):format(self:ShownName(plan.name), #plan.points))
   return plan
 end
 
@@ -324,12 +323,12 @@ function ST:DuplicatePlan()
   local p = self:ActivePlan()
   if not p then return nil end
   local readyKey = p.source ~= "own" and p.key or p.from
-  local plan = self:SavePlan({ name = self:UniqueName((p.name or "My plan") .. " copy", p.class), class = p.class, points = copyPoints(p.points),
+  local plan = self:SavePlan({ name = self:UniqueName((self:ShownName(p.name) or "My plan") .. " copy", p.class), class = p.class, points = copyPoints(p.points),
     from = readyKey, source = "own" })
   self:Track(plan.key)
   self.undo = nil
   self:EditPlan(plan.key)
-  self:Say(("Made \"%s\" and following it."):format(plan.name))
+  self:Say(("Made \"%s\" and following it."):format(self:ShownName(plan.name)))
   return plan
 end
 

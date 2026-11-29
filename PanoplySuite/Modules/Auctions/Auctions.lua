@@ -21,8 +21,13 @@
 -- the requests in Trade.lua). 0.7.4: Sell, Buy and Vendor are three tabs of the game's own window (Host.lua). The same rule holds there: one click, one
 -- request. Setting "Slower scan" makes every scan page by page.
 -- 0.7.4: the scan also keeps, for the Vendor tab, the auctions whose buyout is below what a vendor pays for the same
--- items (Auc.deals; at most Auc.MAX_DEALS, the biggest profits, replaced by every scan, kept in memory only: an
--- auction's position in the game's list is meaningless after a reload). The saved price data is unchanged.
+-- items (Auc.deals; at most Auc.MAX_DEALS, the biggest profits, replaced by every scan). The saved price data is unchanged.
+-- 0.9.9.7: the last scan's deals are saved too (PanoplySuiteAuctionDB.vendorDeals, a new key; Auc.SaveDeals / Auc.SavedDeals
+-- below), so the Vendor tab still lists them after a reload or on another character. What is saved is the item, the count, the
+-- buyout and the vendor price, never an auction's position in the game's list (meaningless after a reload): a saved deal is
+-- shown, not bought (Vendor.lua refuses and asks for a new scan). Every scan also counts what it found (scan.stats: auctions
+-- below the vendor price, with no vendor price, with no buyout, your own, and auctions that could not be read), and one auction
+-- that cannot be read or worked out no longer stops the rest of the scan: it is counted and passed over.
 local ADDON, Panoply = ...
 local C = Panoply.Compat
 local Skin = Panoply.Skin
@@ -46,6 +51,7 @@ Auc.BUSY_SHARE = 0.5       -- a full scan under half of the last full scan's auc
 Auc.BUSY_MIN = 1000        -- ...when the last full scan had at least this many
 Auc.POST_SYNC = 5000       -- auctions: a scan this small has its saved scan and deals worked out at once
 Auc.MAX_DEALS = 100        -- below-vendor auctions kept from one scan (the Vendor tab)
+Auc.DEALS_KEEP = 6         -- realm-factions whose last deals are saved (the one scanned longest ago goes)
 Auc.listGen = 0            -- counts the requests that replace the game's auction list (a purchase by position is only valid within one)
 
 Auc.options = {
@@ -206,6 +212,8 @@ end
 -- 0.9.5 (item 14): one auction of a scan. Its price goes into scan.seen at once; what the saved scan and the Vendor tab
 -- need is kept in scan.rows and worked out after the prices are saved (postStep, from Commit). Returns false (and the item,
 -- when the game gave it) while the game has not loaded the auction's item: it is read again later (Auc:WaitItems).
+-- 0.9.9.7: everything of the auction is worked out before any of it is kept, so an auction that cannot be read leaves nothing
+-- half written behind (Auc:ReadPass counts it and goes on).
 function Auc:ReadRow(scan, getter, i)
   local info, link = getter(i)
   if not info then return false end
@@ -213,19 +221,35 @@ function Auc:ReadRow(scan, getter, i)
   if hasAll == false or not itemID then wantItem(scan, itemID) return false, itemID end
   count = (count and count > 0) and count or 1
   local key = P.ItemKey(itemID, link)
+  local listed = (buyout and buyout > 0) and true or false
+  -- 0.7.4 (item F): the saved scan keeps every auction: stack, buyout, bid (the current bid, else the starting bid), seller, time left
+  local bid = (type(info[11]) == "number" and info[11] > 0) and info[11] or info[8]
+  local band = Auc.Record and Auc.Record.Band(scan.timeFn and scan.timeFn(i), scan.zeroBased) or 0
   local rows = scan.rows
   local n = rows.n + 1
-  rows.n = n
   rows.key[n], rows.cnt[n], rows.bo[n], rows.idx[n], rows.gen[n] = key, count, buyout or 0, i, Auc.listGen
-  -- 0.7.4 (item F): the saved scan keeps every auction: stack, buyout, bid (the current bid, else the starting bid), seller, time left
-  rows.bid[n] = (type(info[11]) == "number" and info[11] > 0) and info[11] or info[8]
-  rows.own[n] = info[14]
-  rows.band[n] = Auc.Record and Auc.Record.Band(scan.timeFn and scan.timeFn(i), scan.zeroBased) or 0
-  if buyout and buyout > 0 then
-    rows.link[n] = link
-    add(scan.seen, key, buyout / count, count)
-  end
+  rows.bid[n], rows.own[n], rows.band[n] = bid, info[14], band
+  if listed then rows.link[n] = link end
+  rows.n = n
+  if listed then add(scan.seen, key, buyout / count, count) end
   return true
+end
+
+-- 0.9.9.7: what one scan counted, for the Vendor tab, the chat line and the saved deals (Auc.deals.stats):
+--   total     auctions the game said the house has (a full scan), read: auctions read, unread: skipped because the game had not
+--             loaded their item, errors: auctions that could not be read or worked out (error: the first reason, for a report)
+--   below     auctions with a buyout below the vendor price (before the cap of Auc.MAX_DEALS), own: yours among those (never listed)
+--   noVendor  auctions with a buyout whose item has no vendor price (or the game did not know the item), bidOnly: no buyout
+local function newStats() return { total = 0, read = 0, unread = 0, errors = 0, below = 0, own = 0, noVendor = 0, bidOnly = 0 } end
+Auc.NewStats = newStats
+local function countError(scan, where, err)
+  local st = scan.stats
+  if not st then st = newStats() scan.stats = st end
+  st.errors = st.errors + 1
+  if not st.error then
+    st.error = (where .. ": " .. tostring(err)):sub(1, 200)
+    Panoply:Debug("auctions: an auction was passed over", st.error)
+  end
 end
 
 -- Read indexes first..last (or the list `only`) on the time budget, one frame after another; then done(waiting, ids), with the
@@ -240,8 +264,10 @@ function Auc:ReadPass(first, last, only, getter, done, quiet)
     while pos <= stop do
       local i = only and only[pos] or pos
       pos = pos + 1
-      local ok, id = self:ReadRow(scan, getter, i)
-      if ok then scan.ok = scan.ok + 1 else local w = #waiting + 1 waiting[w], ids[w] = i, id end
+      -- 0.9.9.7: one auction the game answers oddly for is counted and passed over; it no longer stops the reading for good
+      local fine, ok, id = pcall(self.ReadRow, self, scan, getter, i)
+      if not fine then countError(scan, "read", ok)
+      elseif ok then scan.ok = scan.ok + 1 else local w = #waiting + 1 waiting[w], ids[w] = i, id end
       if not only then scan.read = scan.read + 1 end
       k = k + 1
       if t0 then
@@ -334,7 +360,7 @@ local function vendorAt(cache, itemID)
   local v = cache[itemID]
   if v == nil then
     local ii = C.ItemInfo(itemID)
-    v = (ii and ii.sellPrice and ii.sellPrice > 0) and ii.sellPrice or false
+    v = (ii and type(ii.sellPrice) == "number" and ii.sellPrice > 0) and ii.sellPrice or false
     cache[itemID] = v
   end
   return v or nil
@@ -342,31 +368,40 @@ end
 
 -- 0.9.5 (item 14): after the prices are saved, the rest of the scan: every auction into the saved scan (Record.lua) and the
 -- auctions below the vendor price into the Vendor tab's list. Small scans do it at once; big ones on the time budget.
+-- 0.9.9.7: one auction of that work. Counted in scan.stats; an auction that fails here is passed over (postStep), where
+-- until 0.9.9.6 the first failure ended the work and the rest of the scan was neither saved nor looked at for deals.
+local function postRow(job, n)
+  local scan = job.scan
+  local rows, st = scan.rows, scan.stats
+  local key, cnt, bo = rows.key[n], rows.cnt[n], rows.bo[n]
+  if scan.rec then scan.rec:Add(key, cnt, bo, rows.bid[n], rows.own[n], rows.band[n]) end
+  if not scan.deals then return end
+  if bo <= 0 then st.bidOnly = st.bidOnly + 1 return end
+  local id = P.KeyID(key)
+  local v = id and vendorAt(scan.vendor, id)
+  if not v then st.noVendor = st.noVendor + 1 return end
+  if bo >= v * cnt then return end
+  -- a seller's name the game hides (a secret value on WoW Forever) is nobody's: it is never compared
+  local owner = C.Readable(rows.own[n])
+  if owner ~= nil and owner == job.me then st.own = st.own + 1 return end      -- your own auctions cannot be bought
+  st.below = st.below + 1
+  local ii = C.ItemInfo(id)
+  local list = scan.deals
+  list[#list + 1] = { id = id, key = key, link = rows.link[n], name = ii and ii.name, icon = ii and ii.icon, quality = ii and ii.quality, count = cnt,
+    buyout = bo, unit = bo / cnt, vendor = v, profit = v * cnt - bo, index = rows.idx[n], gen = rows.gen[n], owner = owner }
+  if #list > Auc.MAX_DEALS * 4 then
+    table.sort(list, function(a, b) return a.profit > b.profit end)
+    for j = #list, Auc.MAX_DEALS + 1, -1 do list[j] = nil end
+    scan.dealsCut = true
+  end
+end
 local function postStep(job, budget)
   local scan, rows = job.scan, job.scan.rows
-  local rec, me = scan.rec, job.me
   local t0, k = Auc.Clock(), 0
   while job.i < rows.n do
     job.i = job.i + 1
-    local n = job.i
-    local key, cnt, bo = rows.key[n], rows.cnt[n], rows.bo[n]
-    if rec then rec:Add(key, cnt, bo, rows.bid[n], rows.own[n], rows.band[n]) end
-    if bo > 0 and scan.deals then
-      local id = P.KeyID(key)
-      local v = id and vendorAt(scan.vendor, id)
-      local owner = rows.own[n]
-      if v and bo < v * cnt and not (owner ~= nil and owner == me) then      -- your own auctions cannot be bought
-        local ii = C.ItemInfo(id)
-        local list = scan.deals
-        list[#list + 1] = { id = id, key = key, link = rows.link[n], name = ii and ii.name, icon = ii and ii.icon, quality = ii and ii.quality, count = cnt,
-          buyout = bo, unit = bo / cnt, vendor = v, profit = v * cnt - bo, index = rows.idx[n], gen = rows.gen[n], owner = owner }
-        if #list > Auc.MAX_DEALS * 4 then
-          table.sort(list, function(a, b) return a.profit > b.profit end)
-          for j = #list, Auc.MAX_DEALS + 1, -1 do list[j] = nil end
-          scan.dealsCut = true
-        end
-      end
-    end
+    local ok, err = pcall(postRow, job, job.i)
+    if not ok then countError(scan, "after the scan", err) end
     k = k + 1
     if budget then
       if t0 then
@@ -375,6 +410,102 @@ local function postStep(job, budget)
     end
   end
   return true
+end
+
+-------------------------------------------------------------------------------
+-- 0.9.9.7: the last scan's vendor deals, saved (a NEW key of PanoplySuiteAuctionDB; nothing that was saved before is touched):
+--   vendorDeals[realm-faction] = { v = 1, t, kind, full, items, capped, rows = { "itemKey,count,buyout,vendor", ... },
+--                                  total, read, unread, errors, below, own, noVendor, bidOnly, kept, error }
+-- rows: best profit first, at most Auc.MAX_DEALS, the ones not bought since; the numbers are the scan's counts (newStats above).
+-- No position in the game's list is saved: after a reload it means nothing, so a saved deal can be looked at, never bought.
+-- At most Auc.DEALS_KEEP realm-factions; "Forget scans" forgets these too (Record.lua).
+-------------------------------------------------------------------------------
+local STAT_KEYS = { "total", "read", "unread", "errors", "below", "own", "noVendor", "bidOnly", "kept" }
+function Auc.SaveDeals(deals, key)
+  if type(deals) ~= "table" or type(deals.rows) ~= "table" or deals.saved then return false end
+  key = key or deals.key or P.Key()
+  deals.key = key
+  local rows = {}
+  for _, d in ipairs(deals.rows) do
+    if not d.bought and d.key ~= nil and type(d.count) == "number" and type(d.buyout) == "number" and type(d.vendor) == "number" then
+      rows[#rows + 1] = ("%s,%d,%d,%d"):format(tostring(d.key), math.floor(d.count), math.floor(d.buyout), math.floor(d.vendor))
+    end
+  end
+  local rec = { v = 1, t = deals.t, kind = deals.kind, full = deals.full and true or false, items = deals.items, capped = deals.capped and true or nil, rows = rows }
+  local st = deals.stats
+  if type(st) == "table" then
+    for _, k in ipairs(STAT_KEYS) do if type(st[k]) == "number" then rec[k] = st[k] end end
+    if type(st.error) == "string" then rec.error = st.error end
+  end
+  local db = P.DB()
+  if type(db.vendorDeals) ~= "table" then db.vendorDeals = {} end
+  local store = db.vendorDeals
+  store[key] = rec
+  local n, oldest, ot = 0, nil, math.huge
+  for k, r in pairs(store) do
+    n = n + 1
+    local t = type(r) == "table" and tonumber(r.t) or 0
+    if k ~= key and t < ot then oldest, ot = k, t end
+  end
+  if n > Auc.DEALS_KEEP and oldest then store[oldest] = nil end
+  Auc.savedDeals = nil
+  return true
+end
+-- The saved deals of a realm + faction (this character's when none is named) as the Vendor tab reads them: the same shape as
+-- Auc.deals, every row and the list itself marked `saved`, no position. nil when nothing is saved. What is saved is read as
+-- untrusted data: a row that is not a deal by its own numbers is passed over.
+function Auc.SavedDeals(key)
+  key = key or P.Key()
+  local db = _G.PanoplySuiteAuctionDB
+  local rec = type(db) == "table" and type(db.vendorDeals) == "table" and db.vendorDeals[key]
+  if type(rec) ~= "table" or type(rec.rows) ~= "table" then return nil end
+  local c = Auc.savedDeals
+  if c and c.rec == rec and c.key == key then return c.deals end
+  local t = tonumber(rec.t) or 0
+  local rows = {}
+  for _, s in ipairs(rec.rows) do
+    local k, cnt, bo, v
+    if type(s) == "string" then k, cnt, bo, v = s:match("^([%d:%-]+),(%d+),(%d+),(%d+)$") end
+    cnt, bo, v = tonumber(cnt), tonumber(bo), tonumber(v)
+    local id = k and P.KeyID(k)
+    if id and cnt and bo and v and cnt > 0 and bo > 0 and bo < v * cnt and #rows < Auc.MAX_DEALS then
+      rows[#rows + 1] = { id = id, key = tonumber(k) or k, count = cnt, buyout = bo, unit = bo / cnt, vendor = v, profit = v * cnt - bo, t = t, saved = true }
+    end
+  end
+  local st
+  if type(rec.below) == "number" then
+    st = Auc.NewStats()
+    for _, sk in ipairs(STAT_KEYS) do if type(rec[sk]) == "number" then st[sk] = rec[sk] end end
+    if type(rec.error) == "string" then st.error = rec.error end
+  end
+  local deals = { t = t, rows = rows, kind = rec.kind, items = tonumber(rec.items), full = rec.full and true or false, capped = rec.capped and true or false,
+    saved = true, key = key, stats = st }
+  Auc.savedDeals = { rec = rec, key = key, deals = deals }
+  return deals
+end
+-- What a scan found for the Vendor tab, in one line (chat, after WoW Forever's full scan): the auctions below the vendor price, how
+-- many of them the "Hide deals under" amount (copper) hides, and what was not counted.
+function Auc.DealWords(st, hide)
+  local out
+  if st.below == 0 then
+    out = "Vendor tab: no auction is listed below the vendor price."
+  else
+    out = ("Vendor tab: %s auction%s below the vendor price"):format(Auc.Commas(st.below), st.below == 1 and "" or "s")
+    local more = {}
+    if st.kept and st.below > st.kept then more[#more + 1] = ("the best %s kept"):format(Auc.Commas(st.kept)) end
+    if (st.hidden or 0) > 0 then
+      more[#more + 1] = ("%s hidden under %s"):format(Auc.Commas(st.hidden), Auc.Trade and Auc.Trade.MoneyText(hide or 0) or ((hide or 0) .. "c"))
+    end
+    out = out .. (#more > 0 and (" (" .. table.concat(more, ", ") .. ")") or "") .. "."
+  end
+  local left = {}
+  if st.noVendor > 0 then left[#left + 1] = Auc.Commas(st.noVendor) .. " with no vendor price" end
+  if st.bidOnly > 0 then left[#left + 1] = Auc.Commas(st.bidOnly) .. " with no buyout" end
+  if st.own > 0 then left[#left + 1] = Auc.Commas(st.own) .. " of your own" end
+  if #left > 0 then out = out .. " Not counted: " .. table.concat(left, ", ") .. "." end
+  if st.errors == 1 then out = out .. " 1 auction could not be read."
+  elseif st.errors > 1 then out = out .. (" %s auctions could not be read."):format(Auc.Commas(st.errors)) end
+  return out
 end
 
 function Auc:FinishPost(job)
@@ -394,7 +525,19 @@ function Auc:FinishPost(job)
     local cut = scan.dealsCut or #scan.deals > Auc.MAX_DEALS
     for i = #scan.deals, Auc.MAX_DEALS + 1, -1 do scan.deals[i] = nil end
     for _, d in ipairs(scan.deals) do d.t = t end
-    self.deals = { t = t, rows = scan.deals, kind = scan.kind, items = n, full = full and true or false, capped = cut, gen = Auc.listGen }
+    local st = scan.stats
+    st.total, st.read, st.unread = scan.total or 0, job.i, scan.unread or 0
+    -- a browse has no single auctions: each item whose lowest price is under the vendor price is one deal
+    if scan.kind == "browse" then st.below = math.max(st.below, #scan.deals) end
+    st.kept, st.hidden = #scan.deals, 0
+    local hide = Auc.Vendor and Auc.Vendor.HideUnder and Auc.Vendor.HideUnder() or 0
+    for _, d in ipairs(scan.deals) do if d.profit < hide then st.hidden = st.hidden + 1 end end
+    self.deals = { t = t, rows = scan.deals, kind = scan.kind, items = n, full = full and true or false, capped = cut, gen = Auc.listGen, stats = st }
+    self.lastStats = st
+    -- 0.9.9.7: saved, so the Vendor tab still has them after a reload (never raises: the prices and the scan are saved already)
+    local sok, serr = pcall(Auc.SaveDeals, self.deals)
+    if not sok then Panoply:Debug("auctions: saving the vendor deals", serr) end
+    if job.chat then Panoply:Print(Auc.DealWords(st, hide)) end
   end
   scan.rows = nil
   if self.ui then
@@ -426,18 +569,22 @@ function Auc:Commit(full, label)
     if (scan.kind == "replicate" or scan.kind == "full") and (scan.total or 0) > 0 then r.lastFullCount = scan.total end
   end
   local secs = t - (scan.started or t)
+  local chat = false
   if not label then
     label = ("Done: %s items in %s"):format(Auc.Commas(n), Auc.Duration(secs))
     if full and (scan.kind == "replicate" or scan.kind == "full") then
       local miss = scan.unread or 0
       Panoply:Print(("Auction scan done: %s items from %s auctions in %s."):format(Auc.Commas(n), Auc.Commas(scan.total or 0), Auc.Duration(secs))
         .. (miss == 1 and " 1 auction was skipped: the game had not loaded its item." or miss > 1 and (" %s auctions were skipped: the game had not loaded their items."):format(Auc.Commas(miss)) or ""))
+      -- 0.9.9.7: WoW Forever's full scan also says what it found for the Vendor tab, once the deals are worked out (FinishPost)
+      chat = scan.kind == "replicate"
     end
   end
   scan.secs = secs
   self.scan = nil
   self.lastCount = n
-  local job = { scan = scan, full = full, t = t, n = n, label = label, i = 0, me = C.pc(_G.UnitName, "player") }
+  scan.stats = scan.stats or newStats()
+  local job = { scan = scan, full = full, t = t, n = n, label = label, i = 0, me = C.Readable(C.pc(_G.UnitName, "player")), chat = chat }
   if self.post then self:FlushPost() end
   self.post = job
   scan.rows = scan.rows or { n = 0 }
@@ -449,7 +596,13 @@ function Auc:Commit(full, label)
     local function step()
       if self.post ~= job then return end
       local ok, done = pcall(postStep, job, true)
-      if not ok then Panoply:Debug("auctions: after the scan", done) done = true end
+      -- an auction that fails is passed over inside postStep; a failure of the step itself is tried again from the next auction,
+      -- and only a step that keeps failing ends the work early (counted, so the Vendor tab can say the scan was not checked)
+      if not ok then
+        countError(scan, "after the scan", done)
+        job.fails = (job.fails or 0) + 1
+        done = job.fails > 3
+      end
       if done then self:FinishPost(job) else C.After(0, step) end
     end
     C.After(0, step)
@@ -550,7 +703,7 @@ function Auc:Start(force)
   if self.post then self:FlushPost() end
   local r = P.Realm()
   self.scan = { seen = {}, rows = { n = 0, key = {}, cnt = {}, bo = {}, bid = {}, own = {}, band = {}, idx = {}, link = {}, gen = {} },
-    asked = {}, read = 0, ok = 0, total = 0, page = -1, pages = nil, started = now(), state = "asking", deals = {}, vendor = {}, prevGetAll = r.lastGetAll }
+    asked = {}, read = 0, ok = 0, total = 0, page = -1, pages = nil, started = now(), state = "asking", deals = {}, vendor = {}, stats = newStats(), prevGetAll = r.lastGetAll }
   local scan = self.scan
   local sent
   if api == "classic" then

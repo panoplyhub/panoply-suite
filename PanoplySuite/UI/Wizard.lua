@@ -256,7 +256,7 @@ function W:PlanName(key)
   local ST = Panoply.SpecTrainer
   if key == nil or key == ST.OWN_PICK then return W.OWN_TEXT end
   local p = ST:Find(key)
-  return p and p.name or W.OWN_TEXT
+  return p and ST:ShownName(p.name) or W.OWN_TEXT
 end
 
 -- Group quests: a valid choice ("ask" | "do" | "skip") or the saved one, and its words

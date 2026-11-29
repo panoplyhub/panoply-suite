@@ -1,10 +1,10 @@
-# Panoply Suite 0.9.9.6
+# Panoply Suite 0.9.9.7
 
 A personal leveling and professions guide for **WoW Forever**, for Alliance and Horde.
 Since 0.9.7 Panoply Suite is for WoW Forever only.
 
 ## Install
-The download `PanoplySuite-0.9.9.6.zip` holds six folders, and all six go into the game's AddOns folder:
+The download `PanoplySuite-0.9.9.7.zip` holds six folders, and all six go into the game's AddOns folder:
 
 | Folder | What it is |
 |---|---|
@@ -17,7 +17,7 @@ The download `PanoplySuite-0.9.9.6.zip` holds six folders, and all six go into t
 
 **Windows (10 or 11)**
 1. Quit World of Warcraft (the game itself; the Battle.net app can stay open).
-2. Right-click `PanoplySuite-0.9.9.6.zip`, choose "Extract All...", then "Extract". Open the new folder.
+2. Right-click `PanoplySuite-0.9.9.7.zip`, choose "Extract All...", then "Extract". Open the new folder.
 3. Open `World of Warcraft\_forever_\Interface\AddOns` (usually in `C:\Program Files (x86)\`). Create `Interface` and
    `AddOns` if they are missing.
 4. If you are updating, delete the old `PanoplySuite`, `PanoplySuite_QuestData`, `PanoplySuite_RouteData`,
@@ -29,7 +29,7 @@ The download `PanoplySuite-0.9.9.6.zip` holds six folders, and all six go into t
 
 **Mac**
 1. Quit World of Warcraft.
-2. Double-click `PanoplySuite-0.9.9.6.zip`. A folder with the six folders appears next to it.
+2. Double-click `PanoplySuite-0.9.9.7.zip`. A folder with the six folders appears next to it.
 3. In Finder open `/Applications/World of Warcraft/_forever_/Interface/AddOns`. Create `Interface` and `AddOns` if they
    are missing.
 4. If you are updating, move the old `PanoplySuite`, `PanoplySuite_QuestData`, `PanoplySuite_RouteData`,

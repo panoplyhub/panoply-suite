@@ -6,18 +6,26 @@
 --     the game holds can be bought; a new search or another page puts the old rows away.
 --   Buying is two clicks. Buy selects the row (Forever: asks the game for a quote). Confirm buy re-checks the auction and
 --     sends ONE purchase (Trade.lua T:BuyClick / T:ConfirmBuy). A moved, sold or re-priced auction sends nothing.
---   Forever: the rows are the game's browse rows (one per item: the lowest price each and how many are for sale). Only
---     commodities (stackable goods) can be bought here, by quantity (UNVERIFIED shape); other items are bought in the
---     game's own Buy tab.
+--   Forever: the rows are the game's browse rows (one per item: the lowest price each and how many are for sale).
+--     Commodities (stackable goods) are bought by quantity. Weapons, armor and other single items: Buy asks the game for
+--     that item's auctions and shows the cheapest one's price, Confirm buy re-checks that auction and buys it
+--     (Trade.lua "Buying one item auction"; UNVERIFIED shapes).
+--   Upgrades (the button at the bottom right): the list becomes "Upgrades for <character>": the weapons and armor of the
+--     last saved scan that beat what is worn, ranked by the gear engine for the character's plan (the same answer as the
+--     Auctions page's Upgrades tab), with the scan's price, the scan's age and the gain per gold. A saved scan row is
+--     never bought: its Search button runs one live search for that item (exact name), and the live auctions are then
+--     bought like any other, at the live price. "Also what I can wear soon" adds the pieces of the next few levels; those
+--     say "At level N" and have no Search button.
 -- Nothing here sends a request without a click (Auc:Request).
 local ADDON, Panoply = ...
 local C, Skin = Panoply.Compat, Panoply.Skin
 local P = Panoply.Prices
 local Auc = Panoply.Auctions
 local T, V, Host = Auc.Trade, Auc.Verdict, Auc.Host
-local B = { exact = true, qty = 1 }
+local B = { exact = true, qty = 1, mode = "search", sort = "gain", soon = false }
 Auc.Buy = B
 B.ROW_H = 30
+B.SOON_LEVELS = 5        -- "Also what I can wear soon": pieces wearable within this many levels
 B.LEFT = { [1] = "Short", [2] = "Medium", [3] = "Long", [4] = "Very long" }
 B.USUAL_PCT = 3          -- a price this many percent under / over the 30-day average is called out
 B.WHY = {
@@ -26,14 +34,37 @@ B.WHY = {
   ["not available"] = "This client cannot buy that here.", ["server busy"] = "The auction house says wait a moment, then click again.",
   ["bad quantity"] = "Type a whole number for the quantity.", ["no auction house API"] = "This client has no auction house to buy from.",
 }
+B.WORDS = {
+  hint = "Buy, then Confirm buy: two clicks, one purchase. Only buyout prices are listed.",
+  upHint = "Search lists the live auctions of one item. Nothing is scanned or bought by itself.",
+  modeUp = "Upgrades", modeBack = "Back to search",
+  modeUpTip = "Weapons and armor in the last scan that beat what this character wears, for its plan.",
+  modeBackTip = "Back to the search box and the live auctions.",
+  noScan = "No scan of this auction house yet. Click Scan first: upgrades are picked from the last scan. Nothing is scanned or bought by itself.",
+  otherScan = "The saved scan is of another auction house (another faction or realm). Click Scan here first: upgrades come from this auction house's own scan.",
+  noClass = "Panoply cannot read your class's stat weights yet. Open this tab again in a moment.",
+  none = "Nothing in the last scan beats what you wear.",
+  noneAfford = "Nothing you can afford in the last scan beats what you wear. Untick Only what I can afford to see the rest.",
+  affordTip = "Leaves out the upgrades that cost more than the gold of your characters on this realm and faction (Muster's count).",
+  soon = "Also what I can wear soon",
+  soonTip = "Adds the pieces you can wear within the next 5 levels. Each says from which level. They cannot be searched or bought here until you can wear them.",
+  sortGain = "Sort: biggest gain", sortPer = "Sort: gain per gold",
+  sortTip = "Biggest gain: the pieces that add the most to your plan's score first. Gain per gold: the score gained for each gold of the last scan's price, the most first; a dash means the scan has no price for it.",
+  searchTip = "Asks the auction house for this item now: one search per click. The live auctions are then listed with a Buy button, at the live price.",
+  noLive = "No auction of it with a buyout right now. The last scan's price may be out of date.",
+  itemAsk = "Asking the game for this item's auctions...",
+  noQuote = "The game has no auction of that to buy right now. Search again.",
+  timeout = "The game did not answer. Click Buy again.",
+}
+local SLOT_ORDER = { "head", "neck", "shoulder", "back", "chest", "wrist", "hands", "waist", "legs", "feet", "finger", "trinket", "mainhand", "offhand", "ranged" }
 local function money(c) return T.MoneyText(math.floor((c or 0) + 0.5)) end
 local function tint(fs, name) local c = Skin.colors[name] or Skin.colors.text fs:SetTextColor(c[1], c[2], c[3], 1) end
 
 function B.Say(text, bad)
   local ui = B.ui
   if not ui then return end
-  if (text or "") == "" then text = "Buy, then Confirm buy: two clicks, one purchase. Only buyout prices are listed." bad = false end
-  ui.note:SetText(text)
+  if (text or "") == "" then text = B.mode == "upgrades" and B.WORDS.upHint or B.WORDS.hint bad = false end
+  Skin.Ellipsize(ui.note, text, ui.note.cellW)       -- (a very long item name: cut with "..." rather than run under the button)
   tint(ui.note, bad and "warn" or "inkSoft")
 end
 
@@ -68,6 +99,7 @@ function B.Search()
   local term = ui.search:GetText() or ""
   if term:gsub("%s", "") == "" then B.Say("Type an item name first.", true) return end
   local ok, why = T.Click(function() return T:Search(term, B.exact, "buy") end)
+  if ok then B.from = nil end                        -- a search typed by hand is not an upgrade's search
   if ok then B.Say("Asking the auction house for " .. term .. "...") else B.Say(Auc.Shopping.WHY[why] or tostring(why), true) end
   B.Refresh()
 end
@@ -90,18 +122,25 @@ function B.RowClick(row)
   local modern = T.Kind() == "modern"
   local cur = T.buy
   local confirming = cur and cur.row == row and (cur.state == "armed" or cur.state == "quoted")
-  if modern then
-    local CAH = _G.C_AuctionHouse
-    local info = CAH and CAH.GetItemKeyInfo and row.itemKey and C.pc(CAH.GetItemKeyInfo, row.itemKey)
-    if info and info.isCommodity == false then B.Say("This item is bought in the game's own Buy tab.", true) return end
-  end
+  -- Forever: a weapon, a piece of armor or any other single item is not a commodity: it is bought as one auction
+  local item = modern and not confirming and T.IsItemRow(row) == true
+  if modern and not confirming then row.isItem = item or nil end
   local ok, why
   if confirming then
+    local wasItem = cur.item
     ok, why = T.Click(function() return T:ConfirmBuy(row) end)
-    if ok then
+    if ok and wasItem then
+      B.Say(("Sent the purchase of %s for %s."):format(row.name or "the item", money(row.paid)))
+    elseif ok then
       local q = (cur and cur.qty) or row.count
       B.Say(("Bought %s x %s."):format(tostring(q), row.name or "item"))
     else B.Say(B.WHY[why] or tostring(why), true) end
+  elseif item then
+    -- one auction: no quantity, and no limit from the list: the price the game answers with is shown before Confirm buy,
+    -- and Confirm buy buys that auction at that price or nothing
+    row.limitFor = nil
+    ok, why = T.Click(function() return T:BuyClick(row) end)
+    if ok then B.Say(B.WORDS.itemAsk) else B.Say(B.WHY[why] or Auc.Shopping.WHY[why] or tostring(why), true) end
   else
     local qty = modern and B.Qty() or nil
     if modern and not qty then B.Say(B.WHY["bad quantity"], true) return end
@@ -115,6 +154,132 @@ function B.RowClick(row)
     else B.Say(B.WHY[why] or Auc.Shopping.WHY[why] or tostring(why), true) end
   end
   B.Refresh()
+end
+
+-------------------------------------------------------------------------------
+-- Upgrades for this character: the saved scan's weapons and armor that beat what is worn. The ranking is the gear
+-- engine's (Panoply.Gear:BestPerSlot with the auction source, the Auctions page's own answer); nothing is scored here.
+-------------------------------------------------------------------------------
+-- "12", "3.4", "<0.1"; "-" with no price. The unit: score gained for each gold of the last scan's price.
+function B.PerGoldText(v)
+  if not v then return "-" end
+  if v >= 100 then return ("%d"):format(math.floor(v + 0.5)) end
+  if v >= 0.1 then return ("%.1f"):format(v) end
+  return "<0.1"
+end
+-- { state = "noscan" | "otherscan" | "noclass" | "ok", who, head, weighedFor, t (the scan's time), gold, working, progress,
+--   rows = { { c (the engine's candidate), id, key, name, slot, delta, price, perGold, locked, lockReason } } }
+function B.UpgradeData()
+  local View, R, G = Auc.View, Auc.Record, Panoply.Gear
+  local d = { rows = {}, who = C.pc(_G.UnitName, "player") or "this character" }
+  d.head = ("Upgrades for %s"):format(d.who)
+  if not (View and R) then d.state = "noscan" return d end
+  -- only the scan of the auction house the character stands at (its own realm and faction) can be bought from here
+  local snap = R.Snap(P.Key())
+  if not snap then
+    d.state = R.Snap(R.LatestKey()) and "otherscan" or "noscan"
+    return d
+  end
+  d.t = tonumber(snap.t) or 0
+  local ctx = G and G.GetContext and G:GetContext()
+  if not (ctx and ctx.stats) then d.state = "noclass" return d end
+  local me = C.PlayerInfo and C.PlayerInfo() or {}
+  local plan = (ctx.planName or ""):gsub("%s*%(default%)$", "")
+  local cls = me.class or (ctx.class and ctx.class:sub(1, 1) .. ctx.class:sub(2):lower()) or "character"
+  local level = ctx.level or 1
+  d.level = level
+  d.head = ("Upgrades for %s: %s, level %d"):format(d.who, plan ~= "" and (plan .. " " .. cls) or cls, level)
+  d.weighedFor = ctx.weighedFor
+  -- usable now: the same question the Auctions page asks (one answer worked out, shown in both places)
+  local filter = { sources = { auction = true }, maxLevel = level }
+  if B.soon then filter.maxLevel, filter.includeLocked, filter.limitPerSlot = level + B.SOON_LEVELS, true, 10 end
+  if View:AffordOnly() then
+    d.gold = View.AccountGold()
+    filter.maxPrice = d.gold
+  end
+  local best = G:BestPerSlot(ctx, filter)
+  if not best then d.state = "noclass" return d end
+  d.working, d.progress = best.working and true or false, best.progress or 0
+  local AL = Panoply.AtLevel
+  local seen = {}
+  for _, key in ipairs((AL and AL.PAPER) or SLOT_ORDER) do
+    local b = best[key]
+    local slot = G.SLOTS and G.SLOTS[key]
+    local label = (type(b) == "table" and b.label) or (slot and slot.label) or key
+    for _, c in ipairs(type(b) == "table" and b.candidates or {}) do
+      local id = (c.source and c.source.key) or c.itemID
+      if c.upgrade and c.itemID and id and not seen[id] and (B.soon or not c.locked) then
+        seen[id] = true
+        local price = (c.price and c.price > 0) and c.price or nil
+        local delta = c.delta or 0
+        d.rows[#d.rows + 1] = { c = c, id = c.itemID, key = id, name = c.name, slot = label, delta = delta, price = price,
+          perGold = price and delta / (price / 10000) or nil, locked = c.locked and true or false, lockReason = c.lockReason }
+      end
+    end
+  end
+  -- what can be worn now first; then the biggest gain, or the most gain per gold (no price: last)
+  local per = B.sort == "pergold"
+  table.sort(d.rows, function(a, b)
+    if a.locked ~= b.locked then return not a.locked end
+    if per and a.perGold ~= b.perGold then
+      if a.perGold == nil then return false end
+      if b.perGold == nil then return true end
+      return a.perGold > b.perGold
+    end
+    if a.delta ~= b.delta then return a.delta > b.delta end
+    local x, y = a.price or math.huge, b.price or math.huge
+    if x ~= y then return x < y end
+    return tostring(a.key) < tostring(b.key)
+  end)
+  d.state = "ok"
+  return d
+end
+
+function B.SetMode(mode)
+  mode = mode == "upgrades" and "upgrades" or "search"
+  if B.mode == mode then return end
+  B.mode = mode
+  if T.buy then T:CancelBuy() end                  -- a purchase waiting for its second click is put away with its list
+  B.Say("")
+  B.Refresh()
+end
+
+-- One live search for one item, by its exact name: the click of an upgrade's Search button here, or of "Search in Buy"
+-- on the Auctions page (View.lua). Must run inside the player's click; it is the click's ONE request. from: { id, price }
+-- of the saved scan row the click came from (shown beside the live price; never bought).
+function B.SearchFor(name, from)
+  local ui = B.ui
+  if not ui or type(name) ~= "string" or name == "" then return false end
+  local ok, why = T.Click(function() return T:Search(name, true, "buy") end)
+  if not ok then
+    B.Say(Auc.Shopping.WHY[why] or tostring(why), true)
+    B.Refresh()
+    return false, why
+  end
+  B.from = { term = T.pending and T.pending.term or name, name = name, id = from and from.id, price = from and from.price }
+  B.mode, B.exact = "search", true
+  Auc.Panel.SetBox(ui.search, name)
+  if ui.exact.Refresh then ui.exact:Refresh() end
+  B.Say("Asking the auction house for " .. name .. "...")
+  B.Refresh()
+  return true
+end
+-- the Search button of one upgrade row. A piece that cannot be worn yet is never searched from here.
+function B.UpgradeClick(row)
+  if not row or row.locked or not row.name then return end
+  B.SearchFor(row.name, { id = row.id, price = row.price })
+end
+
+-- The live answer of an upgrade's search against the scan's price: the words under the list. Returns text, bad.
+function B.LiveNote(res, from)
+  local low
+  for _, r in ipairs(res.rows or {}) do
+    if r.unit and not r.mine and not r.bought and (not from.id or r.id == from.id) and (not low or r.unit < low) then low = r.unit end
+  end
+  if not low then return B.WORDS.noLive, true end
+  if not from.price then return ("Live: %s each. You pay the live price."):format(money(low)), false end
+  if math.floor(low + 0.5) == math.floor(from.price + 0.5) then return ("Live: %s each, the same as the last scan."):format(money(low)), false end
+  return ("Live: %s each. Last scan: %s. You pay the live price."):format(money(low), money(from.price)), false
 end
 
 -------------------------------------------------------------------------------
@@ -132,7 +297,18 @@ local function columns(rowW)
   c.who = { 34, x - 4 - 34 }
   return c
 end
-local COL
+-- the Upgrades list's columns, laid out the same way
+local function upColumns(rowW)
+  local c, x = {}, rowW - 2
+  x = x - 100; c.act = { x, 100 }
+  x = x - 4 - 120; c.per = { x, 120 }
+  x = x - 4 - 104; c.price = { x, 104 }
+  x = x - 4 - 64; c.gain = { x, 64 }
+  x = x - 4 - 96; c.slot = { x, 96 }
+  c.name = { 34, x - 4 - 34 }
+  return c
+end
+local COL, UCOL
 local function build(body, W, H)
   local ui = {}
   B.ui = ui
@@ -214,10 +390,153 @@ local function build(body, W, H)
   ui.list.sf:SetPoint("TOPLEFT", card, "TOPLEFT", 10, ly)
   ui.empty = U.Text(card, 20, ly - 20, IW - 20, 12, "inkSoft")
   if ui.empty.SetWordWrap then ui.empty:SetWordWrap(true) end
-  ui.empty:SetHeight(40)
+  ui.empty:SetHeight(56)
   ui.note = U.Text(card, 10, 0, IW, 10, "inkSoft")
   ui.note:ClearAllPoints(); ui.note:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 12, 8)
+  ui.IW = IW
+  -- Search <-> Upgrades for this character, in the band under the list
+  ui.mode = Skin.Button(card, B.WORDS.modeUp, 96, 22, function() B.SetMode(B.mode == "upgrades" and "search" or "upgrades") end,
+    B.WORDS.modeUp, B.WORDS.modeUpTip)
+  ui.mode:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -10, 4)
+  -- Upgrades for this character --------------------------------------------------------------------
+  local Kit = Panoply.Kit
+  local up = {}
+  ui.up = up
+  UCOL = upColumns(IW - 12)
+  up.head = Skin.Heading(card, 14)
+  up.head:SetPoint("TOPLEFT", card, "TOPLEFT", 10, -8)
+  if up.head.SetWordWrap then up.head:SetWordWrap(false) end
+  up.chip = Kit.StatusChip(card, "state.idle", "No scan yet")
+  up.chip:SetPoint("TOPRIGHT", card, "TOPRIGHT", -10, -8)
+  up.weighed = U.Text(card, 10, -32, math.floor(IW * 0.5), 11, "inkSoft")
+  up.gold = U.Text(card, 0, 0, math.floor(IW * 0.5) - 10, 11, "inkSoft", nil, "RIGHT")
+  up.gold:ClearAllPoints(); up.gold:SetPoint("TOPRIGHT", card, "TOPRIGHT", -10, -32)
+  -- while the gear engine still works: a bar and a percentage, where the gold line is
+  up.barText = U.Text(card, 0, 0, 44, 11, "inkSoft", nil, "RIGHT")
+  up.barText:ClearAllPoints(); up.barText:SetPoint("TOPRIGHT", card, "TOPRIGHT", -10, -32)
+  up.bar = Kit.ProgressBar(card, { h = 7, accent = "auctions" })
+  up.bar:SetPoint("TOPRIGHT", card, "TOPRIGHT", -10 - 44 - 8, -36)
+  up.bar:SetBarWidth(160)
+  local function again() B.Refresh() end
+  up.afford = Skin.Check(card, "Only what I can afford", {
+    get = function() return Auc.View ~= nil and Auc.View:AffordOnly() end,
+    set = function(v) Panoply:SetOption("auctionUpgradesAfford", v and true or false) end,
+  }, function() again() if Auc.View and Auc.View:Visible() then Auc.View:RefreshAll() end end, B.WORDS.affordTip)
+  up.afford:SetPoint("TOPLEFT", card, "TOPLEFT", 10, -52)
+  up.soon = Skin.Check(card, B.WORDS.soon, { get = function() return B.soon end, set = function(v) B.soon = v and true or false end }, again, B.WORDS.soonTip)
+  local aw = up.afford:FitLabel()
+  up.soon:SetPoint("TOPLEFT", card, "TOPLEFT", 10 + math.ceil(aw) + 18, -52)
+  up.sort = Skin.Button(card, B.WORDS.sortGain, 150, 22, function() B.sort = B.sort == "pergold" and "gain" or "pergold" B.Refresh() end, "Sort", B.WORDS.sortTip)
+  up.sort:SetPoint("TOPRIGHT", card, "TOPRIGHT", -10, -50)
+  local uy = -78
+  up.heads = {}
+  for k, text in pairs({ name = "ITEM", slot = "SLOT", gain = "GAIN", price = "SCAN PRICE", per = "GAIN PER GOLD" }) do
+    local c = UCOL[k]
+    local fs = U.Text(card, 10 + c[1], uy, c[2], 10, "inkSoft", "label", (k == "name" or k == "slot") and "LEFT" or "RIGHT")
+    fs:SetText(text)
+    up.heads[k] = fs
+  end
+  local uly = uy - 18
+  up.list = Auc.Panel.List(card, IW, H - 2 * PAD - (-uly) - 30, B.ROW_H, function(parent)
+    local r = Auc.Panel.Row(parent)
+    r.slot = U.ItemSlot(r, 26)
+    r.slot:SetPoint("LEFT", r, "LEFT", 4, 0)
+    r.name = U.Text(r, UCOL.name[1], -4, UCOL.name[2], 12, "text", "semi")
+    r.where = U.Text(r, UCOL.slot[1], -5, UCOL.slot[2], 11, "inkSoft")
+    r.gain = U.Text(r, UCOL.gain[1], -4, UCOL.gain[2], 12, "done", "semi", "RIGHT")
+    r.price = U.Text(r, UCOL.price[1], -4, UCOL.price[2], 12, "text", nil, "RIGHT")
+    r.per = U.Text(r, UCOL.per[1], -4, UCOL.per[2], 12, "text", nil, "RIGHT")
+    r.lock = U.Text(r, UCOL.act[1], -5, UCOL.act[2], 11, "inkSoft", nil, "RIGHT")
+    r.act = Skin.Button(r, "Search", UCOL.act[2], 24, function(self) B.UpgradeClick(self:GetParent().item) end, "Search", B.WORDS.searchTip)
+    r.act:SetPoint("LEFT", r, "LEFT", UCOL.act[1], 0)
+    r:HookScript("OnEnter", function(row) if Auc.View and Auc.View.Tip then Auc.View.Tip(row) end end)
+    r:HookScript("OnLeave", function() if _G.GameTooltip then GameTooltip:Hide() end end)
+    return r
+  end)
+  up.list.sf:SetPoint("TOPLEFT", card, "TOPLEFT", 10, uly)
   B.Say("")
+end
+
+-- one upgrade of the saved scan. Its button searches; it never buys.
+local function fillUpgrade(r, e)
+  r.item = e
+  local c = e.c
+  r.slot:Set(c.icon, c.quality, c.link or e.id)
+  Auc.Panel.Put(r.name, e.name or ("item " .. tostring(e.id)))
+  local q = (c.quality and c.quality >= 1) and C.QualityColor(c.quality) or Skin.colors.text
+  r.name:SetTextColor(q[1], q[2], q[3], 1)
+  Auc.Panel.Put(r.where, e.slot or "")
+  local G = Panoply.Gear
+  Host.Fit(r.gain, G and G.DeltaText and G.DeltaText(e.delta) or ("+" .. tostring(e.delta)), UCOL.gain[2], 12, e.locked and "inkSoft" or "done", "semi")
+  Host.Fit(r.price, e.price and money(e.price) or "-", UCOL.price[2], 12, "text")
+  r.per:SetText(B.PerGoldText(e.perGold))
+  tint(r.per, B.sort == "pergold" and "text" or "inkSoft")
+  r.link, r.nameText, r.tipText = c.link, e.name, nil
+  if e.locked then
+    r.act:Hide()
+    Auc.Panel.Put(r.lock, e.lockReason or "Not yet")
+    r.lock:Show()
+    r.tipText = ("%s\n%s. It cannot be searched or bought here until you can wear it."):format(e.name or "This piece", e.lockReason or "You cannot wear it yet")
+  else
+    r.lock:Hide()
+    r.act:Show()
+    r.act:SetEnabledLook(not T:Busy() and e.name ~= nil)
+  end
+end
+local function showAll(list, on) for _, o in ipairs(list) do if on then o:Show() else o:Hide() end end end
+
+-- the Upgrades view of the tab
+local function refreshUpgrades(ui)
+  local up = ui.up
+  local View = Auc.View
+  local d = B.UpgradeData()
+  B.upData = d
+  local IW = ui.IW
+  -- the scan's age, green under a day, amber up to three days, red after (the Auctions page's own chip)
+  local tok, words = "state.idle", "No scan yet"
+  if View and View.Freshness and d.t then tok, words = View.Freshness(d.t) end
+  local cw = up.chip:Set(tok, words)
+  up.chip:Show()
+  local hw = IW - (cw or 0) - 14
+  up.head:SetWidth(hw)
+  Host.FitName(up.head, d.head, hw, 14)
+  up.head:Show()
+  showAll({ up.weighed, up.gold, up.bar, up.barText, up.afford, up.afford.label, up.soon, up.soon.label, up.sort }, false)
+  for _, h in pairs(up.heads) do h:Hide() end
+  if d.state ~= "ok" then
+    up.list.sf:Hide()
+    ui.empty:SetText(d.state == "noscan" and B.WORDS.noScan or (d.state == "otherscan" and B.WORDS.otherScan) or B.WORDS.noClass)
+    ui.empty:Show()
+    return
+  end
+  if d.weighedFor then Auc.Panel.Put(up.weighed, d.weighedFor) up.weighed:Show() end
+  if d.working then
+    up.bar:SetProgress(d.progress or 0)
+    up.bar:Show()
+    up.barText:SetText(("%d%%"):format(math.floor((d.progress or 0) * 100)))
+    up.barText:Show()
+  elseif d.gold then
+    Auc.Panel.Put(up.gold, ("Your characters here have %s"):format(money(d.gold)))
+    up.gold:Show()
+  end
+  showAll({ up.afford, up.afford.label, up.soon, up.soon.label, up.sort }, true)
+  up.afford:Refresh(); up.soon:Refresh()
+  up.sort.label:SetText(B.sort == "pergold" and B.WORDS.sortPer or B.WORDS.sortGain)
+  Skin.FitButton(up.sort, 150)
+  for k, h in pairs(up.heads) do
+    h:Show()
+    tint(h, ((k == "gain" and B.sort ~= "pergold") or (k == "per" and B.sort == "pergold")) and "highlight" or "inkSoft")
+  end
+  up.heads.gain:SetText(B.sort == "pergold" and "GAIN" or "GAIN v")
+  up.heads.per:SetText(B.sort == "pergold" and "GAIN PER GOLD v" or "GAIN PER GOLD")
+  up.list.sf:Show()
+  up.list:Set(d.rows, fillUpgrade)
+  if #d.rows == 0 and not d.working then
+    ui.empty:SetText(d.gold and B.WORDS.noneAfford or B.WORDS.none)
+    ui.empty:Show()
+  else
+    ui.empty:Hide()
+  end
 end
 
 -- one item in the results: the seller is the first column; with several different items it is the item's name instead
@@ -228,10 +547,11 @@ local function fillRow(r, e)
   local who = e.mine and "You" or (e.owner or (modern and "Lowest price" or "Another seller"))
   Auc.Panel.Put(r.seller, B.multi and (e.name or ("item " .. tostring(e.id))) or who)
   r.left:SetText(e.left and B.LEFT[e.left] or "-")
-  r.each:SetText(money(e.unit))
-  r.stack:SetText(tostring(e.count or 1))
   local cur = T.buy
   local mine = cur and cur.row == e
+  -- one item auction whose price the game just gave (Forever): that auction's price is the one shown
+  r.each:SetText(money((mine and cur.item and cur.quote) and cur.quote.unit or e.unit))
+  r.stack:SetText(tostring(e.count or 1))
   local total = e.unit * (e.count or 1)
   if mine and cur.quote then total = cur.quote.total end
   r.total:SetText(money(total))
@@ -249,6 +569,24 @@ function B.Refresh()
   if not ui then return end
   local modern = T.Kind() == "modern"
   local rows, res = B.Rows()
+  -- the button under the list, and the room the words beside it have
+  local upgrades = B.mode == "upgrades"
+  ui.mode.label:SetText(upgrades and B.WORDS.modeBack or B.WORDS.modeUp)
+  ui.mode.tip, ui.mode.tipBody = ui.mode.label:GetText(), upgrades and B.WORDS.modeBackTip or B.WORDS.modeUpTip
+  local mw = Skin.FitButton(ui.mode, 96)
+  ui.note:SetWidth(ui.IW - mw - 14)
+  ui.note.cellW = ui.IW - mw - 14
+  local up = ui.up
+  local searchParts = { ui.search, ui.go, ui.exact, ui.exact.label, ui.list.sf }
+  showAll(searchParts, not upgrades)
+  for _, h in pairs(ui.heads) do if upgrades then h:Hide() else h:Show() end end
+  if upgrades then
+    showAll({ ui.qty, ui.qtyL, ui.next, ui.page, ui.found }, false)
+    refreshUpgrades(ui)
+    return
+  end
+  showAll({ up.head, up.chip, up.weighed, up.gold, up.bar, up.barText, up.afford, up.afford.label, up.soon, up.soon.label, up.sort, up.list.sf }, false)
+  for _, h in pairs(up.heads) do h:Hide() end
   if modern then ui.qty:Show() ui.qtyL:Show() else ui.qty:Hide() ui.qtyL:Hide() end
   local list = rows or {}
   B.multi = false
@@ -286,13 +624,20 @@ function B.Refresh()
     local ii = C.ItemInfo(e.id)
     Host.Fit(f.fv[1], low and money(low) or "-", 112, 13, "done", "semi")
     Host.Fit(f.fv[2], rec and rec.avg and money(rec.avg) or "-", 112, 13, "text", "semi")
-    Host.Fit(f.fv[3], ii and ii.sellPrice and ii.sellPrice > 0 and money(ii.sellPrice) or "-", 112, 13, "text", "semi")
+    -- an upgrade's search: the last scan's price sits beside the live one (the live price is what is paid)
+    local from = B.from and B.from.term == res.term and B.from.price and B.from or nil
+    f.fl[3]:SetText(from and "LAST SCAN" or "VENDOR PAYS")
+    if from then Host.Fit(f.fv[3], money(from.price), 112, 13, "text", "semi")
+    else Host.Fit(f.fv[3], ii and ii.sellPrice and ii.sellPrice > 0 and money(ii.sellPrice) or "-", 112, 13, "text", "semi") end
   else
     f:Hide()
   end
   -- empty states
   if not res then
     ui.empty:SetText("Type an item name and click Search. One search per click; nothing is searched or bought by itself.")
+    ui.empty:Show()
+  elseif #list == 0 and B.from and B.from.term == res.term then
+    ui.empty:SetText(("No auctions with a buyout price for %s right now. The last scan's price may be out of date."):format(B.from.name))
     ui.empty:Show()
   elseif #list == 0 then
     ui.empty:SetText(res.exact and "No auctions with a buyout price for that exact name. Try again without Exact name." or "No auctions with a buyout price for that name.")
@@ -304,3 +649,53 @@ end
 
 Host:AddPanel("buy", "Panoply Suite Buy", "Search the auction house, cheapest price per item first, and buy in two clicks.", build, function() B.Refresh() end)
 Host.panels.buy.say = function(text, bad) B.Say(text, bad) end
+
+-------------------------------------------------------------------------------
+-- When something changes (answers and redraws only: nothing here sends a request)
+-------------------------------------------------------------------------------
+local function showing() return B.ui ~= nil and Host.current == "buy" end
+-- an upgrade's live search came back: the live price against the scan's
+Panoply:Listen("AUCTION_TRADE_SEARCH", function(res)
+  local from = B.from
+  if not (showing() and from and type(res) == "table" and res.purpose == "buy" and res.term == from.term) then return end
+  B.Say(B.LiveNote(res, from))
+end)
+-- what the game answered to a Buy click
+Panoply:Listen("AUCTION_TRADE_BUY", function(what, row)
+  if not showing() or B.mode ~= "search" then return end
+  local b = T.buy
+  if what == "quoted" and b and b.item and b.row == row then
+    local q = b.quote
+    local who = q.owner and (" from " .. tostring(q.owner)) or ""
+    if math.floor(q.unit + 0.5) ~= math.floor((row.unit or 0) + 0.5) then
+      B.Say(("Cheapest now: %s (the list showed %s). Confirm buy buys it at that price."):format(money(q.total), money(row.unit)))
+    else
+      B.Say(("Cheapest: %s%s. Click Confirm buy to buy it."):format(money(q.total), who))
+    end
+  elseif what == "unavailable" then B.Say(B.WORDS.noQuote, true)
+  elseif what == "yours" then B.Say(B.WHY.yours, true)
+  elseif what == "stale" then B.Say(B.WHY.stale, true)
+  elseif what == "timeout" then B.Say(B.WORDS.timeout, true)
+  elseif what == "completed" and row then B.Say(("Bought %s for %s."):format(row.name or "the item", money(row.paid)))
+  end
+end)
+-- the Upgrades view follows the gear engine (its progress at most a few times a second), a new scan and the gold counted
+B.PROGRESS_EVERY = 0.25
+local function upgradesShowing() return showing() and B.mode == "upgrades" end
+local function later()
+  if B.wait then return end
+  B.wait = true
+  C.After(B.PROGRESS_EVERY, function()
+    B.wait = nil
+    if upgradesShowing() then Host:Refresh() end
+  end)
+end
+Panoply:Listen("GEAR_CHANGED", function(_, what)
+  if not upgradesShowing() then return end
+  if what == "progress" then later() else Host:Refresh() end
+end)
+for _, ev in ipairs({ "AUCTION_RECORD_CHANGED", "AUCTION_SCAN_DONE" }) do
+  Panoply:Listen(ev, function() if upgradesShowing() then later() end end)
+end
+Panoply:On("PLAYER_MONEY", function() if upgradesShowing() and Auc.View and Auc.View:AffordOnly() then Host:Refresh() end end)
+Panoply:On("AUCTION_HOUSE_CLOSED", function() B.from = nil end)

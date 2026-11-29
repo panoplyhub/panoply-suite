@@ -8,7 +8,10 @@
 --     Data/ZoneLevels.lua and somebody has checked it in the game (Classic Era and Forever each have their own);
 --     the chip's edge says below you / in your range / above you (and the hover says it in words: colour is never the only cue).
 --   * Boats, zeppelins, the tram, portals: a round badge at every end that has a ride, with where it goes ("Boat to Auberdine").
+--     A boat with more than two stops goes round one way only: its badge says "Loop:" and the stops in the order it calls at them.
 --     Two badges of one kind closer than 24 px on screen are one badge with a count.
+--     Hovering one draws a dashed line to each place it goes: to the other end when that end is on the map, else to an arrow chip at
+--     the map's edge, on the side the other end lies. A click on that chip opens the other end's map.
 --   * Flight points: today's approved flight pin. One Panoply Suite has seen on the player's list has a green check; the others are dimmed
 --     with a "?" (the list only fills when a flight master's map is opened, so the words say "not seen yet", never "not learned").
 --     Hovering one draws its flights along the real flight legs: solid to the points that can be flown to, dashed to the others.
@@ -16,8 +19,9 @@
 --     world map, and for Connections whether the names show always or only on hover. The minimap draws none of it.
 --   * Words never overlap other words (I:SeparateLabels): when two marks' words would collide, the more important mark keeps its words (zone
 --     exits first, then boats, zeppelins, the tram and portals, then flight points) and the other mark's words show on hover only.
--- Data: flight points, transports and zone exits from PanoplySuite_RouteData (the route planner's own data), entrances and graveyards from
--- PanoplySuiteQuestData.MapData (tools/build_mapdata.py), level ranges from Data/ZoneLevels.lua.
+-- Data: flight points, transports and zone exits from PanoplySuite_RouteData (the route planner's own data, read for drawing through
+-- Route:DisplayData(), so it is there on WoW Forever too, where the guide engine plans the route and the planner reads none of it),
+-- entrances and graveyards from PanoplySuiteQuestData.MapData (tools/build_mapdata.py), level ranges from Data/ZoneLevels.lua.
 local ADDON, Panoply = ...
 local C, Skin, M = Panoply.Compat, Panoply.Skin, Panoply.Map
 local Look = Panoply.Look
@@ -32,6 +36,9 @@ I.CONT_SCALE = 0.85       -- a little smaller on a continent map, which holds ma
 I.MERGE_PX = 24           -- two badges of one kind this close on screen are one badge with a count
 I.TAG_PT = 11             -- the words beside a badge, in points at Size 100%
 I.CHIP_H = 22             -- a zone exit chip's height at Size 100%
+I.LOOP_ARROW = " \226\134\146 "   -- between the stops of a one-way loop: " → " (U+2192; the add-on's own fonts have it)
+I.EDGE_PAD = 4            -- px of air between an edge arrow chip and the map's edge, and between two chips
+I.EDGE_LINGER = 1.5       -- s the lines and edge arrows of a dock stay after the mouse leaves it: time to reach an arrow and click it
 
 -- kind -> which thing of the Look of the map it belongs to, its ring colour and glyph, its words and the setting that switches it
 I.KINDS = {
@@ -58,12 +65,23 @@ I.SETTING.flight = "mapFlight"
 -------------------------------------------------------------------------------
 -- Where things are on the displayed map
 -------------------------------------------------------------------------------
+-- The route data, for drawing: also there while the guide engine plans the route (Route:Data() is nil then, Route:DisplayData() is not)
 local function routeData()
-  return Panoply.Route and Panoply.Route.Data and Panoply.Route:Data() or nil
+  local R = Panoply.Route
+  return R and R.DisplayData and R:DisplayData() or nil
 end
 
--- The route planner's own map rectangle (the same rule the trail uses): { cont, top, bottom, left, right } in world yards.
+-- A map's rectangle: { cont, top, bottom, left, right } in world yards. From the route data the marks themselves come from (the same
+-- numbers the trail uses when the planner runs), else the trail's own answer.
+local rectCache = setmetatable({}, { __mode = "k" })
 local function rectOf(map)
+  local RD = routeData()
+  local r = map and RD and RD.rects and RD.rects[map]
+  if r then
+    local c = rectCache[r]
+    if not c then c = { r[1], r[4], r[2], r[5], r[3] } rectCache[r] = c end
+    return c
+  end
   local Tr = Panoply.Trail
   return Tr and Tr.MapRect and Tr:MapRect(map)
 end
@@ -202,15 +220,34 @@ function I:Collect(map)
           local x, y
           if zoneOnly then if e[5] == map then x, y = e[6], e[7] end else x, y = onMap(map, e[2], e[3], e[4]) end
           if x then
+            -- where each ride from this stop ends: its name, the ride's seconds and the place (for the hover lines and edge arrows)
             local dests = {}
-            for _, r in ipairs(rides) do
-              if r[1] == i and stops[r[2]] then dests[#dests + 1] = { name = plain(stops[r[2]][1]), secs = r[3] } end
+            local function dest(j, secs)
+              local s = stops[j]
+              dests[#dests + 1] = { name = plain(s[1]), secs = secs, cont = s[2], wx = s[3], wy = s[4], map = s[5], x = s[6], y = s[7] }
+            end
+            -- more than two stops: the boat goes round one way only, so the stops after this one come in the order it calls at them
+            local loop = #stops > 2
+            if loop then
+              for step = 1, #stops - 1 do
+                local j = (i + step - 1) % #stops + 1
+                local secs
+                for _, r in ipairs(rides) do if r[1] == i and r[2] == j then secs = r[3] end end
+                dest(j, secs)
+              end
+            else
+              for _, r in ipairs(rides) do
+                if r[1] == i and stops[r[2]] then dest(r[2], r[3]) end
+              end
             end
             if #dests > 0 then
               local names = {}
               for _, dd in ipairs(dests) do names[#names + 1] = dd.name end
+              local title
+              if loop then title = "Loop: " .. plain(e[1]) .. I.LOOP_ARROW .. table.concat(names, I.LOOP_ARROW)
+              else title = I.KINDS[kind].label .. " to " .. table.concat(names, " or ") end
               out[#out + 1] = { kind = kind, thing = "conn", x = x, y = y, map = e[5], from = plain(e[1]), dests = dests, interval = t[5],
-                faction = t[4], route = t[2], title = I.KINDS[kind].label .. " to " .. table.concat(names, " or ") }
+                faction = t[4], route = t[2], title = title, loop = loop or nil, tid = t[1], stop = i }   -- tid, stop: BoatTimer.lua
             end
           end
         end
@@ -503,6 +540,8 @@ function I:StylePin(p, pin, o)
     if pin.x > 0.7 then tag:SetPoint("RIGHT", p, "LEFT", -3, 0) else tag:SetPoint("LEFT", p, "RIGHT", 3, 0) end
     if o.names ~= "hover" or p.hover then tag:Show() end
   end
+  -- a dock's countdown to the next boat or zeppelin: a second line under its words (BoatTimer.lua)
+  if M.BoatTimer then M.BoatTimer:Decorate(p, pin, o) end
   -- a merged badge carries its count in a small bubble at its corner
   if pin.count and k.glyph then
     local bs = max(8, floor(size * 0.55 + 0.5))
@@ -524,6 +563,21 @@ local function line(GT, t, r, g, b) if GT.AddLine then GT:AddLine(t, r, g, b, tr
 -- the words of one boat, zeppelin, tram or portal ride (one line for where from and to, one for the times)
 local function rideLines(pin, lines, soft, headed)
   local k = I.KINDS[pin.kind]
+  if pin.loop then
+    -- a boat that goes round one way only: the order it calls at its stops, then how long to each
+    local what = pin.kind == "zeppelin" and "zeppelin" or "boat"
+    local fw = FACTION[pin.faction] or ""
+    local names = {}
+    for _, d in ipairs(pin.dests or {}) do names[#names + 1] = d.name end
+    if headed then lines[#lines + 1] = { pin.title, Skin.colors.heading } end
+    lines[#lines + 1] = { ("One way only: %s, then %s, then back to %s. %s%s."):format(pin.from, table.concat(names, ", then "), pin.from,
+      fw, fw ~= "" and (" " .. what) or what), soft }
+    if pin.interval and pin.interval > 4 then lines[#lines + 1] = { ("Leaves about every %s."):format(dur(pin.interval)), Skin.colors.text } end
+    for _, d in ipairs(pin.dests or {}) do
+      if d.secs then lines[#lines + 1] = { ("To %s: about %s."):format(d.name, dur(d.secs)), Skin.colors.text } end
+    end
+    return
+  end
   for _, d in ipairs(pin.dests or {}) do
     if headed then lines[#lines + 1] = { k.label .. " to " .. d.name, Skin.colors.heading } end
     if pin.kind == "portal" then
@@ -611,12 +665,18 @@ function I:Describe(pin)
   else
     -- boats, zeppelins, the tram, portals: one ride, or the rides of a merged badge
     local members = pin.members or { pin }
+    -- each ride's countdown to the next boat or zeppelin follows its words (BoatTimer.lua)
+    local BT = M.BoatTimer
     if #members > 1 then
-      for _, m in ipairs(members) do rideLines(m, lines, soft, true) end
+      for _, m in ipairs(members) do rideLines(m, lines, soft, true) if BT then BT:TipLines(m, lines) end end
     else
       rideLines(pin, lines, soft, false)
+      if BT then BT:TipLines(pin, lines) end
     end
     lines[#lines + 1] = { "Click: point the arrow here.", Skin.colors.qpTipText }
+    if self.ridePin == pin and (self.edgeShown or 0) > 0 then
+      lines[#lines + 1] = { "The arrow at the map's edge opens the map of the other end.", Skin.colors.qpTipText }
+    end
   end
   return lines
 end
@@ -649,8 +709,10 @@ end
 
 function I:OnEnter(p)
   p.hover = true
-  self:ShowTip(p)
   local pin = p.pin
+  self:HideRides()                                              -- another dock's lines and edge arrows that were still lingering
+  if pin and I.MERGES[pin.kind] then self:ShowRides(pin) end    -- before the tooltip, which says so when there is an edge arrow
+  self:ShowTip(p)
   if pin and pin.kind == "flight" then self:ShowFlights(pin) end
   -- names on hover (the setting, or words that were left out because they would have covered other words): the words of this one badge appear
   if pin and pin.thing == "conn" and (Look.Names("conn", "wm") == "hover" or p.collapsed or p.tagHidden) then
@@ -662,7 +724,8 @@ end
 function I:OnLeave(p)
   p.hover = nil
   if _G.GameTooltip then GameTooltip:Hide() end
-  self:HideFlights()
+  -- an edge arrow is there to be clicked: it (and the lines) stay for a moment so the mouse can reach it; everything else goes now
+  if (self.edgeShown or 0) > 0 then self:LingerRides() else self:HideRides() end
   local pin = p.pin
   if pin and pin.thing == "conn" and (Look.Names("conn", "wm") == "hover" or p.collapsed or p.tagHidden) then
     if pin.kind == "exit" and self.lastOpts then self:StylePin(p, pin, self.lastOpts)
@@ -795,6 +858,208 @@ function I:HideFlights()
 end
 
 -------------------------------------------------------------------------------
+-- Where a dock's rides go: only while a boat, zeppelin, tram or portal badge is hovered. A dashed line to each place it goes: to the
+-- other end itself when that end is on the map shown, else to an arrow chip at the map's edge on the side the other end lies, with its
+-- name. A click on the chip opens the other end's map (in combat, or with no map to open, it points the arrow at that dock instead).
+-- Nothing is drawn until a badge is hovered, and it all goes when the mouse leaves (after I.EDGE_LINGER when there is a chip to click).
+-------------------------------------------------------------------------------
+-- Which way another continent lies on the map: Kalimdor (1) is west of the Eastern Kingdoms (0). nil: not known (an island of its own).
+local function across(from, to)
+  if from == 0 and to == 1 then return -1, 0 end
+  if from == 1 and to == 0 then return 1, 0 end
+  return nil
+end
+
+function I:NewEdge(parent)
+  local b = CreateFrame("Button", nil, parent)
+  b.panoplyLayoutSkip = true          -- placed at the map's edge; shown only while a dock is hovered
+  b.fill, b.line = Skin.Box(b, "S", { fill = Skin.colors.trailInk, fillA = 0.92, line = Skin.colors.inkSoft })
+  b.arrow = Skin.NavArrow(b, "ARTWORK", 12)
+  b.name = Skin.Text(b, self.TAG_PT, Skin.colors.text)
+  if b.name.SetWordWrap then b.name:SetWordWrap(false) end
+  if b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp") end
+  b:SetScript("OnEnter", function(self) I:EdgeEnter(self) end)
+  b:SetScript("OnLeave", function(self) I:EdgeLeave(self) end)
+  b:SetScript("OnClick", function(self, button) I:EdgeClick(self, button) end)
+  b:Hide()
+  return b
+end
+
+-- Where the line from a badge at (px, py) towards (dx, dy) meets the box l..r, t..b (canvas pixels, y down). The badge is inside the box.
+local function edgeHit(px, py, dx, dy, l, r, t, b)
+  -- a side the badge already stands on (a badge by the map's edge) does not stop the line: it runs on along that side
+  local best = math.huge
+  if dx > 0 and px < r then best = min(best, (r - px) / dx) elseif dx < 0 and px > l then best = min(best, (l - px) / dx) end
+  if dy > 0 and py < b then best = min(best, (b - py) / dy) elseif dy < 0 and py > t then best = min(best, (t - py) / dy) end
+  if best == math.huge or best < 0 then best = 0 end
+  return clamp(px + dx * best, l, r), clamp(py + dy * best, t, b)
+end
+
+local function boxesTouch(a, b, gap)
+  return a.l < b.r + gap and a.r > b.l - gap and a.t < b.b + gap and a.b > b.t - gap
+end
+
+function I:ShowRides(pin)
+  local layer = self.layer
+  if not (layer and pin and I.MERGES[pin.kind]) then return 0 end
+  local pen = self:FxPen(layer)
+  if not pen then return 0 end
+  self.rideToken = (self.rideToken or 0) + 1
+  local W, H = self.canvasW or layer:GetWidth() or 1002, self.canvasH or layer:GetHeight() or 668
+  local map = C.WorldMapID() or pin.map
+  local rc = rectOf(map)
+  local o = self.lastOpts or { px = self.BASE, kk = 1 }
+  local cs = self.canvasScale or 1
+  local pad = self.EDGE_PAD / max(0.2, cs)
+  local px, py = pin.x * W, pin.y * H
+  local half = o.px / 2 + pad
+  local taken = { { l = px - half, r = px + half, t = py - half, b = py + half } }      -- the hovered badge itself
+  self.edges = self.edges or {}
+  local lines, used = 0, 0
+  pen:Begin()
+  for _, m in ipairs(pin.members or { pin }) do
+    local k = I.KINDS[m.kind]
+    local c = o.rgb or colour(k.ring)
+    for _, d in ipairs(m.dests or {}) do
+      local x, y
+      if d.map == map then x, y = d.x, d.y elseif isContinent(map) then x, y = onMap(map, d.cont, d.wx, d.wy) end
+      if x then
+        -- the other end is on this map: a line to it
+        lines = lines + stroke(pen, { { px, -py }, { x * W, -y * H } }, I.LINE_W, c, 0.95, true)
+      else
+        -- it is off this map: an arrow chip at the edge, on the side it lies
+        local dx, dy
+        if rc and d.cont == rc[1] and d.wx and d.wy then
+          local fx, fy = frac(rc, d.wx, d.wy)
+          dx, dy = (fx - pin.x) * W, (fy - pin.y) * H
+        elseif rc then
+          dx, dy = across(rc[1], d.cont)
+        end
+        if not dx or (abs(dx) < 1 and abs(dy) < 1) then
+          -- no way to say where it lies: the nearest edge
+          local toL, toR, toT, toB = px, W - px, py, H - py
+          local nearest = min(toL, toR, toT, toB)
+          if nearest == toL then dx, dy = -1, 0 elseif nearest == toR then dx, dy = 1, 0 elseif nearest == toT then dx, dy = 0, -1 else dx, dy = 0, 1 end
+        end
+        used = used + 1
+        local b = self.edges[used]
+        if not b then b = self:NewEdge(layer) self.edges[used] = b end
+        if b:GetParent() ~= layer and b.SetParent then b:SetParent(layer) end
+        -- the chip: an arrow the way the ride goes and the other end's name
+        local kk = o.kk or 1
+        local h = floor(self.CHIP_H * kk + 0.5)
+        local ipad, gap, a = floor(7 * kk + 0.5), floor(5 * kk + 0.5), floor(12 * kk + 0.5)
+        fontSize(b.name, self.TAG_PT * kk, Skin.colors.text)
+        local w = ipad + a + gap + textW(b.name, d.name) + ipad
+        b:SetSize(w, h)
+        b.arrow:ClearAllPoints(); b.name:ClearAllPoints()
+        b.arrow:SetSize(a, a)
+        if dx > 0 then
+          b.arrow:SetPoint("RIGHT", b, "RIGHT", -ipad, 0)
+          b.name:SetPoint("LEFT", b, "LEFT", ipad, 0)
+        else
+          b.arrow:SetPoint("LEFT", b, "LEFT", ipad, 0)
+          b.name:SetPoint("LEFT", b, "LEFT", ipad + a + gap, 0)
+        end
+        b.arrow:SetVertexColor(c[1], c[2], c[3], 1)
+        if Panoply.Arrow and Panoply.Arrow.SetRotation then Panoply.Arrow.SetRotation(b.arrow, math.atan2(-dx, -dy)) end
+        b.arrow:Show()
+        b.line:SetVertexColor(c[1], c[2], c[3], 1)
+        -- its place: where the way to the other end meets the edge, moved along the edge off the badge and off the chips already placed
+        local l0, r0, t0, b0 = pad + w / 2, W - pad - w / 2, pad + h / 2, H - pad - h / 2
+        local cx, cy = edgeHit(clamp(px, l0, r0), clamp(py, t0, b0), dx, dy, l0, r0, t0, b0)
+        local upDown = cx > l0 + 0.5 and cx < r0 - 0.5          -- on the top or bottom edge: make room sideways, else up and down
+        local stepX, stepY = upDown and (w + pad) or 0, upDown and 0 or (h + pad)
+        local box
+        for n = 0, 16 do
+          local kstep = (n % 2 == 1) and (n + 1) / 2 or -n / 2
+          local tx, ty = cx + stepX * kstep, cy + stepY * kstep
+          if tx >= l0 - 0.5 and tx <= r0 + 0.5 and ty >= t0 - 0.5 and ty <= b0 + 0.5 then
+            local cand = { l = tx - w / 2, r = tx + w / 2, t = ty - h / 2, b = ty + h / 2 }
+            local free = true
+            for _, q in ipairs(taken) do if boxesTouch(cand, q, 0) then free = false break end end
+            if free then box, cx, cy = cand, tx, ty break end
+          end
+        end
+        box = box or { l = cx - w / 2, r = cx + w / 2, t = cy - h / 2, b = cy + h / 2 }
+        taken[#taken + 1] = box
+        b:ClearAllPoints()
+        b:SetPoint("CENTER", layer, "TOPLEFT", cx, -cy)
+        if b.SetFrameLevel then b:SetFrameLevel(M:MarkLevel(layer:GetFrameLevel())) end
+        b.dest, b.label, b.dx, b.dy = d, k.label .. " to " .. d.name, dx, dy
+        b:Show()
+        lines = lines + stroke(pen, { { px, -py }, { cx, -cy } }, I.LINE_W, c, 0.95, true)
+      end
+    end
+  end
+  pen:End()
+  for i = used + 1, #self.edges do self.edges[i]:Hide() end
+  self.fx:Show()
+  self.ridePin, self.rideMap, self.rideLines, self.edgeShown = pin, map, lines, used
+  return lines, used
+end
+
+function I:HideRides()
+  self.rideToken = (self.rideToken or 0) + 1                    -- a lingering hide that was on its way has nothing left to do
+  for _, b in ipairs(self.edges or {}) do b:Hide() end
+  if self.edgeHover and _G.GameTooltip then GameTooltip:Hide() end
+  self.ridePin, self.rideMap, self.rideLines, self.edgeShown, self.edgeHover = nil, nil, 0, 0, nil
+  self:HideFlights()
+end
+
+-- The mouse left the dock (or one of its edge arrows): everything goes after I.EDGE_LINGER, unless the mouse is on an edge arrow by then
+-- or another hover has drawn something new.
+function I:LingerRides()
+  self.rideToken = (self.rideToken or 0) + 1
+  local token = self.rideToken
+  C.After(self.EDGE_LINGER, function()
+    if I.rideToken == token and not I.edgeHover then I:HideRides() end
+  end)
+end
+
+function I:EdgeEnter(b)
+  self.edgeHover = b
+  self.rideToken = (self.rideToken or 0) + 1                    -- stay while the mouse is on it
+  local GT = _G.GameTooltip
+  local d = b.dest
+  if not (GT and d) then return end
+  GT:SetOwner(b, "ANCHOR_RIGHT")
+  GT:SetText(b.label, 0.95, 0.84, 0.55, 1, true)
+  local c = Skin.colors.qpTipText
+  if d.map and d.map ~= 0 and d.map ~= C.WorldMapID() then
+    line(GT, ("Click: open the map of %s."):format(zoneName(d.map)), c[1], c[2], c[3])
+  else
+    line(GT, "Click: point the arrow at that dock.", c[1], c[2], c[3])
+  end
+  GT:Show()
+end
+
+function I:EdgeLeave(b)
+  if self.edgeHover == b then self.edgeHover = nil end
+  if _G.GameTooltip then GameTooltip:Hide() end
+  self:LingerRides()
+end
+
+-- A click on an edge arrow: the map of the other end. The map cannot be changed in combat, and an end with no map of its own has none
+-- to open: the arrow is pointed at that dock instead. Nothing is boarded, targeted or used.
+function I:EdgeClick(b, button)
+  if button ~= "LeftButton" and button ~= nil then return end
+  local d = b.dest
+  if not (d and d.map and d.map ~= 0) then return end
+  local label = b.label
+  local wm = C.WorldMap()
+  local opened = false
+  if d.map ~= C.WorldMapID() and wm and wm.SetMapID and not C.InCombat() then
+    self:HideRides()
+    wm:SetMapID(d.map)
+    opened = true
+  else
+    M:PointAt(d.map, d.x, d.y, label)
+  end
+  self.lastEdgeClick = { map = d.map, x = d.x, y = d.y, label = label, opened = opened }
+end
+
+-------------------------------------------------------------------------------
 -- Words never cover other words. Boats, zeppelins, the tram, portals and flight points carry their words in a small chip beside the badge,
 -- a zone exit is a chip of its own; marks that stand close put their words on top of each other (Panoply Suite Studio's step 2 previews: the known
 -- flight points, the tram and a "2 boats" badge on the continent map). After every mark is styled, the words are taken in order of
@@ -877,6 +1142,8 @@ end
 function I:Refresh(why)
   self.pins = self.pins or {}
   local used = 0
+  -- the marks are made anew (another map, a switch, a setting): a dock's lines and edge arrows belonged to the marks that were there
+  if self.ridePin then self:HideRides() end
   local wm = C.WorldMap()
   local map = C.WorldMapID()
   if M:Wants("icons") and wm and wm.IsShown and wm:IsShown() and map then
@@ -890,6 +1157,7 @@ function I:Refresh(why)
       self.canvasW, self.canvasH = W, H
       local Tr = Panoply.Trail
       local cs = Tr and Tr.CanvasScale and Tr:CanvasScale(canvas) or 1
+      self.canvasScale = cs
       local cont = isContinent(map)
       local opts = { info = self:Options("info", cont, cs), conn = self:Options("conn", cont, cs) }
       self.lastOpts = opts.conn
@@ -910,7 +1178,7 @@ function I:Refresh(why)
     end
   end
   for i = used + 1, #self.pins do local q = self.pins[i] q:Hide() q.inUse, q.underCard = false, false end
-  if used == 0 then self:HideFlights() self.labelsLost = 0 end
+  if used == 0 then self:HideRides() self.labelsLost = 0 end
   self.shown = used
   -- the route card draws over the corner of the map after the marks: keep the marks it would half cover out from under it
   if not self.cardHooked and Panoply.Trail and C.Hook(Panoply.Trail, "Card", function() I:AvoidCard() end) then self.cardHooked = true end
@@ -978,7 +1246,7 @@ end
 
 function I:Disable()
   for _, p in ipairs(self.pins or {}) do p:Hide() p.inUse = false p.underCard = false end
-  self:HideFlights()
+  self:HideRides()
   self.shown = 0
 end
 

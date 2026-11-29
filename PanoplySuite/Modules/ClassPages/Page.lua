@@ -373,7 +373,7 @@ end
 -- Delete asks first; the plan that is followed asks which to follow instead
 function CP:ConfirmDelete(owner, p)
   local s = ST()
-  local items = { { header = ("Delete %s?"):format(p.name or "this plan") } }
+  local items = { { header = ("Delete %s?"):format(s:ShownName(p.name) or "this plan") } }
   local choices = s:SwitchChoices(p.key)
   local followed = s:Tracked() and s:Tracked().key == p.key
   if followed and #choices > 0 then
@@ -594,7 +594,7 @@ function Page:Render(p)
   else p.renameMsg:Hide() end
   -- 2. "Saved as your own copy. Undo"
   if v.own and s and s.undo then
-    p.undoText:SetText(s.UNDO_TEXT .. " " .. ("\"%s\" is your plan now."):format(s.undo.name or ""))
+    p.undoText:SetText(s.UNDO_TEXT .. " " .. ("\"%s\" is your plan now."):format(s:ShownName(s.undo.name) or ""))
     local uw = min(ceil(TW(p.undoText)) + 4, W - 80)
     p.undoText:SetWidth(uw); p.undoText:SetHeight(TH(p.undoText, uw))
     p.undoText:ClearAllPoints(); p.undoText:SetPoint("TOPLEFT", p, "TOPLEFT", 4, y - 3); p.undoText:Show()
@@ -695,7 +695,8 @@ function CP:NowRows()
   if stOn then
     local plan = s:Tracked() or s:ActivePlan()
     local ok, n = pcall(s.Next, s, plan)
-    if ok and n and n.tal then
+    -- (no talent row before the level talents start)
+    if ok and n and n.tal and level >= (s.FIRST_LEVEL or 10) then
       local due = math.max(n.level or level, level)
       local when = (s:UnspentPoints() or 0) > 0 and "now" or ("at level %d"):format(due)
       out[#out + 1] = { key = "talent", icon = s:HeldIcon(n.tal, cls), title = ("%s %d/%d"):format(n.tal.name, n.rank, n.tal.ranks),

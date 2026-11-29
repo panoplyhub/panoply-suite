@@ -32,6 +32,9 @@
 --     towns are also the "where" words of every place, so a search by town works when the route data is not loaded (WoW Forever with
 --     PanoplyGuide's guide: Route:Data() is nil there on purpose, and before this every place lost its town). A text that names a town or
 --     zone lists that town's places before the quests that merely mention it (Find.lua).
+--   * The Places menu's search (Bar.lua) hands a pick over to this window (N:ShowPick, N:GoNearest): the nearest few of a kind of
+--     place ("Cooking trainer"), or the nearest sellers of an item with its price and whether the stock is limited. The list is
+--     ordered by travel (NavData.lua); choosing a row goes there like any other row (N:Go).
 -- No automatic movement (hub rule 2 of CLAUDE.md): this file moves nothing, targets nothing, casts nothing. It adds waypoints; the arrow
 -- shows the way and the player walks.
 local ADDON, Panoply = ...
@@ -660,7 +663,9 @@ function N:Resolve(d)
     best = best or d.spots[1]
     return { map = best.map, x = best.x, y = best.y, label = d.name }
   end
-  if d.map and d.x and d.y then return { map = d.map, x = d.x, y = d.y, label = d.name } end
+  if d.map and d.x and d.y then
+    return { map = d.map, x = d.x, y = d.y, label = d.name, note = d.unchecked and (N.UNCHECKED .. ".") or nil }
+  end
   return nil, "no position"
 end
 
@@ -893,6 +898,106 @@ function N:Announce()
 end
 
 -------------------------------------------------------------------------------
+-- A pick of the Places menu's search: the nearest few of a kind of place, or the nearest sellers of an item
+-------------------------------------------------------------------------------
+N.PICK_ROWS = 5                 -- the nearest this many are listed
+N.PICK_TTL = 15                 -- seconds a worked-out list is kept while you stand still
+N.UNCHECKED = "Position not checked on WoW Forever"      -- the words of the place pins (Places.lua)
+
+local function clock() return (_G.GetTime and GetTime()) or 0 end
+
+-- The list of a pick ({ item = id, label } or { kind = key, label }), worked out now:
+-- { dests = { the nearest N.PICK_ROWS as destinations, nearest first }, total = how many there are, detail = the words under its name }
+function N:PickList(pick)
+  local ND = M.NavData
+  local out = { dests = {}, total = 0 }
+  if not (ND and type(pick) == "table") then return out end
+  local ranked = ND:Rank(pick.item and ND:Sellers(pick.item) or ND:PlacesOfKind(pick.kind))
+  out.total = #ranked
+  -- one price for all of them is said once, under the item's name; different prices are said on each row
+  local price, stack, mixed, limited, unchecked = nil, nil, false, false, false
+  for _, e in ipairs(ranked) do
+    if e.price then
+      if price and (price ~= e.price or stack ~= e.stack) then mixed = true end
+      if not price or e.price < price then price, stack = e.price, e.stack end
+    end
+  end
+  local k = not pick.item and ND:Kind(pick.kind) or nil
+  for i = 1, min(#ranked, N.PICK_ROWS) do
+    local e = ranked[i]
+    local zone = mapName(e.map)
+    local parts = {}
+    if pick.item then
+      if mixed and e.price then parts[#parts + 1] = ND.Price(e.price, e.stack) end
+      if e.limited then parts[#parts + 1] = e.count and ("Limited supply (%d)"):format(e.count) or "Limited supply" limited = true end
+    elseif e.sub and e.sub ~= "" and e.sub ~= e.name then
+      parts[#parts + 1] = e.sub
+    end
+    if zone then parts[#parts + 1] = zone end
+    local eta = ND.Eta(e)
+    if eta then parts[#parts + 1] = eta end
+    if e.unchecked then unchecked = true end
+    -- `sub` is what Favourites and Recent keep; `line` is this list's own second line (the price, the stock, the travel time)
+    out.dests[i] = { kind = "npc", name = e.name, map = e.map, x = e.x, y = e.y, unchecked = e.unchecked, npc = e.npc,
+      sub = (pick.item and ("Sells " .. pick.label) or (k and k.label or pick.label)) .. (zone and (" - " .. zone) or ""),
+      line = table.concat(parts, " - "), secs = e.secs, yards = e.yards, far = e.far, exact = e.exact }
+  end
+  local words = {}
+  if pick.item then
+    if price then words[#words + 1] = (mixed and "Price: from %s." or "Price: %s, before any discount."):format(ND.Price(price, stack)) end
+    if limited then words[#words + 1] = "Limited supply: a seller can be sold out." end
+  end
+  if out.total > #out.dests then
+    words[#words + 1] = (pick.item and "The nearest %d of %d sellers." or "The nearest %d of %d."):format(#out.dests, out.total)
+  elseif out.total > 1 then
+    words[#words + 1] = "Nearest first."
+  end
+  if unchecked then words[#words + 1] = N.UNCHECKED .. "." end
+  out.detail = table.concat(words, " ")
+  return out
+end
+
+-- the rows of the pick in hand, worked out again when you have moved or after N.PICK_TTL seconds
+function N:PickModel(rows)
+  local pick = self.pick
+  if not pick then return end
+  local pm, px, py = C.GetPlayerPos()
+  local at = pm and (pm .. ":" .. floor((px or 0) * 50) .. ":" .. floor((py or 0) * 50)) or "?"
+  local now = clock()
+  if not pick.list or pick.at ~= at or now - pick.t > N.PICK_TTL or now < pick.t then
+    pick.list, pick.at, pick.t = self:PickList(pick), at, now
+  end
+  local L = pick.list
+  rows[#rows + 1] = { head = pick.item and "ITEM" or "CLOSEST TO YOU" }
+  rows[#rows + 1] = { step = { text = pick.label, detail = L.detail } }
+  for _, d in ipairs(L.dests) do rows[#rows + 1] = { dest = d, role = "pick", sub = d.line } end
+  if #L.dests == 0 then rows[#rows + 1] = { note = pick.item and "No seller known for your side." or "None known for your side." } end
+  rows[#rows + 1] = { action = "unpick", text = "Clear this list", tip = "Takes this list off the Go to window. Your stops stay as they are." }
+end
+
+-- open the window on a pick of the Places menu's search; nothing is set and nothing moves
+function N:ShowPick(pick)
+  if type(pick) ~= "table" or not (pick.item or pick.kind) then return nil end
+  local f = self:Create()
+  f:Show()
+  if (f.input:GetText() or "") ~= "" then f.input:SetText("") end
+  self.pick = { item = pick.item, kind = pick.kind, label = tostring(pick.label or "") }
+  self:Update()
+  return self.pick
+end
+
+-- go to the closest one of a pick (and list the next closest in the window): the "Nearest" button and Enter of the Places menu's search
+function N:GoNearest(pick)
+  local p = self:ShowPick(pick)
+  local first = p and p.list and p.list.dests[1]
+  if not first then
+    Panoply:Print(("Nothing known for %s."):format(tostring(type(pick) == "table" and pick.label or "that")))
+    return false
+  end
+  return self:Go(first)
+end
+
+-------------------------------------------------------------------------------
 -- What the window lists: rows of { head } | { dest, role } | { note } | { step = { text, detail } }
 -------------------------------------------------------------------------------
 function N:Model(query)
@@ -910,6 +1015,8 @@ function N:Model(query)
     end
     return rows
   end
+  -- a pick of the Places menu's search heads the list
+  self:PickModel(rows)
   -- 0.8.4: the trip in hand comes first, turn by turn
   local trip = self:Trip()
   if trip then
@@ -1010,6 +1117,9 @@ function N:RowAction(row)
     return Panoply.ReportWindow:Open({ general = true, note = ("Missing place: I searched Go to for \"%s\" and it is not there.%s"):format(m.query or "", where) })
   elseif m.action == "save" and M.Spots then
     return M.Spots:OpenForm({ here = true, name = m.query })
+  elseif m.action == "unpick" then
+    self.pick = nil
+    return self:Update()
   end
 end
 
@@ -1042,6 +1152,7 @@ function N:Create()
   f.input:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -62)
   f.input:SetScript("OnTextChanged", function(box)
     if box.placeholder then if (box:GetText() or "") == "" then box.placeholder:Show() else box.placeholder:Hide() end end
+    if (box:GetText() or "") ~= "" then N.pick = nil end      -- typing a search of your own puts a pick's list away
     N:Update()
   end)
   f.input:SetScript("OnEnterPressed", function(box)
@@ -1081,6 +1192,7 @@ function N:Create()
   -- loses (they scroll), the stops keep theirs, the buttons stay on the bottom edge
   Skin.Resizable(f, { key = "goto", minW = N.MIN_W, minH = N.MIN_H, onSize = function(w, h) N:Resized(w, h) end })
   f:HookScript("OnShow", function() N:Update() end)
+  f:HookScript("OnHide", function() N.pick = nil end)       -- a pick's list is for this visit of the window
   if not self.listening then
     self.listening = true
     Panoply:Listen("WAYPOINTS_CHANGED", function() if N.frame and N.frame:IsShown() then N:Update() end end)
@@ -1165,7 +1277,7 @@ function N:DrawResults()
       local textW = width - btnW - 10
       Skin.Ellipsize(r.name, d.name or "?", textW)
       r.name:SetWidth(textW)
-      local sub = d.sub or ""
+      local sub = m.sub or d.sub or ""
       if m.role == "home" and m.auto then sub = d.sub end
       local dist = d.map and d.x and distanceText(d.map, d.x, d.y)
       if dist then sub = sub .. ((sub ~= "") and "  -  " or "") .. dist end

@@ -1,13 +1,20 @@
 -- Panoply Suite 0.5.7: "Drop unneeded quests?" - the confirmation after a Replan (SPEC 19.13).
 -- A ticked list of the quests the new route doesn't use, each with the quest items that would be
 -- destroyed beneath it. Nothing is dropped until Confirm; Keep all (or the close button) does nothing.
+-- 0.9.9.7: each Confirm click does ONE thing (one quest item destroyed, or one quest abandoned: Engine/DropQuests.lua D:Drop), from the
+-- top of the list down; the box stays open and says what was done until nothing ticked is left.
 local ADDON, Panoply = ...
 local Skin, C = Panoply.Skin, Panoply.Compat
 local DD = { rows = {}, itemRows = {} }
 Panoply.DropDialog = DD
 
 DD.TITLE = "Drop unneeded quests?"
-DD.TEXT = "These quests aren't in your new plan. They will be abandoned, and their quest items will be destroyed. Check the list before confirming."
+DD.TEXT = "These quests aren't in your new plan. They will be abandoned, and their quest items will be destroyed, one thing for each click of Confirm, from the top down. Check the list before confirming."
+DD.CHANGED = "Your quest log or your route changed since the list was shown. Nothing more was dropped."
+DD.NEXT = " Click Confirm again for the next one."
+DD.SAID_ITEM, DD.SAID_QUEST = "Destroyed %s.", "Dropped '%s'."
+DD.FAILED_ITEM = "The game did not let Panoply Suite destroy %s. Delete it by hand."
+DD.FAILED_QUEST = "The game did not let Panoply Suite drop '%s'. Abandon it from the quest log."
 DD.WIDTH, DD.MAX_H = 470, 560
 
 local function dangerLook(b)
@@ -28,9 +35,9 @@ function DD:Create()
   f.list = f.scroll.content
   f.empty = Skin.Text(f, 12, Skin.colors.inkSoft)
   f.confirm = Skin.Button(f, "Confirm", 110, 28, function() DD:Confirm() end, "Drop the ticked quests",
-    "Abandons every ticked quest and destroys the quest items listed under it. Untick a quest to keep it.")
+    "One thing a click, from the top down: destroys one quest item of the first ticked quest, then abandons that quest. Untick a quest to keep it.")
   dangerLook(f.confirm)
-  f.keep = Skin.Button(f, "Keep all", 100, 28, function() DD:KeepAll() end, "Keep all", "Close this and keep every quest and item.")
+  f.keep = Skin.Button(f, "Keep all", 100, 28, function() DD:KeepAll() end, "Keep all", "Close this and keep every quest and item still on the list.")
   f.buttons = { f.confirm, f.keep }
   f.note = Skin.Text(f, 11, Skin.colors.warn)
   return f
@@ -156,13 +163,16 @@ function DD:Open(list)
   return f
 end
 
+local function itemWords(it) return (it.count or 1) > 1 and ("%s x%d"):format(it.name, it.count) or tostring(it.name) end
+
 function DD:KeepAll()
   self.list = nil
   if self.frame then self.frame:Hide() end
+  Panoply.DropQuests:Finish()     -- says what the Confirm clicks before this did, when they did anything
   Panoply:Fire("QUESTS_KEPT")
 end
 
--- Everything happens inside this click: out of combat, one quest at a time.
+-- Everything happens inside this click: out of combat, ONE thing a click (one quest item destroyed, or one quest abandoned).
 function DD:Confirm()
   if not self.list then return end
   if C.InCombat() then
@@ -171,8 +181,22 @@ function DD:Confirm()
     Panoply:Print("You are in combat. Nothing was dropped; confirm again after the fight.")
     return nil, "combat"
   end
+  local D = Panoply.DropQuests
   local list = self.list
-  self.list = nil
-  self.frame:Hide()
-  return Panoply.DropQuests:Drop(list)
+  local kind, e, it, ok = D:Drop(list)
+  if not kind then return nil, e end
+  if kind == "done" and e then Panoply:Print(DD.CHANGED) end   -- (e: this click's reading took a ticked quest off the list)
+  if kind == "done" or not D:Left(list) then
+    self.list = nil
+    self.frame:Hide()
+    return D:Finish()
+  end
+  -- more is ticked: the list as it is now, and what this click did
+  local said
+  if kind == "item" then said = (ok and DD.SAID_ITEM or DD.FAILED_ITEM):format(itemWords(it))
+  else said = (ok and DD.SAID_QUEST or DD.FAILED_QUEST):format(tostring(e.title)) end
+  self:Fill(list)
+  self.frame.note:SetText(said .. DD.NEXT)
+  self:Layout()
+  return kind, e
 end

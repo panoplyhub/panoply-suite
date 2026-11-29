@@ -329,7 +329,10 @@ local function weigh(ctx, plan, tree)
   if plan then
     tbl, how = S.ForPlan(ctx.class, plan)
     ctx.plan = plan
-    if how == "default" then ctx.planName = tbl and (tbl.name .. " (default)") else ctx.planName = plan.name or (tbl and tbl.name) end
+    -- (the plan's name as a player reads it: a public build's stored name may end in its guide site's name, which is never shown)
+    local ST = Panoply.SpecTrainer
+    local shown = (ST and ST.ShownName) and ST:ShownName(plan.name) or plan.name
+    if how == "default" then ctx.planName = tbl and (tbl.name .. " (default)") else ctx.planName = shown or (tbl and tbl.name) end
   elseif tree and S.Table(ctx.class, tree) then
     tbl, how = S.Table(ctx.class, tree), "talents"
     ctx.planName = tbl.name

@@ -101,6 +101,17 @@ function PP:SetChoice(name, value)
   return false
 end
 
+-- 0.9.9.7: the skill a profession's plan works towards (1 to 300), kept with its plan as a NEW field,
+-- PanoplySuiteCharDB.profPlans[profession].goal; nil = no goal of its own. A plan sent from the companion app sets it
+-- (Engine/Plans.lua). Kept only: the profession guide still plans to its own end until it reads this.
+function PP:SetGoal(name, goal)
+  if type(name) ~= "string" or name == "" then return false end
+  if goal ~= nil and not (type(goal) == "number" and goal == math.floor(goal) and goal >= 1 and goal <= 300) then return false end
+  if not self:Store(true) then return false end
+  self:Get(name).goal = goal
+  return true
+end
+
 -- every profession's strategy at once (the old global choice was set: the settings panel's "Recipe plans", /panoply prof cheapest |
 -- fastest, a profile being applied; Engine/ProfGuide.lua's option hook calls this, so every way of setting it reaches every profession)
 function PP:ApplyStrategyToAll(v)

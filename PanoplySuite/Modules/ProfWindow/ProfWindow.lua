@@ -1,7 +1,7 @@
 -- Profession window module (SPEC 19.6): a companion panel beside the game's profession window
 -- with search, favourites (starred recipes first), filters (have materials, orange / yellow /
--- green, hide grey), "can make" counts from your bags AND bank (Bags module data), optional
--- auction material cost, Make / Make all, and "Guide me" into the Professions guide.
+-- green, hide grey), "can make" counts from your bags (and your bank with "Include bank" on; Bags
+-- module data), optional auction material cost, Make / Make all, and "Guide me" into the Professions guide.
 -- 0.5.9: only our window shows. The game's profession window (TradeSkillFrame, CraftFrame for
 -- enchanting, ProfessionsFrame) stays open and working underneath - its session, its selection,
 -- Esc - but it is invisible and cannot be clicked. Setting "Use Blizzard profession window too"
@@ -110,14 +110,22 @@ function PW:ApplyReserve(rows, prof)
   end
   for _, r in ipairs(rows or {}) do
     if not r.fav and r.reagents and #r.reagents > 0 then
-      local best, any
+      local best, any, bg, bb
       for _, rg in ipairs(r.reagents) do
         local h = held[matKey(rg)] or 0
         if h > 0 then rg.reserved, any = h, true end
-        local n = math.floor(math.max(0, (rg.total or 0) - h) / math.max(1, rg.need or 1))
+        local need = math.max(1, rg.need or 1)
+        local n = math.floor(math.max(0, (rg.total or 0) - h) / need)
         best = best and math.min(best, n) or n
+        -- the same from the bags alone and with the bank, for the "N more in bank" note
+        local nb = math.floor(math.max(0, (rg.bags or rg.total or 0) - h) / need)
+        local nk = math.floor(math.max(0, (rg.bags or rg.total or 0) + (rg.bank or 0) - h) / need)
+        bg, bb = bg and math.min(bg, nb) or nb, bb and math.min(bb, nk) or nk
       end
-      if any then r.canMake = best or 0 end
+      if any then
+        r.canMake = best or 0
+        r.makeBags, r.makeBank, r.bankMore = bg or 0, bb or 0, math.max(0, (bb or 0) - (bg or 0))
+      end
     end
   end
   self.reserveShort = short
@@ -135,19 +143,68 @@ function PW:ReserveWarning()
   return "Not enough materials for all your reserved crafts. Short: " .. table.concat(parts, ", ") .. "."
 end
 
--- How many you can make from bags + bank (Inventory store), or from the game's own count.
+-- How many you can make. The stock is what is in your bags; with "Include bank" on (PanoplySuiteDB.profIncludeBank, off by
+-- default; Engine/Professions.lua PR:IncludeBank), this character's last saved bank too (the Inventory store). Without the store,
+-- the game's own bag counts. Sets on each material rg.total (the stock that counts: the favourites' reservations read it),
+-- rg.bags and rg.bank; on the row .makeBags (from the bags alone: what Make and Make all can use), .makeBank (with the bank)
+-- and .bankMore (what the bank would add). Other characters' items are never counted.
+function PW:IncludeBank()
+  local P = Panoply.Professions
+  return P and P.IncludeBank and P:IncludeBank() or false
+end
 function PW:CanMake(row)
   local inv = Panoply.Inventory
-  local best
+  local incl = self:IncludeBank()
+  local best, bestBank
   for _, rg in ipairs(row.reagents or {}) do
     if not rg.name and rg.itemID then local ii = C.ItemInfo(rg.itemID) rg.name = ii and ii.name end
-    local have
-    if rg.itemID and inv and inv:Enabled() then have = inv:Have(rg.itemID) else have = rg.have or 0 end
-    rg.total = have
-    local n = math.floor((have or 0) / math.max(1, rg.need or 1))
+    local bags, bank = tonumber(rg.have) or 0, 0
+    if rg.itemID and inv and inv:Enabled() then
+      local _, b, k = inv:Have(rg.itemID)
+      bags, bank = b or 0, k or 0
+    end
+    rg.bank = bank
+    rg.total = incl and (bags + bank) or bags
+    local need = math.max(1, rg.need or 1)
+    local n, nb = math.floor(bags / need), math.floor((bags + bank) / need)
     best = best and math.min(best, n) or n
+    bestBank = bestBank and math.min(bestBank, nb) or nb
   end
-  return best or (row.numAvailable or 0)
+  if best == nil then best = row.numAvailable or 0; bestBank = best end
+  row.makeBags, row.makeBank, row.bankMore = best, bestBank, math.max(0, bestBank - best)
+  return incl and bestBank or best
+end
+-- The small note beside a recipe's count: Include bank off and the bank would raise the count, "2 more in bank"; on, how the
+-- count splits, "1 bags + 2 bank" (Make all uses the bags). nil when the bank changes nothing.
+PW.BANK_MORE = "%d more in bank"
+PW.BANK_SPLIT = "%d bags + %d bank"
+function PW:BankNote(row)
+  local more = row and row.bankMore or 0
+  if more <= 0 then return nil end
+  if self:IncludeBank() then return PW.BANK_SPLIT:format(row.makeBags or 0, more) end
+  return PW.BANK_MORE:format(more)
+end
+-- The same for the detail card, in a sentence
+PW.BANK_CARD_OFF = "Can make %d from your bags. %d more in bank: turn on Include bank to count it."
+PW.BANK_CARD_ON = "Can make %d: %d from your bags, %d more with your bank. Make and Make all use your bags."
+function PW:BankCardNote(row)
+  local more = row and row.bankMore or 0
+  if more <= 0 then return nil end
+  local bags = row.makeBags or 0
+  if self:IncludeBank() then return PW.BANK_CARD_ON:format(bags + more, bags, more) end
+  return PW.BANK_CARD_OFF:format(bags, more)
+end
+-- Pull notes for a recipe's materials on your other characters ("8 Linen Cloth on Mirabel (bags)"), at most three; never counted
+function PW:AltNotes(row)
+  local P = Panoply.Professions
+  local out = {}
+  if not (P and P.AltNotes) then return out end
+  for _, rg in ipairs(row and row.reagents or {}) do
+    if rg.itemID then
+      for _, a in ipairs(P:AltNotes(rg.itemID, rg.name)) do if #out < 3 then out[#out + 1] = a.text end end
+    end
+  end
+  return out
 end
 
 function PW:Rows()
@@ -370,6 +427,8 @@ local function makeRow(f, i)
   if r.count.SetJustifyH then r.count:SetJustifyH("RIGHT") end
   -- 0.7.0: a small "reserved" note left of a reserving favourite's count
   r.resv = Skin.Text(r, 9, Skin.colors.accent); r.resv:SetPoint("RIGHT", r.count, "LEFT", -4, 0); r.resv:Hide()
+  -- Include bank: "2 more in bank" (off) or "1 bags + 2 bank" (on), left of the count
+  r.bank = Skin.Text(r, 9, Skin.colors.inkSoft); r.bank:SetPoint("RIGHT", r.count, "LEFT", -4, 0); r.bank:Hide()
   r:SetScript("OnClick", function() if r.row then PW:Select(r.row) end end)
   r:SetScript("OnEnter", function()
     r.bg:SetAlpha(0.7)
@@ -485,30 +544,42 @@ function PW:Create()
   self.searchBox = box
   f.showAllBtn = filterButton(f, "showAll", "Show all", "Every recipe, whatever your materials and the colour filters (the category tab and search still apply). Click another filter to use the filters again.")
   f.filters = {
-    filterButton(f, "haveMats", "Have mats", "Only recipes you have the materials for (bags and bank)."),
+    filterButton(f, "haveMats", "Have mats", "Only recipes you have the materials for: your bags, and your bank too when Include bank is on."),
     filterButton(f, "optimal", "Orange", "Show orange recipes (always give a skill point)."),
     filterButton(f, "medium", "Yellow", "Show yellow recipes (usually give a point)."),
     filterButton(f, "easy", "Green", "Show green recipes (sometimes give a point)."),
   }
   f.greyBtn = filterButton(f, "trivial", "Grey", "Show grey recipes (no skill points). Off = hide grey.")
-  -- 0.6.0: six pills sized to their measured labels; a second row only when they do not fit
-  local all = { f.showAllBtn, f.filters[1], f.filters[2], f.filters[3], f.filters[4], f.greyBtn }
-  f.pills = all
-  local avail, x, y = (f:GetWidth() or 380) - 32, 16, searchY - 28
-  local need = {}
-  for i, b in ipairs(all) do need[i] = math.max(40, math.ceil(Skin.TextWidth(b.label)) + 14) end
-  local total = -4
-  for i = 1, #all do total = total + need[i] + 4 end
-  if total < avail then   -- share the spare width so the row ends with the search box
-    local extra = math.floor((avail - total) / #all)
-    for i = 1, #all do need[i] = need[i] + extra end
+  -- Include bank (Nov 2026): beside Have mats. Not a filter: it says what counts as your stock (the same switch as the
+  -- Professions page's), so "Show all" does not dim it.
+  local PRm = Panoply.Professions
+  f.bankBtn = Skin.Button(f, PRm and PRm.BANK_LABEL or "Include bank", 80, 20, function()
+    if PRm then PRm:SetIncludeBank(not PRm:IncludeBank()) end
+    PW.offset = 0
+    PW:Refresh()
+  end, PRm and PRm.BANK_LABEL or "Include bank", PRm and PRm.BANK_TIP or nil)
+  -- 0.6.0: pills sized to their measured labels. Two rows: what is listed (Show all, Have mats, Include bank), then the colours;
+  -- a row that does not fit (large text) goes on under itself.
+  f.pills = { f.showAllBtn, f.filters[1], f.filters[2], f.filters[3], f.filters[4], f.greyBtn }
+  local avail, y = (f:GetWidth() or 380) - 32, searchY - 28
+  for _, all in ipairs({ { f.showAllBtn, f.filters[1], f.bankBtn }, { f.filters[2], f.filters[3], f.filters[4], f.greyBtn } }) do
+    local x = 16
+    local need = {}
+    for i, b in ipairs(all) do need[i] = math.max(40, math.ceil(Skin.TextWidth(b.label)) + 14) end
+    local total = -4
+    for i = 1, #all do total = total + need[i] + 4 end
+    if total < avail then   -- share the spare width so the row ends with the search box
+      local extra = math.floor((avail - total) / #all)
+      for i = 1, #all do need[i] = need[i] + extra end
+    end
+    for i, b in ipairs(all) do
+      if x > 16 and x + need[i] > 16 + avail then x, y = 16, y - 24 end
+      b:SetSize(need[i], 20); b:SetPoint("TOPLEFT", f, "TOPLEFT", x, y)
+      x = x + need[i] + 4
+    end
+    y = y - 24
   end
-  for i, b in ipairs(all) do
-    if x > 16 and x + need[i] > 16 + avail then x, y = 16, y - 24 end
-    b:SetSize(need[i], 20); b:SetPoint("TOPLEFT", f, "TOPLEFT", x, y)
-    x = x + need[i] + 4
-  end
-  PW.LIST_TOP = y - 25
+  PW.LIST_TOP = y - 1
   -- 0.5.9.1: the recipe list is its own clipped area that ends above the detail card (our
   -- screenshot: rows 9-12 ran under "Pick a recipe"). Only as many rows as fit are shown; the
   -- rest scroll (mouse wheel), with a thin bar on the right. Rows are made when first needed.
@@ -570,6 +641,9 @@ function PW:Create()
   rv:Hide()
   f.reserve = rv
   f.resNote = Skin.Ink(card, 10, Skin.colors.inkSoft); f.resNote:Hide()
+  -- Include bank: what the bank would add to (or adds to) this recipe's count; and what your other characters hold
+  f.bankNote = Skin.Ink(card, 10, Skin.colors.inkSoft); f.bankNote:Hide()
+  f.altNote = Skin.Ink(card, 10, Skin.colors.inkSoft); f.altNote:Hide()
   f.resWarn = Skin.Ink(card, 10, Skin.colors.warn); f.resWarn:Hide()
   area:SetPoint("TOPLEFT", f, "TOPLEFT", PW.LIST_X, PW.LIST_TOP)
   area:SetPoint("BOTTOMRIGHT", card, "TOPRIGHT", -2, PW.LIST_GAP)
@@ -1023,7 +1097,8 @@ function PW:Refresh(keepRows)
   local inner = (f:GetWidth() or 380) - 24 - 20
   local card, res = f.card, f.result
   for _, m in ipairs(f.mats) do m:Hide() end
-  f.reserve:Hide(); f.resNote:Hide(); f.resWarn:Hide()
+  f.reserve:Hide(); f.resNote:Hide(); f.resWarn:Hide(); f.bankNote:Hide(); f.altNote:Hide()
+  f.bankBtn:SetSelected(self:IncludeBank())
   local warn = self:ReserveWarning()
   -- a measured line of card text at y (from the card's top); returns the y below it
   local function cardLine(fs, text, y)
@@ -1106,9 +1181,15 @@ function PW:Refresh(keepRows)
       y = cardLine(f.resNote, ("Can make %d after what your favourites reserve (%d without)."):format(sel.canMake or 0, sel.canMakeFull or 0), y)
     end
     if warn and (sel.fav or (sel.canMakeFull or 0) ~= (sel.canMake or 0)) then y = cardLine(f.resWarn, warn, y) end
+    -- Include bank: the count from the bags and what the bank adds; then pull notes for your other characters
+    local bankNote = self:BankCardNote(sel)
+    if bankNote then y = cardLine(f.bankNote, bankNote, y) end
+    local alts = self:AltNotes(sel)
+    if #alts > 0 then y = cardLine(f.altNote, table.concat(alts, ", ") .. ".", y) end
     f.detail:ClearAllPoints(); f.detail:SetPoint("TOPLEFT", card, "TOPLEFT", 10, y - 2); f.detail:SetPoint("RIGHT", card, "RIGHT", -10, 0)
     -- 0.7.3: materials and profit come from the one price service (Modules/Auctions/Prices.lua)
-    f.detail:SetText(Panoply.Prices and Panoply.Prices.CraftLine(sel, Panoply.db.profAuctionCost ~= false) or "")
+    -- 0.9.9.7: through the craft value helper (Modules/CraftValue/Window.lua): materials, auction and vendor sale, profit or loss
+    f.detail:SetText(Panoply.CraftValue and Panoply.CraftValue.DetailText(sel) or "")
     f.detail:SetWidth(inner)
     local dh = Skin.TextHeight(f.detail, inner)
     cardH = math.max(60, math.ceil(-y + (dh > 0 and (2 + dh) or 0) + 8))
@@ -1173,6 +1254,8 @@ function PW:Refresh(keepRows)
       else Panoply.Icons:Release(r.icon) r.icon:SetTexture(row.icon or Skin.UNKNOWN_ITEM) end
       Skin.SetGlyph(r.star.tex, row.fav and "Star" or "StarEmpty"); r.star.tex:SetAlpha(row.fav and 1 or 0.45)
       r.count:SetText(row.canMake > 0 and ("Can make " .. row.canMake) or "")
+      local bankNote = self:BankNote(row)
+      if bankNote then r.bank:SetText(bankNote); r.bank:Show() else r.bank:SetText(""); r.bank:Hide() end
       -- 0.7.0: a reserving favourite says so (in the warning colour when its stock falls short)
       if row.fav and (row.reserveN or 0) > 0 then
         r.resv:SetText("reserved"); r.resv:SetTextColor(unpack(row.reserveShort and Skin.colors.warn or Skin.colors.accent)); r.resv:Show()
@@ -1183,6 +1266,7 @@ function PW:Refresh(keepRows)
       r:Show()
     else
       r.resv:Hide()
+      r.bank:Hide()
       r:Hide()
     end
   end
@@ -1197,20 +1281,29 @@ function PW:Refresh(keepRows)
     a.bar:Hide()
   end
   -- 0.5.5: the recipe name ends where the widest "Can make N" begins (measured, never under it)
-  local cw, nw = 0, 0
+  local cw, nw, bw = 0, 0, 0
   for _, r in ipairs(f.list) do
     if r:IsShown() and (r.count:GetText() or "") ~= "" then cw = math.max(cw, Skin.TextWidth(r.count)) end
     if r:IsShown() and r.resv:IsShown() then nw = math.max(nw, Skin.TextWidth(r.resv) + 4) end
+    if r:IsShown() and r.bank:IsShown() then bw = math.max(bw, Skin.TextWidth(r.bank) + 4) end
   end
-  -- the "reserved" note sits left of the count column; the names end before both
+  -- the bank note sits left of the count column and the "reserved" note left of that; the names end before all three
   for _, r in ipairs(f.list) do
     if cw > 0 then r.count:SetWidth(cw) end
+    local counted = (r.count:GetText() or "") ~= ""
+    if r.bank:IsShown() then
+      r.bank:ClearAllPoints()
+      if counted then r.bank:SetPoint("RIGHT", r.count, "LEFT", -4, 0) else r.bank:SetPoint("RIGHT", r, "RIGHT", -6, 0) end
+    end
     if r.resv:IsShown() then
       r.resv:ClearAllPoints()
-      if (r.count:GetText() or "") ~= "" then r.resv:SetPoint("RIGHT", r.count, "LEFT", -4, 0) else r.resv:SetPoint("RIGHT", r, "RIGHT", -6, 0) end
+      if r.bank:IsShown() then r.resv:SetPoint("RIGHT", r.bank, "LEFT", -4, 0)
+      elseif counted then r.resv:SetPoint("RIGHT", r.count, "LEFT", -4, 0) else r.resv:SetPoint("RIGHT", r, "RIGHT", -6, 0) end
     end
   end
-  cw = cw + nw
+  cw = cw + nw + bw
+  -- 0.9.9.7: the craft value column (Modules/CraftValue/Window.lua), left of the counts and notes; the names end before it
+  if Panoply.CraftValue and Panoply.CraftValue.ListColumn then cw = cw + Panoply.CraftValue:ListColumn(f.list, cw) end
   for _, r in ipairs(f.list) do
     r.name:ClearAllPoints(); r.name:SetPoint("LEFT", r.icon, "RIGHT", 6, 0)
     r.name:SetPoint("RIGHT", r, "RIGHT", -(cw + 6 + Skin.SP.m), 0)

@@ -2,7 +2,7 @@
 ## Title: Panoply Suite Quest Data
 ## Notes: Quest, NPC, object, item, zone, profession, gathering and class trainer data for Panoply Suite, generated from the VMaNGOS world database.
 ## Author: Panoply Suite
-## Version: 0.9.9.6
+## Version: 0.9.9.7
 ## DefaultState: enabled
 ## X-License: GPL-3.0-only (see LICENSE and NOTICE.md)
 ## X-Flavor: fallback
@@ -16,6 +16,7 @@ Data\Objects.lua
 Data\Items.lua
 Data\Locations.lua
 Data\Fixes.lua
+Data\Vendors.lua
 Forever.lua
 Data\ForeverZones.lua
 Professions\World.lua

@@ -25,6 +25,7 @@ local SP, TH = Skin.SP, Skin.TextHeight
 
 WN.NOTES = {
   { version = "0.7.3.6", lines = {} },       -- released: nothing to add
+  { version = "0.9.9.7", lines = {} },       -- Nov 28 2026: the guide window's Clean up section; a reply to your report shows in the game; Hub: Settings page with Privacy, anonymous install count, profession plans, every character's items; nothing to add (any text is approved first)
   { version = "0.9.9.6", lines = {} },       -- Nov 26 2026: Hub remembers your auction house, shows only your factions' prices and the items' own icons; installers say /panoply; nothing to add (any text is approved first)
   -- Nov 25 2026: Hub prices by faction; guide engine renamed; /ps dropped. The line is our approved text ("Use that line")
   { version = "0.9.9.5", lines = {

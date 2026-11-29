@@ -32,6 +32,12 @@ the game's own built-in textures, read from the client at runtime; none are ship
 - Class trainer costs and levels come from the VMaNGOS world database and ship in the data add-on
   PanoplySuite_QuestData (`Trainers/Classes.lua`, see its NOTICE.md), not here.
 
+## Map search data (Engine/QuestData.lua)
+- What vendors sell, their base prices and limited supply, and the kinds of place the map can search for (each
+  profession's trainers, vendors by their stock, services) come from the VMaNGOS world database and ship in the
+  data add-on PanoplySuite_QuestData (`Data/Vendors.lua`, see its NOTICE.md), not here. `Engine/QuestData.lua` only
+  asks that data questions; it holds none of it.
+
 ## Licence (0.8.0; whole suite since Nov 12 2026)
 The whole of Panoply Suite is distributed under the GNU General Public License version 3 only (GPL-3.0-only): this
 folder, the data add-ons `PanoplySuite_QuestData` and `PanoplySuite_RouteData`, the `PanoplySuite_Plans` add-on and

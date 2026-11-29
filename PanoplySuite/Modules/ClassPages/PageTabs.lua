@@ -39,6 +39,21 @@ local function offMessage(holder, w)
 end
 
 -------------------------------------------------------------------------------
+-- The tab row's tooltips
+-------------------------------------------------------------------------------
+-- A tab's tooltip opens under the tab row: over it, it covered the header and the plan strip. Set when the page is first drawn (the
+-- tabs are made with the page, in Page.lua).
+function CP.TabTipBelow(GT, owner) GT:SetOwner(owner, "ANCHOR_BOTTOM", 0, -SP.xs) end
+local renderPage = CP.Page.Render
+function CP.Page:Render(p)
+  if p and p.topicTabs and not p.tabTipsBelow then
+    p.tabTipsBelow = true
+    for _, b in pairs(p.topicTabs) do b.tipAnchor = CP.TabTipBelow end
+  end
+  return renderPage(self, p)
+end
+
+-------------------------------------------------------------------------------
 -- Talents
 -------------------------------------------------------------------------------
 CP.TALENTS_MIN_H = 440      -- the Wide band's least height (a smaller window scrolls the tab)
@@ -86,7 +101,7 @@ CP.TABS.talents = {
 -- build fits says "No suggested build for this spec yet". Plan by hand at the end. CP.buildFilter is kept for the play session.
 CP.buildFilter = {}
 Kit.OnReset("class", function() CP.buildFilter = {} end)
-CP.BUILDS_HELP = "The talent builds of public guide sites (Maxroll, Wowhead, Method, Icy Veins), read through TimeSaver's free talent calculator. A build shows only when every talent it names is in your talent tree and it keeps the game's rules. A level-60 layout has no level by level order. The web address of each build is in its tooltip."
+CP.BUILDS_HELP = "Talent builds from public guides. A build shows only when every talent it names is in your talent tree and it keeps the game's rules. A level-60 layout has no level by level order."
 CP.BUILDS_KINDS = { { nil, "Any kind" }, { "order", "Leveling order" }, { "layout", "Level-60 layout" } }
 function CP:SetBuildFilter(key, value)
   self.buildFilter[key] = value
@@ -191,7 +206,7 @@ CP.TABS.builds = {
     y = y - oh - SP.m
     -- where they come from, and how many the tree in use leaves out
     local dropped = s.droppedBuilds and s.droppedBuilds[v.class] or {}
-    local words = "Builds from public guides, read through TimeSaver. Each card's tooltip has its web address."
+    local words = "Builds from public guides."
     if #dropped > 0 then
       words = words .. (" %d %s from the guides %s not fit your talent tree and %s left out."):format(#dropped, plural(#dropped, "build"),
         #dropped == 1 and "does" or "do", #dropped == 1 and "is" or "are")
@@ -232,7 +247,14 @@ function CP:SpellsData()
     self.trainerCache = tc
   end
   d.trainer = tc.t
-  d.pet = self:PlayerClass() == "HUNTER" and Panoply.HunterPet and Panoply.HunterPet.KnowsPetTrainers and Panoply.HunterPet:KnowsPetTrainers() or false
+  local pets = self:PlayerClass() == "HUNTER" and Panoply.HunterPet or nil
+  d.pet = pets and pets.KnowsPetTrainers and pets:KnowsPetTrainers() or false
+  -- (the nearest pet trainer by name, as the class trainer is: asked with it, at most every 30 seconds)
+  if d.pet and tc.pet == nil then
+    local ok, t = pcall(function() return pets.NearestPetTrainer and pets:NearestPetTrainer() end)
+    tc.pet = ok and type(t) == "table" and t or false
+  end
+  d.petTrainer = d.pet and tc.pet or nil
   return d
 end
 
@@ -279,14 +301,32 @@ local function spellRow(holder, x, y, w, r, list)
   return max(CP.SPELL_ICON, nh) + SP.xs
 end
 
+-- the words at the right of a visit's title: what the plan buys there (the number the Overview's "spells to buy now" gives), then
+-- how many rows of the list are optional, so the count and the rows under it agree: "5 spells, 82s · 2 optional"
+function CP:VisitSummary(v)
+  local s = ST()
+  local words = v.buy.n > 0 and ("%d %s, %s"):format(v.buy.n, plural(v.buy.n, "spell"), s.Money(v.buy.cost)) or "nothing to buy"
+  local opt = v.opt and v.opt.n or 0
+  if opt > 0 then words = words .. (" \194\183 %d optional"):format(opt) end
+  return words
+end
+
 -- an open visit (Now, Next visit, or a later level that was clicked open)
 local function openVisit(holder, x, y, w, title, v, list, extra)
   local y0 = y
-  local th = U.Text(holder, x, y, w - 160, 13, "gold.title", title, false, true)
-  local s = ST()
-  local summary = v.buy.n > 0 and ("%d %s, %s"):format(v.buy.n, plural(v.buy.n, "spell"), s.Money(v.buy.cost)) or "nothing to buy"
-  local _sw, _sh, sfs = U.Word(holder, 0, y, 12, "text.muted", summary, 160)
-  sfs:ClearAllPoints(); sfs:SetPoint("TOPRIGHT", holder, "TOPLEFT", x + w, y)
+  local tw, th = U.Word(holder, x, y, 13, "gold.title", title, w, true)
+  local summary = CP:VisitSummary(v)
+  local sw, sh, sfs = U.Word(holder, 0, y, 12, "text.muted", summary, w)
+  sfs:ClearAllPoints()
+  if tw + SP.m + sw <= w then
+    sfs:SetPoint("TOPRIGHT", holder, "TOPLEFT", x + w, y)
+  else
+    -- (no room beside the title: under it, whole)
+    sfs:SetPoint("TOPLEFT", holder, "TOPLEFT", x, y - th - 2)
+    th = th + 2 + sh
+  end
+  local sums = holder.page.visitSummaries
+  sums[#sums + 1] = { visit = v, text = summary, fs = sfs }
   y = y - th - SP.s
   local shown = 0
   for _, r in ipairs(v.rows) do
@@ -302,7 +342,7 @@ CP.TABS.spells = {
     if not stOn() then return "off" end
     local d = CP:SpellsData()
     v.spells = d
-    local t = { d.head, tostring(d.trainer and d.trainer.name), tostring(d.pet), CP.spellFilter or "", tostring(d.sp.level) }   -- not the gold: the tab never shows it, and a new copy was built on every coin
+    local t = { d.head, tostring(d.trainer and d.trainer.name), tostring(d.pet), tostring(d.petTrainer and d.petTrainer.name), CP.spellFilter or "", tostring(d.sp.level) }   -- not the gold: the tab never shows it, and a new copy was built on every coin
     for _, vis in ipairs(d.sp.visits) do
       t[#t + 1] = (vis.now and "N" or "V") .. vis.level .. (Kit.GetOpen("class", "spells/level" .. vis.level, false) and "o" or "c")
       for _, r in ipairs(vis.rows) do t[#t + 1] = r.kind .. r.name .. (r.rank or "") .. r.cost end
@@ -317,7 +357,7 @@ CP.TABS.spells = {
     local d = v.spells or CP:SpellsData()
     local sp = d.sp
     local list = {}
-    p.spellRows, p.laterRows = list, {}
+    p.spellRows, p.laterRows, p.visitSummaries = list, {}, {}
     local y = 0
     -- the header: the running total, and what the list follows
     local hdr = Kit.SectionHeader(holder, { title = d.head, help = s:PlanIntro(sp) .. "\n\nPrices are what the trainer charges; until you visit one they come from Panoply Suite's own table. Skipped and optional spells are not counted." })
@@ -346,7 +386,8 @@ CP.TABS.spells = {
         local pg = U.IconButton(holder, "Arrow", nil, 20, function() Panoply.HunterPet:GoToPetTrainer() end, "Point me to a pet trainer",
           "Adds the nearest pet trainer your map knows to your waypoints.")
         pg:SetPoint("TOPLEFT", holder, "TOPLEFT", x, y)
-        U.Link(holder, x + 20 + SP.s, y - 2, "Pet trainer", 120, function() Panoply.HunterPet:GoToPetTrainer() end, "Pet trainer",
+        local petName = d.petTrainer and d.petTrainer.name and ("Pet trainer: %s"):format(d.petTrainer.name) or "Pet trainer: the nearest one your map knows"
+        p.petTrainerLink = U.Link(holder, x + 20 + SP.s, y - 2, petName, max(60, w - x - 20 - SP.s), function() Panoply.HunterPet:GoToPetTrainer() end, "Pet trainer",
           "Pet trainers teach your pet Growl, resistances and more.")
         p.petTrainerGo = pg
       end
@@ -442,6 +483,7 @@ CP.TABS.spells = {
 -- Gear
 -------------------------------------------------------------------------------
 CP.GEAR_ROWS = 12           -- the ranked list's rows across every slot (a selected slot lists all of its own)
+CP.GEAR_LIST_MIN_W = 340    -- the least width of that list beside the slot grid (Wide band) before the grid takes a third column
 CP.gearSlot = nil
 
 -- the grid of the Gear tab: the gear engine's best per slot for this character, up to five levels ahead (At Your Level's model, the
@@ -470,6 +512,15 @@ function CP:GearList(g, key)
   end)
   if not key then while #out > CP.GEAR_ROWS do table.remove(out) end end
   return out
+end
+
+-- the second line of a row of the list: "Ranged · Wailing Caverns: Lord Serpentis (25%) · Level 19". The level is left out when
+-- the item has none or the game has not said it yet (a quest reward's source already gives the quest's level): never "Level 0"
+function CP:GearRowLine(cell, cand)
+  local line = ("%s \194\183 %s"):format(cell.label or cell.key, Panoply.Gear.SourceText(cand.source))
+  local req = tonumber(cand.requiredLevel) or 0
+  if req > 0 then line = line .. (" \194\183 Level %d"):format(req) end
+  return line
 end
 
 function CP:SelectGearSlot(key)
@@ -511,7 +562,7 @@ CP.TABS.gear = {
       p.weighedLink = link
       y = y - (link:GetHeight() or 14) - SP.s
     end
-    -- 0.9.9.4: the build the weights come from, on the shared build card (its tooltip has the web address)
+    -- 0.9.9.4: the build the weights come from, on the shared build card
     p.gearBuildCard = nil
     local build = stOn() and ST():FollowedBuild() or nil
     if build and build.source == "public" then
@@ -530,6 +581,11 @@ CP.TABS.gear = {
     local wide = v.band == "wide"
     local gap = SP.l + SP.s
     local gw = wide and floor((w - gap) * 0.45) or w
+    -- (three tiles across when the list beside them keeps its room: with two, the last slot, Ranged, sat under the window's edge)
+    if wide then
+      local three = 3 * Kit.SLOT_TILE.minW + 2 * Kit.SLOT_TILE.gap
+      if gw < three and w - gap - three >= CP.GEAR_LIST_MIN_W then gw = three end
+    end
     local lx = wide and (gw + gap) or 0
     local lw = wide and (w - gap - gw) or w
     -- the grid
@@ -565,7 +621,7 @@ CP.TABS.gear = {
       local room = max(40, lx + lw - nx - chip:GetWidth() - SP.s)
       local nw, nh, nfs = U.Word(holder, nx, ly - 2, 12, "text.primary", Panoply.AtLevel.ItemName(c), room, true)
       chip:SetPoint("TOPLEFT", holder, "TOPLEFT", nx + nw + SP.s, ly - 2)
-      local line = ("%s \194\183 %s \194\183 Level %d"):format(it.cell.label or it.cell.key, Panoply.Gear.SourceText(c.source), c.requiredLevel or 0)
+      local line = CP:GearRowLine(it.cell, c)
       local sh = U.Text(holder, nx, ly - max(20, nh + 4), max(40, lx + lw - nx), 11, "text.muted", line, true)
       p.gearRows[#p.gearRows + 1] = { cand = c, cell = it.cell, icon = ic, name = nfs, chip = chip }
       ly = ly - max(20, nh + 4) - sh - SP.s

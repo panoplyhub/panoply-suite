@@ -52,6 +52,44 @@ function P.RealmName()
   return n or "Unknown"
 end
 -- Connected realms: all share one key, the alphabetically first normalised name of the group.
+-- 0.9.9.7: what was saved realm-less is never left behind. WoW Forever (1.60.1) names no realm, so everything since is saved
+-- under the realm-less keys ("-Alliance"; the character records under ""). If a later client names the realm again, the key would
+-- change to "Name-Alliance" and all of that would be out of reach. So the first realm name the game gives while realm-less data
+-- is saved is written down (PanoplySuiteAuctionDB.realmless = { v = 1, name, t }: a new key) and that realm keeps using the
+-- realm-less keys from then on. No key is renamed, copied or removed; what an older client saved under a realm's own name stays
+-- where it is. Another realm named later has its own keys, as before. WoW Forever only: Classic names its realms and is untouched.
+local REALMLESS_KEY = "^%-[^%-]*$"
+local function hasRealmless(db)
+  for k, r in pairs(type(db.realms) == "table" and db.realms or {}) do
+    if type(k) == "string" and k:find(REALMLESS_KEY) and type(r) == "table" then
+      if (type(r.items) == "table" and next(r.items) ~= nil) or (tonumber(r.lastScan) or 0) > 0 or (type(r.mine) == "table" and #r.mine > 0) then return true end
+    end
+  end
+  for _, name in ipairs({ "agg", "snaps", "house", "vendorDeals" }) do
+    for k, v in pairs(type(db[name]) == "table" and db[name] or {}) do
+      if type(k) == "string" and k:find(REALMLESS_KEY) and type(v) == "table" then return true end
+    end
+  end
+  local chars = type(db.rec) == "table" and db.rec[""]
+  return type(chars) == "table" and next(chars) ~= nil
+end
+-- Does this realm (a normalised name the game gave) use the realm-less keys?
+function P.KeepsRealmless(name)
+  if type(name) ~= "string" or name == "" or name == "Unknown" or not C.IsForever() then return false end
+  local db = _G.PanoplySuiteAuctionDB
+  if type(db) ~= "table" then return false end
+  local rl = db.realmless
+  if type(rl) == "table" and type(rl.name) == "string" and rl.name ~= "" then return rl.name == name end
+  -- looked at once for each saved table and name: with a name known nothing is filed realm-less any more this session
+  local seen = P.realmlessSeen
+  if seen and seen.db == db and seen.name == name then return false end
+  if hasRealmless(db) then
+    db.realmless = { v = 1, name = name, t = now() }
+    return true
+  end
+  P.realmlessSeen = { db = db, name = name }
+  return false
+end
 function P.RealmGroup()
   local me = P.RealmName()
   local list = _G.GetAutoCompleteRealms and { C.pc(_G.GetAutoCompleteRealms) } or {}
@@ -61,6 +99,7 @@ function P.RealmGroup()
     local n = norm(r)
     if n and n ~= "" and n < best then best = n end
   end
+  if best ~= "" and P.KeepsRealmless(best) then return "" end
   return best
 end
 function P.Faction()

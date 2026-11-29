@@ -12,6 +12,8 @@
 --   Upgrades            the shared slot grid (UI/SlotGrid.lua) with the gear engine's best auction house piece for each slot and its
 --                       price; a click lists that slot's candidates. "Only what I can afford" counts the gold of every character of
 --                       this realm and faction (Hearth Hall). The header names the plan: "Beast Mastery Hunter, level 15".
+--                       Each candidate has a Search in Buy button: at the auction house it opens the Panoply Suite Buy tab and runs
+--                       one live search for that item (Buy.lua B.SearchFor). This page still sends no purchase.
 --   History             Bought · Sold · Didn't sell as stat cells (counts and coins; the auction house cut in Sold's tooltip), the
 --                       character and period menus, the table. With nothing recorded the whole tab is one line.
 --   Bands (7.4)         Wide: every column; the Upgrades grid beside the slot's candidates. Medium: Prices hides the trend; the grid
@@ -61,6 +63,8 @@ V.WORDS = {
   openAway = "Only at the auction house. Talk to an auctioneer first.",
   freshTip = "Scan at the auction house",
   popTip = "Opens these tabs in their own window, to keep beside the game.",
+  searchBuy = "Search in Buy",
+  searchBuyTip = "Opens the Auction window's Panoply Suite Buy tab and asks the auction house for this item: one search per click. Nothing is bought from this page.",
 }
 V.HELP = {
   prices = "One row per item of the last scan: how many listings, how many items in all, the lowest buyout for one, and the market price (the middle of all the listed items' prices, counted by quantity). The arrow compares the lowest price with the scan before. Click a row for its lowest price on each of the last 14 days it was scanned.",
@@ -1208,6 +1212,7 @@ function View:DrawCandidates(h, x0, y0, w, d)
     local nh = para(h, g.none, x0, y, 12, "text.muted", words, w)
     return -(y - nh - y0)
   end
+  local atHouse = V.AtAuctionHouse()
   for i = 1, min(#list, V.MAX_CANDIDATES) do
     local c = list[i]
     local r = g.rows[i]
@@ -1222,15 +1227,26 @@ function View:DrawCandidates(h, x0, y0, w, d)
       r.price = Panel.Cell(r.btn, 0, 90, "RIGHT", 12)
       r.btn:HookScript("OnEnter", function(row) V.Tip(row) end)
       r.btn:HookScript("OnLeave", function() if _G.GameTooltip then GameTooltip:Hide() end end)
+      -- the way on to buying: the Buy tab of the Auction window, searched for this item (nothing is bought from this page)
+      r.buy = Skin.Button(h, V.WORDS.searchBuy, 110, 22, function(self) V:SearchInBuy(self.cand) end, V.WORDS.searchBuy, V.WORDS.searchBuyTip)
+      r.buy.panoplyGapOK = true
       g.rows[i] = r
     end
     local b = r.btn
-    b:ClearAllPoints(); b:SetPoint("TOPLEFT", h, "TOPLEFT", x0, y)
-    b:SetSize(w, V.ROW_H)
     local priceW, gainW = 96, 56
+    -- Search in Buy: at the end of the row when the name keeps enough room, else on a line of its own under the row
+    local bw = Skin.FitButton(r.buy, 90, w)
+    local inline = w - bw - SP.s - 28 - priceW - gainW - 2 * SP.s - 8 >= 110
+    local rowW = inline and (w - bw - SP.s) or w
+    b:ClearAllPoints(); b:SetPoint("TOPLEFT", h, "TOPLEFT", x0, y)
+    b:SetSize(rowW, V.ROW_H)
+    r.buy:ClearAllPoints(); r.buy:SetPoint("TOPLEFT", h, "TOPLEFT", x0 + w - bw, inline and (y - 2) or (y - V.ROW_H))
+    r.buy.cand = c
+    r.buy:SetEnabledLook(atHouse and c.name ~= nil)
+    r.buy.tipBody = atHouse and V.WORDS.searchBuyTip or V.WORDS.openAway
     r.price:ClearAllPoints(); r.price:SetPoint("RIGHT", b, "RIGHT", -4, 0); r.price:SetWidth(priceW); r.price.cellW = priceW
     r.gain:ClearAllPoints(); r.gain:SetPoint("RIGHT", b, "RIGHT", -4 - priceW - SP.s, 0); r.gain:SetWidth(gainW); r.gain.cellW = gainW
-    local nw = max(30, w - 28 - priceW - gainW - 2 * SP.s - 8)
+    local nw = max(30, rowW - 28 - priceW - gainW - 2 * SP.s - 8)
     r.name:SetWidth(nw); r.name.cellW = nw
     r.icon:Set(c.icon, c.quality, c.link or c.itemID or c.id)
     Panel.Put(r.name, c.name or "?")
@@ -1241,7 +1257,7 @@ function View:DrawCandidates(h, x0, y0, w, d)
     b.link, b.nameText = c.link or V.LinkOf(key), c.name
     b:SetScript("OnClick", function() V:ShowItem(c.name) end)
     for _, part in pairs(r) do if type(part) == "table" and part.Show then part:Show() end end
-    y = y - V.ROW_H
+    y = y - V.ROW_H - (inline and 0 or (ceil(r.buy:GetHeight() or 22) + SP.xs))
   end
   if #list > V.MAX_CANDIDATES then
     local nh = para(h, g.none, x0, y - SP.xs, 11, "text.muted", ("And %d more."):format(#list - V.MAX_CANDIDATES), w)
@@ -1482,6 +1498,19 @@ function V:ShowItem(name)
   self:RefreshAll()
 end
 
+-- an upgrade's Search in Buy button: the Auction window's Panoply Suite Buy tab, with ONE live search for that item (the click's
+-- one request; Buy.lua B.SearchFor). Only at the auction house. Nothing is bought from here: buying stays the Buy tab's two clicks.
+function V:SearchInBuy(c)
+  if not (c and c.name) then return false end
+  if not V.AtAuctionHouse() then Panoply:Print(V.WORDS.openAway) return false end
+  local Buy = Auc.Buy
+  if not (Host and Host.Select and Buy and Buy.SearchFor) then return false end
+  Host:Select("buy")
+  if Host.current ~= "buy" or not Buy.ui then return false end
+  self:Note("item")
+  return Buy.SearchFor(c.name, { id = c.itemID, price = c.price })
+end
+
 -- 0.9.5 phase 4G (spec 01 section 8): another page's link to one item on the Prices tab (the Professions Shopping tab): the Auctions page
 -- opens (a step of history, with the return chip) searched for that item and with its row open when the scan has it
 function V:OpenItem(name, key)
@@ -1580,6 +1609,10 @@ Panoply:Listen("GEAR_CHANGED", function(_, what)
   end)
 end)
 Panoply:On("PLAYER_MONEY", function() if V:Visible() and V.state.tab == "upgrades" and V:AffordOnly() then V:RefreshAll() end end)
+-- the auction house opened or closed: Search in Buy follows (on only at the auction house)
+for _, ev in ipairs({ "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED" }) do
+  Panoply:On(ev, function() if V:Visible() and V.state.tab == "upgrades" then C.After(0, function() if V:Visible() then V:RefreshAll() end end) end end)
+end
 -- an item the game did not know yet is now known: its name, icon and class are filled in (at most every two seconds)
 V.INFO_EVERY = 2
 function V:ResolvePending()
