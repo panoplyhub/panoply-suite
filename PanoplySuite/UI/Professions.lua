@@ -45,7 +45,7 @@ local function PR() return Panoply.Professions end
 -- trainer of your side who teaches that rank or recipe, in this zone, then your capitals, then anywhere. Never the other side's,
 -- never one whose side is unknown; a neutral one is fine. None known: ask a city guard (phase L's wording), with no spot.
 -------------------------------------------------------------------------------
-PUI.TRAINER_GUARD = "Ask a city guard for a trainer"   -- PLACEHOLDER COPY (Marketing)
+PUI.TRAINER_GUARD = "Ask a city guard for a trainer"
 local function PG() return Panoply.ProfGuide end
 -- phase L's longer line: "No trainer of your side is known nearby. City guards mark the trainer on your map."
 function PUI.GuardLine()
@@ -95,8 +95,8 @@ end
 -- wording), with no spot. "Limited stock" is the chosen vendor's own. A recipe only the other side's vendors sell stays a drop for
 -- you (the guide's rule, ProfGuide:RecipeSteps).
 -------------------------------------------------------------------------------
-PUI.VENDOR_GUARD = "Ask a city guard for a trade goods vendor"   -- PLACEHOLDER COPY (Marketing) (phase N's wording)
-PUI.RECIPE_VENDOR_GUARD = "Ask a city guard for a %s supplies vendor"   -- PLACEHOLDER COPY (Marketing) (phase N's wording)
+PUI.VENDOR_GUARD = "Ask a city guard for a trade goods vendor"
+PUI.RECIPE_VENDOR_GUARD = "Ask a city guard for a %s supplies vendor"
 -- phase N's longer line: "No vendor of your side is known nearby. City guards mark vendors on your map; ..."
 function PUI.VendorGuardLine()
   local G = PG()

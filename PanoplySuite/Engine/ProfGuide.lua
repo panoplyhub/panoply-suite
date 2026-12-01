@@ -176,10 +176,10 @@ end
 -- the capital cities of each side (the same maps as UI/ProfPage.lua's PUI.CAPITALS)
 G.CAPITALS = { Alliance = { [1453] = true, [1455] = true, [1457] = true }, Horde = { [1454] = true, [1456] = true, [1458] = true } }
 G.TRAINER_COPY = {
-  learn = "Learn %s (%s): ask a city guard for a trainer",   -- PLACEHOLDER COPY (Marketing)
-  train = "Train %s %s (%s): ask a city guard for a trainer",   -- PLACEHOLDER COPY (Marketing)
-  recipe = "Learn %s (%s): ask a city guard for a %s trainer",   -- PLACEHOLDER COPY (Marketing)
-  guard = "No trainer of your side is known nearby. City guards mark the trainer on your map.",   -- PLACEHOLDER COPY (Marketing)
+  learn = "Learn %s (%s): ask a city guard for a trainer",
+  train = "Train %s %s (%s): ask a city guard for a trainer",
+  recipe = "Learn %s (%s): ask a city guard for a %s trainer",
+  guard = "No trainer of your side is known nearby. City guards mark the trainer on your map.",
 }
 local function playerFaction() return _G.UnitFactionGroup and _G.UnitFactionGroup("player") or nil end
 -- may the player use this NPC? The quest data's own side first (Engine/QuestData.lua, as the starter picker asks it), else the
@@ -248,10 +248,10 @@ end
 -- vendor of your side by G:FriendlyNearest (this zone, your capitals, anywhere); none known -> "ask a city guard" (no spot).
 -------------------------------------------------------------------------------
 G.VENDOR_COPY = {
-  material = "Buy %d x %s: ask a city guard for a trade goods vendor",   -- PLACEHOLDER COPY (Marketing)
-  tool = "Buy a %s (%s): ask a city guard for a trade goods vendor",   -- PLACEHOLDER COPY (Marketing)
-  recipe = "Buy %s (%s): ask a city guard for a %s supplies vendor",   -- PLACEHOLDER COPY (Marketing)
-  guard = "No vendor of your side is known nearby. City guards mark vendors on your map; the Auction House may have it too.",   -- PLACEHOLDER COPY (Marketing)
+  material = "Buy %d x %s: ask a city guard for a trade goods vendor",
+  tool = "Buy a %s (%s): ask a city guard for a trade goods vendor",
+  recipe = "Buy %s (%s): ask a city guard for a %s supplies vendor",
+  guard = "No vendor of your side is known nearby. City guards mark vendors on your map; the Auction House may have it too.",
 }
 -- does the chosen vendor have limited stock? The per-vendor list where the data has both sides' list, else the old flag
 local function limitedAt(v, all, list, old)

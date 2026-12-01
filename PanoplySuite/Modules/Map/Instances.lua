@@ -41,30 +41,30 @@ Ins.FOOTER_INSIDE = "You are inside. Click a boss's number to tick it cleared or
 Ins.FOOTER_ROOM = "Drops and chances come from a community copy of Classic's 1.12 loot tables."
 Ins.FOOTER_ROOM_FOREVER = "Drops and chances come from a community copy of Classic's 1.12 loot tables; WoW Forever may differ."
 -- only when the data gives a boss nothing worth listing, not even a random drop (0.9.6 phase J: no boss today)
-Ins.NO_DROPS = "The game data lists no drops for this boss." -- PLACEHOLDER COPY (Marketing)
+Ins.NO_DROPS = "The game data lists no drops for this boss."
 -- its drops are all the other side's (Baron Aquanis: only the Horde's Strange Water Globe)
-Ins.NO_DROPS_SIDE = "The game data lists no drops of this boss for your side." -- PLACEHOLDER COPY (Marketing)
+Ins.NO_DROPS_SIDE = "The game data lists no drops of this boss for your side."
 -- a drop that is in the chest the boss leaves (Cache of the Firelord, Gordok Tribute): the tooltip's tag, the room's note under the
 -- chance, and the item tooltip's line
-Ins.CHEST_TAG = " (chest)" -- PLACEHOLDER COPY (Marketing)
-Ins.CHEST_NOTE = "in its chest" -- PLACEHOLDER COPY (Marketing)
-Ins.CHEST_TIP = ", in the chest it leaves" -- PLACEHOLDER COPY (Marketing)
+Ins.CHEST_TAG = " (chest)"
+Ins.CHEST_NOTE = "in its chest"
+Ins.CHEST_TIP = ", in the chest it leaves"
 -- a random (world) drop (0.9.6 phase J): listed only for a boss with no drop of its own (Oggleflint, Bazzalan, Hamhock). The
 -- tooltip's heading and tag, the room's heading and the note under the chance, and the item tooltip's line
-Ins.RANDOM_HEAD = "Random drops (shared by many creatures)" -- PLACEHOLDER COPY (Marketing)
-Ins.RANDOM_TAG = " (random drop)" -- PLACEHOLDER COPY (Marketing)
-Ins.RANDOM_ROOM_HEAD = "RANDOM DROPS, SHARED BY MANY CREATURES (%d)" -- PLACEHOLDER COPY (Marketing)
-Ins.RANDOM_NOTE = "random drop" -- PLACEHOLDER COPY (Marketing)
-Ins.RANDOM_TIP = ", a random drop many creatures share" -- PLACEHOLDER COPY (Marketing)
+Ins.RANDOM_HEAD = "Random drops (shared by many creatures)"
+Ins.RANDOM_TAG = " (random drop)"
+Ins.RANDOM_ROOM_HEAD = "RANDOM DROPS, SHARED BY MANY CREATURES (%d)"
+Ins.RANDOM_NOTE = "random drop"
+Ins.RANDOM_TIP = ", a random drop many creatures share"
 -- (0.9.6 phase J2, our decision 1 b) beside a boss's random drops: the chance per kill of at least one random gear piece and how
 -- many different pieces there are (the count stays in the data but is not shown since phase J4), both from the data (Loot/Bosses.lua, the row's fifth field); the hover and the room
-Ins.RANDOM_GEAR = "Random green gear: about %s per kill" -- PLACEHOLDER COPY (Marketing)
+Ins.RANDOM_GEAR = "Random green gear: about %s per kill"
 -- (phase J3, J2 decision 1 a) the label by the best quality among the counted pieces (the field's third part): green only
 -- keeps RANDOM_GEAR; a blue among them says "green or blue"; epic and legendary have never been counted (kept for truth's sake)
 Ins.RANDOM_GEAR_BY_QUALITY = {
-  [3] = "Random green or blue gear: about %s per kill", -- PLACEHOLDER COPY (Marketing)
-  [4] = "Random green, blue or epic gear: about %s per kill", -- PLACEHOLDER COPY (Marketing)
-  [5] = "Random green or better gear: about %s per kill", -- PLACEHOLDER COPY (Marketing)
+  [3] = "Random green or blue gear: about %s per kill",
+  [4] = "Random green, blue or epic gear: about %s per kill",
+  [5] = "Random green or better gear: about %s per kill",
 }
 Ins.NO_LOOT_DATA = "The boss drops need Panoply Suite Quest Data; it is not loaded."
 Ins.TIP_MAX = 10                 -- drops listed in a boss's tooltip; the treasure room lists them all

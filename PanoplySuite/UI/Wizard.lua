@@ -48,7 +48,7 @@ W.THANKS = {
 W.THANKS_CLOSE = "Nothing needs setting up: %s keeps the settings you already have. You can run the setup again any time from Help."
 W.FINE = "From Ostrowski Holdings LLC. For WoW Forever."
 -- 0.9.6 item 5: the splash and the welcome page.
--- PLACEHOLDER COPY (Marketing): everything in W.SPLASH and W.WELCOME (the wording comes from Panoply Marketing)
+
 W.SPLASH = { title = "Panoply Suite", tagline = "Everything for your adventure, in one place." }
 W.WELCOME = {
   head = { first = "Welcome to Panoply Suite", alts = "Welcome, %s" },
@@ -465,7 +465,7 @@ function W:BuildThanks()
   off.label:SetPoint("CENTER", off, "CENTER", 0, 0)
   if off.label.SetJustifyH then off.label:SetJustifyH("CENTER") end
   off.label:SetText(W.WELCOME.off)
-  Skin.Tooltip(off, "Turn Panoply Suite off", W.WELCOME.offTip)   -- PLACEHOLDER COPY (Marketing): the title (offTip is in W.WELCOME)
+  Skin.Tooltip(off, "Turn Panoply Suite off", W.WELCOME.offTip)
   off:SetScript("OnClick", function() if Panoply.Minimap and Panoply.Minimap.AskTurnOff then Panoply.Minimap:AskTurnOff() end end)
   off:SetScript("OnEnter", function(self)
     local c = Skin.colors.text or { 1, 1, 1 } self.label:SetTextColor(c[1], c[2], c[3], 1)
@@ -546,7 +546,7 @@ function W:LayoutWelcome()
   for i, fs in ipairs(t.paras) do if i == #W.THANKS then fs:SetText(W.THANKS[i]:format(name)) fs:Show() else fs:Hide() end end
   t.go.label:SetText("Set up " .. name)
   t.go.tip = "Set up " .. name
-  t.go.tipBody = "Open the short setup questions for this character."   -- PLACEHOLDER COPY (Marketing)
+  t.go.tipBody = "Open the short setup questions for this character."
   local y = -(f.panoplyHeaderBottom or 52) - 18
   t.crest:SetSize(52, 52)
   t.crest:ClearAllPoints(); t.crest:SetPoint("TOP", t, "TOP", 0, y); y = y - 52 - SP.l

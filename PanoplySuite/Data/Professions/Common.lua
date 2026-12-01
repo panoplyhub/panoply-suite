@@ -242,9 +242,9 @@ end
 -- then your capitals, then anywhere. Never the other side's, never one whose side is unknown. Returns spot (with .t), where
 -- ("zone" | "city" | "near"), or nil, "guard" when none is known (PD.AH_COPY: ask a city guard for the Auction House).
 PD.AH_COPY = {
-  short = "ask a city guard for the Auction House",   -- PLACEHOLDER COPY (Marketing)
-  row = "Ask a city guard for the Auction House",   -- PLACEHOLDER COPY (Marketing)
-  guard = "No Auction House of your side is known nearby. City guards mark it on your map.",   -- PLACEHOLDER COPY (Marketing)
+  short = "ask a city guard for the Auction House",
+  row = "Ask a city guard for the Auction House",
+  guard = "No Auction House of your side is known nearby. City guards mark it on your map.",
 }
 function PD.NearestAuctioneer(pos)
   local W = world()

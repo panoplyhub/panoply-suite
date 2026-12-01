@@ -139,83 +139,83 @@ end
 -------------------------------------------------------------------------------
 PUI.ICON_FILES[PUI.START] = "INV_Misc_Book_11"
 PUI.STARTER_COPY = {
-  entry = "Start here",   -- PLACEHOLDER COPY (Marketing)
-  heading = "Start a profession",   -- PLACEHOLDER COPY (Marketing)
-  intro = "Pick two main professions: a gathering one feeds a crafting one. Click one to see where to learn it.",   -- PLACEHOLDER COPY (Marketing)
-  next = "Pick your first profession",   -- PLACEHOLDER COPY (Marketing)
-  suggested = "SUGGESTED FOR YOUR %s",   -- PLACEHOLDER COPY (Marketing)
-  main = "MAIN PROFESSIONS (PICK TWO)",   -- PLACEHOLDER COPY (Marketing)
-  extras = "EASY EXTRAS ANYONE CAN LEARN",   -- PLACEHOLDER COPY (Marketing)
-  picked = "Learn %s",   -- PLACEHOLDER COPY (Marketing)
-  zone = "Nearest trainer: %s, %s.",   -- PLACEHOLDER COPY (Marketing)
-  city = "No %s trainer in this zone. Nearest city trainer: %s, %s.",   -- PLACEHOLDER COPY (Marketing)
+  entry = "Start here",
+  heading = "Start a profession",
+  intro = "Pick two main professions: a gathering one feeds a crafting one. Click one to see where to learn it.",
+  next = "Pick your first profession",
+  suggested = "SUGGESTED FOR YOUR %s",
+  main = "MAIN PROFESSIONS (PICK TWO)",
+  extras = "EASY EXTRAS ANYONE CAN LEARN",
+  picked = "Learn %s",
+  zone = "Nearest trainer: %s, %s.",
+  city = "No %s trainer in this zone. Nearest city trainer: %s, %s.",
   -- 0.9.6 phase O: none in this zone or your capitals: the nearest trainer of your side anywhere
-  near = "No %s trainer here or in your capitals. Nearest: %s, %s.",   -- PLACEHOLDER COPY (Marketing)
+  near = "No %s trainer here or in your capitals. Nearest: %s, %s.",
   -- (no trainer known: 0.9.6 phase M shows phase L's wording, PUI.GuardLine() in UI/Professions.lua; this line is no longer shown)
-  guard = "No trainer known nearby. Ask a city guard: they mark the trainer on your map.",   -- PLACEHOLDER COPY (Marketing)
-  go = "Take me there",   -- PLACEHOLDER COPY (Marketing)
-  goTip = "Points the arrow at this trainer, through the map's Go to.",   -- PLACEHOLDER COPY (Marketing)
-  find = "Find a trainer",   -- PLACEHOLDER COPY (Marketing)
-  findTip = "Opens the map's Go to search for this profession's trainers.",   -- PLACEHOLDER COPY (Marketing)
-  suggestedTip = "Suggested for your class.",   -- PLACEHOLDER COPY (Marketing)
-  trainerTitle = "%s trainer",   -- PLACEHOLDER COPY (Marketing)
+  guard = "No trainer known nearby. Ask a city guard: they mark the trainer on your map.",
+  go = "Take me there",
+  goTip = "Points the arrow at this trainer, through the map's Go to.",
+  find = "Find a trainer",
+  findTip = "Opens the map's Go to search for this profession's trainers.",
+  suggestedTip = "Suggested for your class.",
+  trainerTitle = "%s trainer",
 }
 -- one line per profession (the picker's cells)
 PUI.STARTER_LINES = {
-  Mining = "Mine ore and stone. Feeds Blacksmithing and Engineering.",   -- PLACEHOLDER COPY (Marketing)
-  Herbalism = "Pick herbs. Feeds Alchemy, and herbs sell well.",   -- PLACEHOLDER COPY (Marketing)
-  Skinning = "Skin beasts for leather. Feeds Leatherworking.",   -- PLACEHOLDER COPY (Marketing)
-  Tailoring = "Sew cloth from your loot into bags and cloth armor.",   -- PLACEHOLDER COPY (Marketing)
-  Leatherworking = "Make leather and mail armor, and armor kits.",   -- PLACEHOLDER COPY (Marketing)
-  Blacksmithing = "Forge plate, mail, weapons and sharpening stones.",   -- PLACEHOLDER COPY (Marketing)
-  Engineering = "Build bombs, scopes, gadgets and goggles.",   -- PLACEHOLDER COPY (Marketing)
-  Alchemy = "Brew healing and mana potions, and elixirs.",   -- PLACEHOLDER COPY (Marketing)
-  Enchanting = "Enchant gear, and break unwanted gear into dust.",   -- PLACEHOLDER COPY (Marketing)
-  Cooking = "Cook food that heals and buffs, from meat and fish.",   -- PLACEHOLDER COPY (Marketing)
-  Fishing = "Fish in any water. Your catch feeds Cooking.",   -- PLACEHOLDER COPY (Marketing)
-  ["First Aid"] = "Make bandages from looted cloth to heal between fights.",   -- PLACEHOLDER COPY (Marketing)
+  Mining = "Mine ore and stone. Feeds Blacksmithing and Engineering.",
+  Herbalism = "Pick herbs. Feeds Alchemy, and herbs sell well.",
+  Skinning = "Skin beasts for leather. Feeds Leatherworking.",
+  Tailoring = "Sew cloth from your loot into bags and cloth armor.",
+  Leatherworking = "Make leather and mail armor, and armor kits.",
+  Blacksmithing = "Forge plate, mail, weapons and sharpening stones.",
+  Engineering = "Build bombs, scopes, gadgets and goggles.",
+  Alchemy = "Brew healing and mana potions, and elixirs.",
+  Enchanting = "Enchant gear, and break unwanted gear into dust.",
+  Cooking = "Cook food that heals and buffs, from meat and fish.",
+  Fishing = "Fish in any water. Your catch feeds Cooking.",
+  ["First Aid"] = "Make bandages from looted cloth to heal between fights.",
 }
 -- the gathering + crafting pairs that suit each class, best first (2 or 3 each); the class from the game (C.PlayerInfo().classFile)
 local CLOTH = {
-  { "Tailoring", "Enchanting", "Make your own cloth gear, then enchant it." },   -- PLACEHOLDER COPY (Marketing)
-  { "Herbalism", "Alchemy", "Mana and healing potions for every fight." },   -- PLACEHOLDER COPY (Marketing)
-  { "Herbalism", "Tailoring", "Herbs to sell; the cloth comes from your fights." },   -- PLACEHOLDER COPY (Marketing)
+  { "Tailoring", "Enchanting", "Make your own cloth gear, then enchant it." },
+  { "Herbalism", "Alchemy", "Mana and healing potions for every fight." },
+  { "Herbalism", "Tailoring", "Herbs to sell; the cloth comes from your fights." },
 }
 PUI.STARTER_PAIRS = {
   WARRIOR = {
-    { "Mining", "Blacksmithing", "Make and upgrade your own plate and weapons." },   -- PLACEHOLDER COPY (Marketing)
-    { "Mining", "Engineering", "Bombs, nets and scopes for tough fights." },   -- PLACEHOLDER COPY (Marketing)
-    { "Skinning", "Leatherworking", "Armor kits and leather while you level." },   -- PLACEHOLDER COPY (Marketing)
+    { "Mining", "Blacksmithing", "Make and upgrade your own plate and weapons." },
+    { "Mining", "Engineering", "Bombs, nets and scopes for tough fights." },
+    { "Skinning", "Leatherworking", "Armor kits and leather while you level." },
   },
   PALADIN = {
-    { "Mining", "Blacksmithing", "Make and upgrade your own plate and weapons." },   -- PLACEHOLDER COPY (Marketing)
-    { "Herbalism", "Alchemy", "Potions for long fights and for healing." },   -- PLACEHOLDER COPY (Marketing)
-    { "Mining", "Engineering", "Gadgets and bombs for tough fights." },   -- PLACEHOLDER COPY (Marketing)
+    { "Mining", "Blacksmithing", "Make and upgrade your own plate and weapons." },
+    { "Herbalism", "Alchemy", "Potions for long fights and for healing." },
+    { "Mining", "Engineering", "Gadgets and bombs for tough fights." },
   },
   ROGUE = {
-    { "Skinning", "Leatherworking", "Make your own leather armor." },   -- PLACEHOLDER COPY (Marketing)
-    { "Mining", "Engineering", "Bombs and gadgets for openers and escapes." },   -- PLACEHOLDER COPY (Marketing)
-    { "Herbalism", "Alchemy", "Potions and elixirs for tough fights." },   -- PLACEHOLDER COPY (Marketing)
+    { "Skinning", "Leatherworking", "Make your own leather armor." },
+    { "Mining", "Engineering", "Bombs and gadgets for openers and escapes." },
+    { "Herbalism", "Alchemy", "Potions and elixirs for tough fights." },
   },
   DRUID = {
-    { "Skinning", "Leatherworking", "Make your own leather armor." },   -- PLACEHOLDER COPY (Marketing)
-    { "Herbalism", "Alchemy", "Potions for every role you play." },   -- PLACEHOLDER COPY (Marketing)
+    { "Skinning", "Leatherworking", "Make your own leather armor." },
+    { "Herbalism", "Alchemy", "Potions for every role you play." },
   },
   HUNTER = {
-    { "Skinning", "Leatherworking", "Make your own leather and, later, mail armor." },   -- PLACEHOLDER COPY (Marketing)
-    { "Mining", "Engineering", "Make your own guns, scopes and ammunition." },   -- PLACEHOLDER COPY (Marketing)
-    { "Herbalism", "Alchemy", "Potions for you and agility elixirs." },   -- PLACEHOLDER COPY (Marketing)
+    { "Skinning", "Leatherworking", "Make your own leather and, later, mail armor." },
+    { "Mining", "Engineering", "Make your own guns, scopes and ammunition." },
+    { "Herbalism", "Alchemy", "Potions for you and agility elixirs." },
   },
   SHAMAN = {
-    { "Skinning", "Leatherworking", "Make your own leather and, later, mail armor." },   -- PLACEHOLDER COPY (Marketing)
-    { "Herbalism", "Alchemy", "Potions for healing and long fights." },   -- PLACEHOLDER COPY (Marketing)
-    { "Mining", "Engineering", "Gadgets and bombs for tough fights." },   -- PLACEHOLDER COPY (Marketing)
+    { "Skinning", "Leatherworking", "Make your own leather and, later, mail armor." },
+    { "Herbalism", "Alchemy", "Potions for healing and long fights." },
+    { "Mining", "Engineering", "Gadgets and bombs for tough fights." },
   },
   MAGE = CLOTH, PRIEST = CLOTH, WARLOCK = CLOTH,
   [""] = {
-    { "Herbalism", "Alchemy", "Potions anyone can use, and herbs sell well." },   -- PLACEHOLDER COPY (Marketing)
-    { "Skinning", "Leatherworking", "Leather armor and armor kits." },   -- PLACEHOLDER COPY (Marketing)
-    { "Mining", "Blacksmithing", "Plate, weapons and sharpening stones." },   -- PLACEHOLDER COPY (Marketing)
+    { "Herbalism", "Alchemy", "Potions anyone can use, and herbs sell well." },
+    { "Skinning", "Leatherworking", "Leather armor and armor kits." },
+    { "Mining", "Blacksmithing", "Plate, weapons and sharpening stones." },
   },
 }
 -- the capital cities of each side (the fallback when this zone has no trainer)
@@ -400,33 +400,33 @@ end
 -- (spellbook, keybind) opens exactly as before.
 -------------------------------------------------------------------------------
 PUI.CRAFT_COPY = {
-  close = "Close %s",   -- PLACEHOLDER COPY (Marketing)
-  closeTip = "Closes this profession. The game's own window works as always from your spellbook.",   -- PLACEHOLDER COPY (Marketing)
-  open = "Open %s",   -- PLACEHOLDER COPY (Marketing)
-  openTip = "Opens %s here on this page: recipes, materials and Make.",   -- PLACEHOLDER COPY (Marketing)
-  noWindow = "%s has no window to open: you gather out in the world.",   -- PLACEHOLDER COPY (Marketing)
-  game = "Game window",   -- PLACEHOLDER COPY (Marketing)
-  gameTip = "Shows the game's own profession window instead (linking, its filters and Create All work there as always).",   -- PLACEHOLDER COPY (Marketing)
-  make = "Make",   -- PLACEHOLDER COPY (Marketing)
-  makeTip = "Makes this recipe the number of times in the box.",   -- PLACEHOLDER COPY (Marketing)
-  makeAll = "Make All",   -- PLACEHOLDER COPY (Marketing)
-  makeAllTip = "Makes as many as the materials in your bags allow.",   -- PLACEHOLDER COPY (Marketing)
-  canMake = "You can make %d.",   -- PLACEHOLDER COPY (Marketing)
+  close = "Close %s",
+  closeTip = "Closes this profession. The game's own window works as always from your spellbook.",
+  open = "Open %s",
+  openTip = "Opens %s here on this page: recipes, materials and Make.",
+  noWindow = "%s has no window to open: you gather out in the world.",
+  game = "Game window",
+  gameTip = "Shows the game's own profession window instead (linking, its filters and Create All work there as always).",
+  make = "Make",
+  makeTip = "Makes this recipe the number of times in the box.",
+  makeAll = "Make All",
+  makeAllTip = "Makes as many as the materials in your bags allow.",
+  canMake = "You can make %d.",
   -- Include bank off, and the bank would raise the count: the count from your bags, and the note
-  canMakeNote = "You can make %d. %d more in bank.",   -- PLACEHOLDER COPY (Marketing)
+  canMakeNote = "You can make %d. %d more in bank.",
   -- Include bank on: the count with the bank, and how much of it is in your bags (what Make and Make All use)
-  canMakeBank = "You can make %d: %d from your bags, %d more with your bank. Make and Make All use your bags.",   -- PLACEHOLDER COPY (Marketing)
-  inBank = "%d in bank",   -- PLACEHOLDER COPY (Marketing)
-  reagents = "MATERIALS",   -- PLACEHOLDER COPY (Marketing)
-  none = "No recipe matches.",   -- PLACEHOLDER COPY (Marketing)
-  pick = "Pick a recipe on the left.",   -- PLACEHOLDER COPY (Marketing)
-  pickNarrow = "Pick a recipe above.",   -- PLACEHOLDER COPY (Marketing)
-  failed = "The game did not start %s (%s). The game's own profession window still works.",   -- PLACEHOLDER COPY (Marketing)
-  combat = "The profession window can't change during combat.",   -- PLACEHOLDER COPY (Marketing)
+  canMakeBank = "You can make %d: %d from your bags, %d more with your bank. Make and Make All use your bags.",
+  inBank = "%d in bank",
+  reagents = "MATERIALS",
+  none = "No recipe matches.",
+  pick = "Pick a recipe on the left.",
+  pickNarrow = "Pick a recipe above.",
+  failed = "The game did not start %s (%s). The game's own profession window still works.",
+  combat = "The profession window can't change during combat.",
 }
 PUI.CRAFT_FILTERS = {
-  { text = "All recipes", value = "all", tip = "Every recipe you know." },   -- PLACEHOLDER COPY (Marketing)
-  { text = "Can make", value = "make", tip = "Only the recipes you have the materials for: your bags, and your bank too when Include bank is on." },   -- PLACEHOLDER COPY (Marketing)
+  { text = "All recipes", value = "all", tip = "Every recipe you know." },
+  { text = "Can make", value = "make", tip = "Only the recipes you have the materials for: your bags, and your bank too when Include bank is on." },
 }
 PUI.craftFilter, PUI.craftQuery, PUI.craftQty = "all", "", 1
 PUI.CRAFT_WAIT = 10   -- seconds a click of Open may take before the game opens the profession (else the claim lapses)

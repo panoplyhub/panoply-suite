@@ -1,61 +1,61 @@
 # Panoply Suite
 
-Panoply Suite is a leveling route, arrow, professions, bags, merchant, gathering and waypoints
-add-on for World of Warcraft. It is free and open source (GNU General Public License, version 3
-only — see `LICENSE`). It is free now and free forever.
+Panoply Suite is a World of Warcraft add-on that puts your leveling guide, travel, professions, bags
+and characters in one place. It is free and open source, from Ostrowski Holdings LLC.
 
-It is for **WoW Forever** now. Classic support is coming later.
+This version is for **WoW Forever**. It does not support Classic Era (1.15.x). Classic Era support is planned.
+
+Get it on [CurseForge](https://www.curseforge.com/wow/addons/panoply-suite) or at
+[panoplysuite.com](https://panoplysuite.com). In the game, type `/panoply` to open it.
+
+## What it does
+
+- **Leveling guide:** your next step in a small window, an arrow that points the way, and quest icons on the map.
+- **Go to:** search the world map for towns, inns, landmarks, NPCs and quests, then follow the arrow.
+- **Map:** where zones connect (boats, zeppelins, the tram, portals and flight points), dungeon entrances,
+  trainers, vendors and your own saved places.
+- **Professions:** what to learn next, where the trainer is, a shopping list, and a page to make your recipes.
+- **Muster:** all your characters, with their gold, bags, bank and mail.
+- **Bags and vendors:** a bag window, your saved bank from anywhere, and grey items sold at the vendor.
+- **Auction House:** prices from your last scan, shown in item tooltips.
+- **Gathering and waypoints:** gathering spots on the map, and `/way 45.2 61.8` to set a waypoint.
 
 ## Install
 
-The release zip (`PanoplySuite-0.9.9.7.zip`) holds six folders, and all six go into the game's AddOns
-folder: `PanoplySuite` (the add-on), `PanoplySuite_QuestData`, `PanoplySuite_RouteData`,
-`PanoplySuite_Plans`, `PanoplySuite_Languages` (the guide's texts in nine more languages) and
-`Hearthpath` (a small stand-in with no code that keeps settings saved under the add-on's old name
-loading).
+The download has six folders. All six go into the game's AddOns folder.
 
 **Windows**
 
 1. Quit World of Warcraft.
 2. Right-click the zip, choose "Extract All...", then "Extract".
-3. Open `World of Warcraft\_forever_\Interface\AddOns` (create `Interface` and `AddOns` if they are
-   missing).
-4. If you are updating, delete the old copies of the six folders there first.
-5. Copy the six folders from the download into `AddOns`.
-6. Start WoW Forever, open AddOns on the character screen, and make sure Panoply Suite is ticked.
-   In the game, type `/panoply`.
+3. Open `World of Warcraft\_forever_\Interface\AddOns`. Create `Interface` and `AddOns` if they are missing.
+4. If you are updating, delete the old copies of the six folders first.
+5. Copy the six folders into `AddOns`.
+6. Start the game. On the character screen click **AddOns** and make sure Panoply Suite is ticked.
+   If it says "out of date", tick **Load out of date AddOns**.
 
 **Mac**
 
 1. Quit World of Warcraft.
 2. Double-click the zip.
-3. In Finder open `/Applications/World of Warcraft/_forever_/Interface/AddOns` (create `Interface`
-   and `AddOns` if they are missing).
-4. If you are updating, move the old copies of the six folders there to the Trash first.
-5. Drag the six folders from the download into `AddOns`.
-6. Start WoW Forever, open AddOns on the character screen, and make sure Panoply Suite is ticked.
-   In the game, type `/panoply`.
+3. In Finder open `/Applications/World of Warcraft/_forever_/Interface/AddOns`. Create `Interface` and
+   `AddOns` if they are missing.
+4. If you are updating, move the old copies of the six folders to the Trash first.
+5. Drag the six folders into `AddOns`.
+6. Start the game, click **AddOns** on the character screen and make sure Panoply Suite is ticked.
+   If it says "out of date", tick **Load out of date AddOns**.
 
-Your settings and progress are kept (they live in the game's `WTF` folder, which you do not touch).
-
-Updating from an earlier version: versions 0.9.5 to 0.9.9.4 also put one more small stand-in folder
-into AddOns, besides `Hearthpath` (always keep `Hearthpath`). Panoply Suite no longer uses or ships it.
-You can tell it by two things: its .toc file has the line `## X-Panoply-StandIn: 1`, and it has no
-`Core`, `UI` or `Engine` folder inside. You may delete that folder. **Leave every other folder alone,
-including any add-on you installed yourself.**
+Your settings and progress are kept. They live in the game's `WTF` folder, which you don't touch.
 
 ## Credits
 
-The guide engine, its guides, travel planner, walking router and walking maps are **Polestar** by
-Fitz and the Polestar authors (GNU GPL version 3, https://github.com/fitzforge/polestar), carried
-inside Panoply Suite as a modified version under Panoply's own names. Thank you. Every credit and
-licence is in `PanoplySuite/NOTICE.md` and `PanoplySuite/Licenses/`; what Panoply Suite changed is
-listed in `PanoplySuite/GuideEngine/PANOPLY-CHANGES.md`.
+The guide engine, leveling guides and walking routes are Polestar by Fitz (https://github.com/fitzforge/polestar, GPL-3.0), included as a modified version. Thank you.
+All other credits and licences are in the `NOTICE.md` files.
 
-## Licence and affiliation
+## Licence
 
-Copyright (C) 2026 Ostrowski Holdings LLC. See `LICENSE` and the `NOTICE.md` files in the add-on
-folders for third-party notices.
+Copyright (C) 2026 Ostrowski Holdings LLC. Licensed under the GNU General Public License,
+version 3 only (GPL-3.0-only). See `LICENSE`.
 
 Panoply Suite is not affiliated with or endorsed by Blizzard Entertainment. World of Warcraft and
 Warcraft are trademarks or registered trademarks of Blizzard Entertainment, Inc., in the U.S. and/or

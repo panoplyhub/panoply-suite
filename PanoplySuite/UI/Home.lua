@@ -29,7 +29,7 @@ if Panoply.Kit and Panoply.Kit.RegisterIcon then
   end
 end
 
--- 0.9.6 items 4 and 5. PLACEHOLDER COPY (Marketing): the setup line and the off switch at the foot of the page
+-- 0.9.6 items 4 and 5: the setup line and the off switch at the foot of the page
 Home.SETUP_TITLE = "Set up %s"
 Home.SETUP_SUB = "A few quick questions, then your route is ready."
 Home.SETUP_HELP = "Opens the short setup for this character."

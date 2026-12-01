@@ -96,7 +96,7 @@ end
 -------------------------------------------------------------------------------
 -- The tooltip (0.9.6 item 3)
 -------------------------------------------------------------------------------
--- PLACEHOLDER COPY (Marketing): the title and every line below
+
 MM.TIP_TITLE = "Panoply Suite"
 MM.TIP_LINES = {
   { "Left-click", "Show or hide the guide" },
@@ -190,7 +190,7 @@ end
 -- on from the game's AddOns list (Esc > AddOns, or the AddOns button on the character screen); the next login says it is back.
 -- New saved key (nothing renamed): PanoplySuiteDB.suiteOffAt, the time it was turned off (read and cleared at the next login).
 -- Reached from: Shift-click on this button (its tooltip says so), the first-run welcome page, and the foot of the Home page.
--- PLACEHOLDER COPY (Marketing): the title, the text and both buttons
+
 MM.OFF_TITLE = "Turn Panoply Suite off?"
 MM.OFF_TEXT = "The game reloads its interface (a few seconds) and then plays exactly as it does without Panoply Suite. Your settings, characters and recordings stay saved."
 MM.OFF_BACK = "To turn it back on: press Esc, click AddOns, tick Panoply Suite, then click Reload UI."
@@ -198,9 +198,9 @@ MM.OFF_GO = "Turn off and reload"
 MM.OFF_KEEP = "Keep it on"
 MM.OFF_FAIL = "Panoply Suite could not turn itself off here. Turn it off in the game's AddOns list (Esc > AddOns)."
 -- 0.9.6 phase F: the /reload fallback (the window says it, and the chat says it once the add-on is switched off)
-MM.OFF_RELOAD = "If the game does not reload by itself, type /reload and press Enter."   -- PLACEHOLDER COPY (Marketing)
-MM.OFF_DONE = "Panoply Suite is switched off. If the game did not reload, type /reload and press Enter."   -- PLACEHOLDER COPY (Marketing)
-MM.OFF_COMBAT = "Panoply Suite can't be turned off during combat. Try again when the fight is over."   -- PLACEHOLDER COPY (Marketing)
+MM.OFF_RELOAD = "If the game does not reload by itself, type /reload and press Enter."
+MM.OFF_DONE = "Panoply Suite is switched off. If the game did not reload, type /reload and press Enter."
+MM.OFF_COMBAT = "Panoply Suite can't be turned off during combat. Try again when the fight is over."
 
 -- 0.9.6 phase F (Nov 17 2026: "Turn off and reload" printed "Interface action failed because of an AddOn" and did nothing).
 -- The reload is a restricted game action (C_UI.Reload / ReloadUI: hardware event only, restricted), and the client refused it from
@@ -222,7 +222,7 @@ function MM:BuildOff()
   f.back = Skin.Ink(f, 12, Skin.colors.inkSoft)
   f.reload = Skin.Ink(f, 12, Skin.colors.inkSoft)
   for _, fs in ipairs({ f.text, f.back, f.reload }) do if fs.SetJustifyH then fs:SetJustifyH("LEFT") end end
-  -- PLACEHOLDER COPY (Marketing): the two buttons' tooltips
+
   f.go = Skin.Button(f, MM.OFF_GO, 190, 34, function() MM:TurnOff() end, MM.OFF_GO, "Switches Panoply Suite off in the game's AddOns list and reloads the interface.")
   f.keep = Skin.Button(f, MM.OFF_KEEP, 150, 34, function() f:Hide() end, MM.OFF_KEEP, "Close this and change nothing.")
   self:BuildSecureGo(f)
@@ -342,7 +342,7 @@ if Panoply.On then
 end
 
 -- At login: Panoply Suite was turned off and is back on. -> the line said, or nil
--- PLACEHOLDER COPY (Marketing)
+
 MM.BACK_ON = "Panoply Suite is back on. Everything you had is still here."
 function MM:NoteBackOn()
   local db = Panoply.db
