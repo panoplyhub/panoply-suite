@@ -1,6 +1,6 @@
 ## Interface: 16001, 16002
-## Title: Hearthpath (old saved data)
-## Notes: Keeps your old Hearthpath settings and records loading for Panoply Suite. Runs no code. Keep it turned on.
+## Title: Panoply Suite: old settings (keep on)
+## Notes: Part of Panoply Suite. Carries settings saved under the old Hearthpath name. Runs no code.
 ## Author: Panoply Suite
 ## X-Publisher: Ostrowski Holdings LLC
 ## Version: 0.9.9.7
