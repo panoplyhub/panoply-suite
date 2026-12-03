@@ -1,4 +1,4 @@
--- Panoply Suite profession planner (own algorithm, SPEC section 9).
+-- Panoply Suite profession planner (own algorithm).
 -- Dynamic programme over skill points using recipe colour thresholds from the generated open data
 -- (VMaNGOS, via PanoplySuite_QuestData), corrected by what the live profession window shows.
 -- Two strategies: "cheapest" (gold first, time as tie-breaker) and "fastest" (time first).
@@ -17,7 +17,7 @@ PR.RELIABILITY = 1.25           -- price multiplier for things you can't just bu
 -- Rare nodes spawn in place of common ones; they are a bonus, never a plan.
 PR.RARE_NODES = { ["Silver Vein"] = true, ["Gold Vein"] = true, ["Truesilver Deposit"] = true, ["Incendicite Mineral Vein"] = true,
   ["Lesser Bloodstone Deposit"] = true, ["Dark Iron Deposit"] = true }
--- 0.8.4: words for the gathering professions that are not Mining (Mining keeps its own wording).
+-- Words for the gathering professions that are not Mining (Mining keeps its own wording).
 PR.GATHER_TEXT = {
   Herbalism = { verb = "Pick", where = "the fields", tip = "turn on Find Herbs so herbs show on your minimap." },
   Skinning = { verb = "Skin", where = "the wilds", tip = "kill and loot the beast first, then skin it." },
@@ -131,7 +131,7 @@ end
 
 function PR:HaveInBags(id) return C.ItemCount(id, false) or 0 end
 
--- "Include bank" (Nov 2026): one account-wide switch, PanoplySuiteDB.profIncludeBank, off by default. Off: only what is in your
+-- "Include bank": one account-wide switch, PanoplySuiteDB.profIncludeBank, off by default. Off: only what is in your
 -- bags counts as stock (Can make, Have mats, reserved favourites, the shopping list, Use what you have); what the bank and the mail
 -- hold is said as a note. On: this character's bank counts too (and, for the plan, the mail seen at the mailbox). Make and Make all
 -- use the bags only, whatever the switch says.
@@ -275,7 +275,7 @@ function PR:ReagentCost(prof, id, ctx, depth)
   depth = depth or 0
   local price, src = PD.Price(id)
   local it = PD.Item(id) or {}
-  -- 0.9.6 phase P: the price is your side's vendor price (PD.Price), and "limited" is your side's vendors' stock
+  -- The price is your side's vendor price (PD.Price), and "limited" is your side's vendors' stock
   local limited = PD.VendorLimited(id)
   local buyMoney, buySec
   if src == "vendor" and not limited then buyMoney, buySec = price, 2
@@ -301,7 +301,8 @@ function PR:ReagentCost(prof, id, ctx, depth)
       if better(mm * per, mw * per, best, ctx) then best = { money = mm * per, sec = ms * per, ws = mw * per, how = "smelt", recipe = sm } end
     end
     if ctx.mining and isOre(id) then
-      local sec = PR.SECONDS_PER_NODE / 2
+      local FFi = Panoply.FarmFinder   -- the one farm-time estimate (Modules/FarmFinder/Core.lua FF.SecondsPerUnit)
+      local sec = (FFi and FFi.SecondsPerUnit and FFi.SecondsPerUnit(id)) or PR.SECONDS_PER_NODE / 2
       local mine = { money = price * 0.3, sec = sec, ws = sec * ((ctx.strategy == "fastest") and 1 or PR.OWN_GATHER_WEIGHT), how = "mine" }
       if PR.Score(mine.money, mine.ws, ctx) < PR.Score(best.money, best.ws, ctx) then best = mine end
     end
@@ -327,10 +328,10 @@ end
 -------------------------------------------------------------------------------
 -- Which options a plan may use
 -------------------------------------------------------------------------------
--- 0.9.6 phase P (Nov 17 2026): where YOU get a recipe, by your side. A recipe the data lists as a "drop" because no Alliance
--- vendor sells it, but which a vendor of your side (or a neutral one) sells (its `allNpcs`: phase N's 11, Horde vendors), is a
+-- Where YOU get a recipe, by your side. A recipe the data lists as a "drop" because no Alliance
+-- vendor sells it, but which a vendor of your side (or a neutral one) sells (its `allNpcs`: the 11 Horde vendors), is a
 -- vendor recipe for you at that vendor's price (`vendorFee`). A "vendor" recipe that only the other side's vendors sell is a
--- drop for you (you cannot buy it). "Your side" is phase L's check (ProfGuide G.NpcFriendly: never an unknown side), and the
+-- drop for you (you cannot buy it). "Your side" is the check (ProfGuide G.NpcFriendly: never an unknown side), and the
 -- vendor must have a known spot, as ProfGuide:FriendlyNearest asks. Data without `allNpcs`, or no side for the player: as listed.
 local function sideVendor(ids)
   local G = Panoply.ProfGuide
@@ -397,7 +398,7 @@ function PR:FishZones(skill, level)
 end
 
 -------------------------------------------------------------------------------
--- Use what you have (Nov 2026: "use up what you have first, even if that recipe is yellow"). Before the cheapest / fastest
+-- Use what you have. Before the cheapest / fastest
 -- plan, a "from your skill" plan starts with the recipes you ALREADY KNOW that are still orange or yellow at your skill and that
 -- your stock (PR:Stock: the bags; with Include bank, the bank and the mail too) pays for. Green and grey recipes are never used
 -- for this, and no recipe is learned for it. What the stock does not cover may only be plain vendor goods (thread, vials, flux).
@@ -595,7 +596,7 @@ function PR:StockMatsText(sg)
       if m.bank > 0 then where = where .. ", " .. m.bank .. " in bank" end
       if m.mail > 0 then where = where .. ", " .. m.mail .. " in mail" end
     end
-    parts[#parts + 1] = ("%d %s (%s)"):format(m.need, m.name, where)
+    parts[#parts + 1] = ("%s (%s)"):format(C.ItemListText({ { id = m.id, n = m.need, name = m.name } }), where)
   end
   return table.concat(parts, ", ")
 end
@@ -637,7 +638,7 @@ function PR:Plan(profName, opts)
                  shopping = {}, intermediates = {}, recipes = {}, tools = {}, totalCost = 0, totalSeconds = 0,
                  verified = prof.verified, strategy = ctx.strategy, spec = ctx.spec, ctx = ctx }
   if not prof.verified then
-    -- 0.8.4: on WoW Forever the colours of the recipes the Forever client table lists come from that table
+    -- On WoW Forever the colours of the recipes the Forever client table lists come from that table
     -- (where the overlay also moved learn skills by our own rule, the note says they are an estimate)
     if prof.forever and prof.forever.checked > 0 and (prof.forever.learnDerived or 0) > 0 then
       plan.warnings[#plan.warnings + 1] = "Recipe colours are from the WoW Forever game files; learn skills are our estimate; the rest is Classic 1.12 (unverified)."
@@ -673,7 +674,7 @@ function PR:Plan(profName, opts)
 
   -- Options and unit cost.
   local options, unit = {}, {}
-  -- 0.8.4: recipes left out only because their pattern is a drop. They are used for a stretch nothing else covers
+  -- Recipes left out only because their pattern is a drop. They are used for a stretch nothing else covers
   -- (WoW Forever's colours leave Tailoring with no trainer or vendor recipe above 280), never to make a plan cheaper.
   local found = {}
   if prof.kind == "gathering" then
@@ -908,9 +909,9 @@ function PR:Finish(plan, prof)
       local r = sg.option
       if not seen[r] and not self:KnowsRecipe(profName, r) and r.source ~= "auto" then
         seen[r] = true
-        -- 0.9.6 phase P: the source and fee for your side (a recipe a vendor of your side sells is bought there, at its price)
+        -- The source and fee for your side (a recipe a vendor of your side sells is bought there, at its price)
         -- (a vendor recipe only the other side sells, used only where nothing else covers, keeps "vendor": the guide and the window
-        -- then say to ask a city guard, phase N's wording)
+        -- then say to ask a city guard)
         local src, fee = self:RecipeSource(r)
         if src == "drop" and r.source == "vendor" then src = r.source end
         plan.recipes[#plan.recipes + 1] = { name = r.name, at = sg.from, source = src, fee = fee or 0, npcs = r.npcs,
@@ -972,7 +973,7 @@ function PR:NodeZones(node, level)
 end
 
 -- Trainers near the player, for /panoply prof.
--- 0.9.6 phase O (Nov 17 2026): phase L's own-side lookup (Engine/ProfGuide.lua G:FriendlyNearest). For each rank the plan
+-- Phase L's own-side lookup (Engine/ProfGuide.lua G:FriendlyNearest). For each rank the plan
 -- trains from a trainer (else the rank you hold), the nearest trainer of your side who teaches THAT rank: this zone, then your
 -- capitals, then anywhere; Apprentice also counts the trainers only WoW Forever has. Never the other side's, never one whose side
 -- is unknown; a neutral one is fine. A trainer teaching several of those ranks is listed once. None of your side known: an entry
@@ -1092,7 +1093,7 @@ function PR:Describe(plan)
   end
   for _, t in ipairs(plan.tools) do add("  Tool: " .. t.name .. (t.have and " (you have it)" or "")) end
   add("  Estimated cost: " .. money(plan.totalCost) .. (", about %d minutes"):format(math.floor((plan.totalSeconds or 0) / 60)))
-  -- 0.9.6 phase O: trainers of your side only (PR:Trainers); none known: phase L's "ask a city guard" wording
+  -- Trainers of your side only (PR:Trainers); none known: the "ask a city guard" wording
   local G = Panoply.ProfGuide
   local TC = G and G.TRAINER_COPY
   local guard = false

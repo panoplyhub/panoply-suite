@@ -1,5 +1,5 @@
--- Panoply Suite 0.9.0: long lists, the same way on every page (11 Nov 2026: "make it collapsible but they ALL start out as
--- collapsed, NOT opened"). Three shared pieces, so a player learns them once:
+-- Long lists, the same way on every page.
+-- Three shared pieces, so a player learns them once:
 --   Skin.Sections.New(opts)   a list of collapsible sections. Several can be open at once. Every section starts closed; a closed
 --                             header shows a short summary ("Ranks 1-8, 6 beasts teach it"). One level only: a section's body is a
 --                             flat list, never another set of sections. What is open is kept per character in
@@ -13,7 +13,7 @@
 -- where the player was.
 -- Searching never changes what is saved: the sections a search opens close again when it is cleared, back to the saved state.
 --
--- Step 20 (0.9.4): this is the kit's list of groups (Panoply.Kit.SectionList is this same piece). Its headers are drawn by UI/Kit.lua
+-- This is the kit's list of groups (Panoply.Kit.SectionList is this same piece). Its headers are drawn by UI/Kit.lua
 -- (Kit.ListHeader: the one chevron header every page's section has) and, given opts.page, what is open is remembered where every
 -- page's is: PanoplySuiteDB.pageState[page].open[<prefix><section>] (a value from the older per-character sectionState is read as
 -- the default until the player changes it; Reset this page clears both). In combat, on a page whose content carries protected frames
@@ -26,7 +26,7 @@ local floor, ceil, max, min = math.floor, math.ceil, math.max, math.min
 local Sections = { LONG = 12 }
 Skin.Sections = Sections
 
--- a tab with more items than this gets the bar and the sections ("more than about 10 to 15 items")
+-- a tab with more items than this gets the bar and the sections
 function Sections.IsLong(n) return (n or 0) > Sections.LONG end
 
 local function lower(s) return tostring(s or ""):lower() end
@@ -252,7 +252,7 @@ local function setChevron(t, open)
 end
 Sections.SetChevron = setChevron
 
--- (The code under the "if" is the header of 0.9.0 to 0.9.3, kept only as the measuring reference of tests/pages_tests.lua: it draws when
+-- (The code under the "if" is the old header, kept only as the measuring reference of tests/pages_tests.lua: it draws when
 -- Kit.ListHeader is switched off, which nothing does in the add-on.)
 local function header(S, parent, s, x, y, w)
   if Panoply.Kit and Panoply.Kit.ListHeader then
@@ -371,6 +371,7 @@ function Jump:Frame()
   f = CreateFrame("Frame", "PanoplySuiteJumpList", UIParent)
   f:SetFrameStrata("FULLSCREEN_DIALOG")
   Skin.Panel(f, 1, nil, "M")
+  Skin.Opaque(f)        -- byo-guide fix pass: a pop-up is opaque
   f:EnableMouse(true)
   if f.SetClampedToScreen then f:SetClampedToScreen(true) end
   f.head = Skin.Label(f, 10, Skin.colors.inkSoft)

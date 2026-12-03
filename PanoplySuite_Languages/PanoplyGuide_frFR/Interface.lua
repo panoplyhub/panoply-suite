@@ -1117,12 +1117,7 @@ L["When the step sets your home and you talk to its innkeeper, binds your Hearth
 L["Riding reminder"] = "Rappel de monte"
 L["At level 40 and 60, if you have not learned riding yet, says the cost in chat (with any Honored discount) and points the arrow at your race's riding trainer when you can afford it. Warlocks and Alliance Paladins are sent to their free-mount quest NPC instead. Once per tier per character."] = "Aux niveaux 40 et 60, si vous n'avez pas encore appris la monte, indique le coût dans la discussion (avec la remise Honoré éventuelle) et dirige la flèche vers le maître de monte de votre race quand vous en avez les moyens. Les démonistes et les paladins de l'Alliance sont plutôt envoyés au PNJ de leur quête de monture gratuite. Une fois par palier et par personnage."
 L["Hide the game's quest tracker"] = "Masquer le suivi des quêtes du jeu"
-L["Hides the game's tracker on the right of the screen, with its quests, achievements and professions, as Questie can. Not with the gamepad interface."] = "Masque le suivi du jeu à droite de l'écran, avec ses quêtes, hauts faits et métiers, comme Questie peut le faire. Pas avec l'interface manette."
--- PANOPLY CHANGE BEGIN (0.9.7 hotfix: no Questie text)
--- The text no longer names another add-on: the old line above is cleared and the reworded one used.
-L["Hides the game's tracker on the right of the screen, with its quests, achievements and professions, as Questie can. Not with the gamepad interface."] = nil
-L["Hides the game's tracker on the right of the screen, with its quests, achievements and professions, as some quest add-ons can. Not with the gamepad interface."] = "Masque le suivi du jeu à droite de l'écran, avec ses quêtes, hauts faits et métiers, comme peuvent le faire certains AddOns de quêtes. Pas avec l'interface manette."
--- PANOPLY CHANGE END
+L["Hides the game's tracker on the right of the screen, with its quests, achievements and professions, as some quest add-ons can. Not with the gamepad interface."] = "Masque le suivi du jeu à droite de l'écran, avec ses quêtes, hauts faits et métiers, comme peuvent le faire certains AddOns de quêtes. Pas avec l'interface manette." -- (PANOPLY SWAP frfr-a)
 L["Reset"] = "Réinitialiser"
 L["The item the current step uses, or a quest item it collects, glows in your bags (and in Baganator). An item a later step needs gets a lock, so you don't sell it."] = "L'objet qu'utilise l'étape en cours, ou un objet de quête qu'elle fait ramasser, brille dans vos sacs (et dans Baganator). Un objet requis par une étape ultérieure reçoit un cadenas, pour que vous ne le vendiez pas."
 L["Offer gear upgrades"] = "Proposer les améliorations"
@@ -2930,18 +2925,13 @@ L["No turn-in in this route"] = "Aucun rendu sur cet itinéraire"
 L["Select a guide to see its turn-in plan"] = "Sélectionnez un guide pour voir son plan de rendu"
 L["%s (optional)"] = "%s (facultatif)"
 
--- UI/QuestieTurnIns.lua
+-- UI/TrackerTurnIns.lua
 L["PanoplyGuide: %s"] = "PanoplyGuide : %s"
-L["Show planned turn-ins in Questie"] = "Afficher les rendus prévus dans Questie"
-L["Completed quests in Questie's tracker show their PanoplyGuide turn-in step. Earlier, skipped and unplanned hand-ins are flagged."] = "Les quêtes terminées dans le suivi de Questie affichent leur étape de rendu PanoplyGuide. Les rendus antérieurs, passés et non prévus sont signalés."
--- PANOPLY CHANGE BEGIN (0.9.7 hotfix: no Questie text)
--- The settings section no longer names the other add-on: the two old lines above are cleared and the reworded
--- section title, label and help used.
-L["Show planned turn-ins in Questie"] = nil
-L["Completed quests in Questie's tracker show their PanoplyGuide turn-in step. Earlier, skipped and unplanned hand-ins are flagged."] = nil
+L["Show planned turn-ins in its tracker"] = "Afficher les rendus prévus dans son suivi" -- (PANOPLY SWAP frfr-b)
+L["Completed quests in that add-on's tracker show their PanoplyGuide turn-in step. Earlier, skipped and unplanned hand-ins are flagged."] = "Les quêtes terminées dans le suivi de cet AddOn affichent leur étape de rendu PanoplyGuide. Les rendus antérieurs, passés et non prévus sont signalés." -- (PANOPLY SWAP frfr-c)
+-- PANOPLY CHANGE BEGIN (0.9.7 hotfix: no other add-on named)
+-- The title of the settings section for that add-on's tracker (PanoplyGuide's own title named the add-on).
 L["Quest tracker add-on"] = "AddOn de suivi des quêtes"
-L["Show planned turn-ins in its tracker"] = "Afficher les rendus prévus dans son suivi"
-L["Completed quests in that add-on's tracker show their PanoplyGuide turn-in step. Earlier, skipped and unplanned hand-ins are flagged."] = "Les quêtes terminées dans le suivi de cet AddOn affichent leur étape de rendu PanoplyGuide. Les rendus antérieurs, passés et non prévus sont signalés."
 -- PANOPLY CHANGE END
 
 -- Talents/Builds.lua

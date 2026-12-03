@@ -4,8 +4,8 @@ Copyright (C) 2026 Ostrowski Holdings LLC
 Panoply Suite is free software: you can redistribute it and/or modify it under the terms of the GNU
 General Public License as published by the Free Software Foundation, version 3 of the License
 only (GPL-3.0-only). This covers the whole suite: this add-on folder (PanoplySuite), the data add-ons
-PanoplySuite_QuestData and PanoplySuite_RouteData, the PanoplySuite_Plans add-on and the Hearthpath
-stand-in folder. Each of those folders carries this same licence in its own LICENSE file.
+PanoplySuite_QuestData and PanoplySuite_RouteData and the PanoplySuite_Plans add-on. Each of those
+folders carries this same licence in its own LICENSE file.
 
 This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without
 even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU

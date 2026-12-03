@@ -150,7 +150,7 @@ function D:Schedule(reason)
   C.After(0.3, function() pending = false; if Panoply.db then local ok, err = pcall(D.Detect, D, reason) if not ok then Panoply:Debug("prof detect", err) end end end)
 end
 
--- 0.6.1: LEARNED_SPELL_IN_SKILL_LINE (both clients); the old LEARNED_SPELL_IN_TAB is in neither API dump.
+-- LEARNED_SPELL_IN_SKILL_LINE (both clients); the old LEARNED_SPELL_IN_TAB is in neither API dump.
 function D:Register()
   for _, ev in ipairs({ "SKILL_LINES_CHANGED", "LEARNED_SPELL_IN_SKILL_LINE", "CHAT_MSG_SKILL", "PLAYER_ENTERING_WORLD", "SPELLS_CHANGED" }) do
     Panoply:On(ev, function() if Panoply.db then D:Schedule(ev) end end)

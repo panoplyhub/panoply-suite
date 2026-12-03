@@ -1126,7 +1126,7 @@ PD["Leatherworking"] = {
       recipeName = "Pattern: Heavy Earthen Gloves",
       source = "drop",
       fee = 2200,
-      droppedBy = { "Torn Fin Oracle", "Torn Fin Tidehunter", "Torn Fin Coastrunner" },
+      droppedBy = {  },
     },
     {
       id = 3764,

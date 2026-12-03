@@ -13,6 +13,12 @@ PanoplySuiteBundle.File("PanoplyGuide", "Theme/Widgets.lua", function(...) -- Pa
 -- its stage chip), a night-sky header
 -- band with the page title, a tab row, a scrolling body over a faint emblem
 -- watermark, and a footer bar.
+-- PANOPLY PATCH BEGIN (approvals-0729, 0.9.9.8): this copy is changed by Panoply Suite (2026-12-01; see PanoplyGuide/PANOPLY-CHANGES.md)
+--
+-- At large text: a sidebar row whose name takes two lines grows to hold them, the page's subtitle box
+-- holds its two lines, and a search box too narrow for every wording says "Search". A footer too narrow for its buttons'
+-- names (a long translation at large text) shows the buttons with an icon as the icon alone. Everything else is as PanoplyGuide's.
+-- PANOPLY PATCH END
 
 local ADDON, ns = ...
 local W = {}
@@ -2874,10 +2880,34 @@ local function fitPlaceholder(e)
 	end
 	if room > 0 then ph:SetWidth(room) end
 end
+-- PANOPLY PATCH BEGIN (release-0998): a box too narrow for even its shortest wording (a long translation at large text) shows
+-- its magnifier alone, never a wording cut with "..."
+do
+	local fit = fitPlaceholder
+	fitPlaceholder = function(e)
+		fit(e)
+		local ph = e.Placeholder
+		if not (ph and e.psPlaceholders) then return end
+		local room = floor(e:GetWidth() - PLACEHOLDER_X - PLACEHOLDER_PAD)
+		ph:SetWidth(0)
+		local w = ph:GetStringWidth()
+		if room > 0 then ph:SetWidth(room) end
+		if room <= 0 or w > room then ph:SetText("") end
+	end
+end
+-- PANOPLY PATCH END
 
 -- placeholder: a string, or a list of wordings, longest first.
 function W.SetSearchPlaceholder(e, placeholder)
 	e.psPlaceholders = type(placeholder) == "table" and placeholder or { placeholder or L["Search"] }
+	-- PANOPLY PATCH BEGIN (approvals-0729): the shortest wording, "Search", last, so a narrow box never shows a wording cut with "..."
+	if e.psPlaceholders[#e.psPlaceholders] ~= L["Search"] then
+		local list = {}
+		for i, t in ipairs(e.psPlaceholders) do list[i] = t end
+		list[#list + 1] = L["Search"]
+		e.psPlaceholders = list
+	end
+	-- PANOPLY PATCH END
 	fitPlaceholder(e)
 end
 
@@ -3027,6 +3057,21 @@ local function scrollUpdate(sf)
 	if cur ~= sf:GetVerticalScroll() then sf:SetVerticalScroll(cur) end
 	local heard = rawget(sf, "psOnScroll")
 	if heard then heard(sf, cur, range) end
+	-- PANOPLY PATCH BEGIN (release-0998): the settings window's sidebar shows whole rows only: a row the top or bottom edge would cut
+	-- in half (a heading or a name half drawn) is not shown until the scroll brings it whole
+	if rawget(sf, "psNavEdge") and sf.Child and sf.Child.GetChildren then
+		local top = sf.Child:GetTop()
+		for _, b in ipairs({ sf.Child:GetChildren() }) do
+			local bt, bb = b.GetTop and b:GetTop(), b.GetBottom and b:GetBottom()
+			if top and bt and bb and b.psKey ~= nil then
+				local y0, y1 = top - bt, top - bb
+				local whole = y0 >= cur - 0.5 and y1 <= cur + view + 0.5
+				b:SetAlpha(whole and 1 or 0)
+				if b.EnableMouse then b:EnableMouse(whole) end
+			end
+		end
+	end
+	-- PANOPLY PATCH END
 	local bar = sf.Bar
 	if range <= 0 or view <= 0 then
 		bar:Hide()
@@ -3583,6 +3628,15 @@ function W.ShellStatus(f)
 	-- As wide as its text (cut at the room left), so the stage chip anchored
 	-- to its right edge follows the text, never sits on it.
 	status:SetWidth(math.max(1, math.min(room, math.ceil(textWidth(status, text)))))
+	-- PANOPLY PATCH BEGIN (release-0998): the settings window's "More below" chevron (NavMore, 20px) stands on this line left of
+	-- the Discord mark while the list scrolls; a stage chip that would reach its place (a long word for "Beta" at large text) is
+	-- left out, so the version line, the chevron and the mark stay whole
+	local more = rawget(f, "NavMore")
+	if chip > 0 and more then
+		local limit = (f.psSidebar or SHELL.sidebar) - SHELL.side - 28 - (more:GetWidth() or 20) - 4
+		if SHELL.side + (status:GetWidth() or 0) + 8 + chip > limit then f.Stage:Hide() end
+	end
+	-- PANOPLY PATCH END
 end
 
 -- Navigation rows in the sidebar, on the nav scroll area's child.
@@ -3755,12 +3809,60 @@ local function navRow(b, item, on)
 		b.Label:SetPoint("RIGHT", b, "RIGHT", -(pad + reserve), 0)
 		b:Enable()
 	end
+	-- PANOPLY PATCH BEGIN (approvals-0729): two lines at large text are taller than the 36px row and ran over the next row's
+	-- name; a name too wide for one line asks for a row as tall as its two lines (ShellNav reads item.psRowH)
+	item.psRowH = nil
+	if not (item.heading or item.group) then
+		local f = b.psShell
+		local room = (f.psSidebar or SHELL.sidebar) - 1 - (f.psNavRoom or 0) - (SHELL.side + (item.indent and NAV_INDENT or 0) + 16 + 12)
+			- (pad + (edge > 0 and edge + 8 or 0) + (b.Changed:IsShown() and 14 or 0))
+		if Theme.SetFontScale then Theme.SetFontScale(b.Label, nil) end
+		if textWidth(b.Label, item.label) > room then
+			-- (release-0998) a name that would need three lines (a long translation; a word longer than the line breaks) steps its
+			-- size down, to half of it, until it takes two and no word is cut
+			local wrapW = room
+			local function linesAt()
+				local lines, line = 1, ""
+				for word in tostring(item.label):gmatch("%S+") do
+					local try = line == "" and word or (line .. " " .. word)
+					if line ~= "" and textWidth(b.Label, try) > wrapW then lines, line = lines + 1, word else line = try end
+					local ww = textWidth(b.Label, word)
+					if line == word and ww > wrapW then lines = lines + math.ceil(ww / wrapW) - 1 end
+				end
+				return lines
+			end
+			-- (a word wider than the line cannot break: the size steps down, to half of it, until the longest word stands whole)
+			local function longest()
+				local m = 0
+				for word in tostring(item.label):gmatch("%S+") do m = math.max(m, textWidth(b.Label, word)) end
+				return m
+			end
+			local k = 1
+			while Theme.SetFontScale and (linesAt() > 2 or longest() > wrapW - 1) and k > 0.51 do
+				k = k - 0.05
+				Theme.SetFontScale(b.Label, k)
+			end
+			local lines = linesAt()
+			b.Label:SetText("Ag")
+			local one = b.Label:GetStringHeight() or 0
+			b.Label:SetText(item.label)
+			-- (a name that shrank to one line keeps the plain row: no empty gap under it)
+			item.psRowH = lines > 1 and math.max(NAV_ROW, math.ceil(2 * one + 10)) or nil
+		end
+	end
+	-- PANOPLY PATCH END
 end
 
 -- The tree's group headers are shorter than the rows.
 local function navRowH(item)
 	return item.group and NAV_GROUP or NAV_ROW
 end
+-- PANOPLY PATCH BEGIN (approvals-0729): a row whose name takes two lines (navRow, item.psRowH)
+do
+	local rowH = navRowH
+	navRowH = function(item) return item.psRowH or rowH(item) end
+end
+-- PANOPLY PATCH END
 
 -- The rows' width: the sidebar's, less the scroll bar's strip while the list
 -- scrolls (its content past its view), so the bar and a game look's arrow
@@ -3952,6 +4054,25 @@ function W.ShellTabs(f, tabs, active, onSelect)
 	local pad = kit and 40 or 24
 	local room = n > 0 and f.psTabRoom and f.psTabRoom()
 	if room then pad = max(kit and 24 or 16, min(pad, floor((room - labels - 4 * (n - 1)) / n))) end
+	-- PANOPLY PATCH BEGIN (release-0998): tabs whose names do not fit the row even at the least padding (a long translation at
+	-- large text ran the last tabs past the window) step their size down together, to 0.7 of it, until they fit
+	if Theme.SetFontScale and n > 0 then
+		local k = 1
+		local function total()
+			local sum = 0
+			for i = 1, n do sum = sum + f.tabButtons[i].Label:GetStringWidth() end
+			return sum
+		end
+		for i = 1, n do Theme.SetFontScale(f.tabButtons[i].Label, nil) end
+		labels = total()
+		local fit = room or ((tonumber(rawget(f, "psMainW")) or (f.TabRow.GetWidth and f.TabRow:GetWidth()) or 0) - 2 * SHELL.pad + 12)
+		while fit > 0 and labels + pad * n + 4 * (n - 1) > fit and k > 0.71 do
+			k = k - 0.05
+			for i = 1, n do Theme.SetFontScale(f.tabButtons[i].Label, k) end
+			labels = total()
+		end
+	end
+	-- PANOPLY PATCH END
 	local x = SHELL.pad - 12
 	for i = 1, n do
 		local t = f.tabButtons[i]
@@ -4026,6 +4147,46 @@ function W.ShellFooter(f, left, right)
 		end
 		for i = #specs + 1, #list do list[i]:Hide() end
 	end
+	-- PANOPLY PATCH BEGIN (release-0998): a footer whose buttons do not fit side by side (a long translation at large text ran
+	-- "Move frames" into "Profile: ...") shows buttons with an icon as the icon alone, the left side's last first, then the
+	-- right side's, until the two sides keep 16px apart; the button's name is its tooltip. Room enough: every name shows again.
+	do
+		local room = tonumber(rawget(f, "psMainW")) or (f.Footer.GetWidth and f.Footer:GetWidth()) or 0
+		local function shownButtons(side)
+			local out = {}
+			for _, b in ipairs(f.footerButtons[side]) do
+				if rawget(b, "psIconOnly") then b.psIconOnly, b.psTip = nil, nil end
+				if b:IsShown() then out[#out + 1] = b end
+			end
+			return out
+		end
+		local lefts, rights = shownButtons("left"), shownButtons("right")
+		local function fits()
+			local used = 2 * SHELL.pad + 16
+			for _, b in ipairs(lefts) do used = used + (b:GetWidth() or 0) end
+			for _, b in ipairs(rights) do used = used + (b:GetWidth() or 0) end
+			used = used + 8 * (math.max(0, #lefts - 1) + math.max(0, #rights - 1))
+			return used <= room
+		end
+		local order = {}
+		for i = #lefts, 1, -1 do order[#order + 1] = lefts[i] end
+		for i = #rights, 1, -1 do order[#order + 1] = rights[i] end
+		if room > 0 then
+			for _, b in ipairs(order) do
+				if fits() then break end
+				local icon = rawget(b, "Icon")
+				if icon and icon:IsShown() then
+					local name = b.Label:GetText()
+					b.Label:SetText("")
+					icon:ClearAllPoints()
+					icon:SetPoint("CENTER", b, "CENTER", 0, 0)
+					b:SetWidth(32)
+					b.psIconOnly, b.psTip = true, name
+				end
+			end
+		end
+	end
+	-- PANOPLY PATCH END
 end
 
 -- Re-run a button's paint (after toggling psPrimary).
@@ -4055,6 +4216,22 @@ local function fitLines(fs, text, lines)
 		if fs:GetNumLines() <= lines then return end
 	end
 end
+-- PANOPLY PATCH BEGIN (approvals-0729): at large text two lines are taller than the 32px box, and the second was cut; the box
+-- takes the lines it shows, the gap over it giving way first, so its foot stays where it was
+do
+	local fit = fitLines
+	fitLines = function(fs, text, lines)
+		fs:SetHeight(SUBTITLE_H)
+		fit(fs, text, lines)
+		local h = math.ceil(fs:GetStringHeight() or 0)
+		if h > SUBTITLE_H then
+			fs:SetHeight(h)
+			local p, rel, rp, x = fs:GetPoint(1)
+			if p and rel then fs:SetPoint(p, rel, rp, x, -math.max(0, 8 - (h - SUBTITLE_H))) end
+		end
+	end
+end
+-- PANOPLY PATCH END
 
 -- The window's scale in its header, left of the close button (or on the
 -- main column's pad where the frame's own close button stands): its label,
@@ -4149,6 +4326,10 @@ function W.HeaderScale(f, path)
 				end
 			end
 			f.Title:SetPoint("TOPRIGHT", head, "TOPRIGHT", -edge, -32)
+			-- PANOPLY PATCH BEGIN (approvals-0729): a title still too long for its room at large text (the search at its least)
+			-- steps its size down to fit whole (W.FitText, to half of it: a long translation at 1.3x on a short screen), not cut with "..."
+			W.FitText(f.Title, (tonumber(rawget(f, "psMainW")) or head:GetWidth()) - SHELL.pad - edge, 0.5)
+			-- PANOPLY PATCH END
 		elseif t:IsShown() then
 			f.Title:SetPoint("TOPRIGHT", t, "TOPLEFT", -16, -16)
 		else
@@ -4329,6 +4510,9 @@ function W.Shell(name, opts)
 	f.NavScroll:SetPoint("TOPLEFT", side, "TOPLEFT", 0, -f.psNavTop)
 	f.NavScroll:SetPoint("BOTTOMRIGHT", side, "BOTTOMRIGHT", -1, SHELL.footer)
 	f.NavScroll.Child:SetWidth(SB - 1)
+	-- PANOPLY PATCH BEGIN (release-0998): the sidebar shows whole rows only (scrollUpdate)
+	f.NavScroll.psNavEdge = true
+	-- PANOPLY PATCH END
 
 	-- The version, on the line of the rail's foot label (Options) when there
 	-- is a rail, and the release stage's chip after it while there is one.

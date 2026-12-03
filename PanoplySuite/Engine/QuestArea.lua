@@ -1,6 +1,6 @@
 -- Panoply Suite: the quest's area (WoW Forever only). Own code, written from Blizzard's API names and Panoply Suite's own code.
 --
--- Nov 28 2026 ("have it done now"): on WoW Forever the game's map shades an AREA for each quest in the log. The guide engine
+-- On WoW Forever the game's map shades an AREA for each quest in the log. The guide engine
 -- (PanoplyGuide, Engine/PanoplyGuideEngine.lua) still decides which step comes next and leads the way there, but it aims at one exact
 -- point, which often sits oddly next to the game's shaded area. Close to a quest's objectives this file points the arrow at the game's
 -- own area instead, says "You're in the area" once the player stands in it, and shades that area on the world map with a quest-area

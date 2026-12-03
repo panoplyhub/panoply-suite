@@ -1,12 +1,12 @@
--- Profession window module (SPEC 19.6): a companion panel beside the game's profession window
+-- Profession window module: a companion panel beside the game's profession window
 -- with search, favourites (starred recipes first), filters (have materials, orange / yellow /
 -- green, hide grey), "can make" counts from your bags (and your bank with "Include bank" on; Bags
 -- module data), optional auction material cost, Make / Make all, and "Guide me" into the Professions guide.
--- 0.5.9: only our window shows. The game's profession window (TradeSkillFrame, CraftFrame for
+-- Only our window shows. The game's profession window (TradeSkillFrame, CraftFrame for
 -- enchanting, ProfessionsFrame) stays open and working underneath - its session, its selection,
 -- Esc - but it is invisible and cannot be clicked. Setting "Use Blizzard profession window too"
 -- or the "Blizzard" button brings it back. Never changed while a protected frame is in combat.
--- 0.7.0 (tester report): a favourite reserves its materials for "reserve for N crafts" (per character).
+-- A favourite reserves its materials for "reserve for N crafts" (per character).
 -- Other recipes' Can make counts leave those materials alone; display only, nothing is blocked.
 local ADDON, Panoply = ...
 local C, Skin = Panoply.Compat, Panoply.Skin
@@ -44,7 +44,7 @@ function PW:ToggleFav(prof, name)
 end
 
 -------------------------------------------------------------------------------
--- 0.7.0 (tester report): reserved materials for favourites. Saved per character in Panoply.cdb.profReserve
+-- Reserved materials for favourites. Saved per character in Panoply.cdb.profReserve
 -- [profession][recipe] = crafts (no entry = 1). Favourites claim materials in the order the list
 -- shows them (difficulty, then name); a favourite's own count uses the full stock.
 -------------------------------------------------------------------------------
@@ -103,7 +103,7 @@ function PW:ApplyReserve(rows, prof)
         held[k] = (held[k] or 0) + got
         if got < want then
           r.reserveShort = true
-          short[#short + 1] = { recipe = r.name, material = rg.name or ("item " .. tostring(rg.itemID)), missing = want - got }
+          short[#short + 1] = { recipe = r.name, material = rg.name or ("item " .. tostring(rg.itemID)), missing = want - got, itemID = rg.itemID }
         end
       end
     end
@@ -138,7 +138,11 @@ function PW:ReserveWarning()
   local parts, seen = {}, {}
   for _, e in ipairs(s) do
     local k = e.material .. "|" .. e.recipe
-    if not seen[k] then seen[k] = true parts[#parts + 1] = ("%d %s for %s"):format(e.missing, e.material, e.recipe) end
+    if not seen[k] then
+      seen[k] = true
+      local item = e.itemID and C.ItemListText({ { id = e.itemID, n = e.missing, name = e.material } }) or (e.missing .. " " .. e.material)
+      parts[#parts + 1] = item .. " for " .. e.recipe
+    end
   end
   return "Not enough materials for all your reserved crafts. Short: " .. table.concat(parts, ", ") .. "."
 end
@@ -208,14 +212,14 @@ function PW:AltNotes(row)
 end
 
 function PW:Rows()
-  local rows, kind = C.TradeSkillDetails(self.session == "craft", self:WantBlizzard())   -- 0.7.1: the whole book (see C.WholeTradeList)
+  local rows, kind = C.TradeSkillDetails(self.session == "craft", self:WantBlizzard())   -- the whole book (see C.WholeTradeList)
   self.kind = kind
   local prof = self:ProfName()
   self.prof = prof
   local q = self.search and self.search:lower() or ""
   local F = Panoply.db.profFilters
   local out = {}
-  -- 0.6.0: categories in the game's order (its header rows; derived from the name for enchanting)
+  -- Categories in the game's order (its header rows; derived from the name for enchanting)
   local cats, seen, anyCat = {}, {}, false
   for _, r in ipairs(rows or {}) do
     if not r.category and r.craft then r.category = PW.CraftCategory(r.name) end
@@ -244,7 +248,7 @@ function PW:Rows()
     if ok and not F.showAll and F[d] == false then ok = false end
     if ok then out[#out + 1] = r end
   end
-  -- 0.7.0: favourites hold back their materials (counted over every recipe, shown or filtered
+  -- Favourites hold back their materials (counted over every recipe, shown or filtered
   -- out); "Have mats" then also hides a recipe whose materials are all reserved
   self:ApplyReserve(rows or {}, prof)
   if not F.showAll and F.haveMats then
@@ -262,7 +266,7 @@ function PW:Rows()
   return out
 end
 
--- 0.6.0: enchanting (the craft window) has no category rows in Classic: "Enchant Bracer - Minor
+-- enchanting (the craft window) has no category rows in Classic: "Enchant Bracer - Minor
 -- Health" goes under Bracer, rods / oils / wands under their own, the rest under Other.
 function PW.CraftCategory(name)
   name = name or ""
@@ -302,7 +306,7 @@ local function filterButton(parent, key, label, tip)
 end
 
 -------------------------------------------------------------------------------
--- 0.6.0: the window moves by its title bar, remembers its place per character, and by
+-- The window moves by its title bar, remembers its place per character, and by
 -- default opens beside (not on top of) the character screen and other left-side game panels.
 -- Only our own frame is moved; the game's panels and UIPanelWindows are never touched.
 -------------------------------------------------------------------------------
@@ -409,7 +413,7 @@ end
 
 PW.LIST_X, PW.LIST_TOP, PW.LIST_GAP, PW.CARD_BOTTOM = 14, -128, 8, 54
 PW.MIN_H = 380               -- the shortest the window is dragged to
-PW.SKILL_BAR_Y, PW.SKILL_BAR_H = -54, 4   -- 0.6.0: the thin skill bar under the header rule (moves down with it)
+PW.SKILL_BAR_Y, PW.SKILL_BAR_H = -54, 4   -- the thin skill bar under the header rule (moves down with it)
 PW.ROW_PITCH = PW.ROW_H + 2
 local function makeRow(f, i)
   local area = f.listArea
@@ -425,7 +429,7 @@ local function makeRow(f, i)
   if r.name.SetWordWrap then r.name:SetWordWrap(false) end
   r.count = Skin.Text(r, 11, Skin.colors.inkSoft); r.count:SetPoint("RIGHT", r, "RIGHT", -6, 0)
   if r.count.SetJustifyH then r.count:SetJustifyH("RIGHT") end
-  -- 0.7.0: a small "reserved" note left of a reserving favourite's count
+  -- A small "reserved" note left of a reserving favourite's count
   r.resv = Skin.Text(r, 9, Skin.colors.accent); r.resv:SetPoint("RIGHT", r.count, "LEFT", -4, 0); r.resv:Hide()
   -- Include bank: "2 more in bank" (off) or "1 bags + 2 bank" (on), left of the count
   r.bank = Skin.Text(r, 9, Skin.colors.inkSoft); r.bank:SetPoint("RIGHT", r.count, "LEFT", -4, 0); r.bank:Hide()
@@ -451,7 +455,7 @@ function PW:ClampOffset(o)
   return math.max(0, math.min(math.max(0, n - (self.visible or PW.ROWS)), o or 0))
 end
 
--- 0.7.1: the drag handle ends 6 px left of the "Blizzard" button (measured, so a wider button at
+-- The drag handle ends 6 px left of the "Blizzard" button (measured, so a wider button at
 -- large fonts still never sits under it), and the header buttons are two levels above it.
 function PW:LayoutDragBar()
   local f = self.frame
@@ -470,16 +474,16 @@ function PW:Create()
   if self.frame then return self.frame end
   local f = CreateFrame("Frame", "PanoplySuiteProfWindow", UIParent, _G.BackdropTemplateMixin and "BackdropTemplate" or nil)
   self.frame = f
-  f:SetSize(380, 520)  -- 0.5.5: wider so recipe names fit at real font sizes
+  f:SetSize(380, 520)  -- wider so recipe names fit at real font sizes
   f:SetFrameStrata("HIGH")
   f:SetClampedToScreen(true)
   f:EnableMouse(true)
   f:SetMovable(true)
-  Panoply.Windows:OwnPlace(f)      -- 0.9.5 (item 3): in front of the main window when it opens over it; its place stays its own (PW:DragStop)
+  Panoply.Windows:OwnPlace(f)      -- in front of the main window when it opens over it; its place stays its own (PW:DragStop)
   Skin.Panel(f)
   Skin.Header(f, "Recipes", "", "ProfWindow")
-  -- 0.6.0: the title area is the drag handle (Lock in Settings).
-  -- 0.7.1 (X did not close, "Blizzard" did nothing): the handle used to span the whole
+  -- The title area is the drag handle (Lock in Settings).
+  -- X did not close, "Blizzard" did nothing: the handle used to span the whole
   -- header, and it is a sibling of the X and "Blizzard" buttons at the same frame level. WoW
   -- does not define which of two overlapping frames at one level gets the mouse, and in the
   -- client the mouse-enabled handle won: it swallowed both clicks. The handle now covers only
@@ -507,12 +511,12 @@ function PW:Create()
     "Show or hide the game's own profession window next to this one (this time only; Settings has the always-on switch).")
   f.blizz:SetPoint("RIGHT", close, "LEFT", -6, 0)
   self:LayoutDragBar()
-  -- 0.6.0: current skill / maximum as a thin flat bar under the header rule (accent fill on the
+  -- Current skill / maximum as a thin flat bar under the header rule (accent fill on the
   -- dark track). Its numbers are in the subtitle above the rule, never on the bar or its fill.
   -- the header rule sits lower with large client fonts; the bar, search box and filters follow it
   local hb = math.max(50, f.panoplyHeaderBottom or 50)
   PW.SKILL_BAR_Y = -(hb + 4)
-  -- 0.6.0: category tabs between the header and the search box
+  -- Category tabs between the header and the search box
   local tabsY = -(hb + 14)
   PW.TAB_H = 22
   local strip = CreateFrame("Frame", nil, f)
@@ -550,7 +554,7 @@ function PW:Create()
     filterButton(f, "easy", "Green", "Show green recipes (sometimes give a point)."),
   }
   f.greyBtn = filterButton(f, "trivial", "Grey", "Show grey recipes (no skill points). Off = hide grey.")
-  -- Include bank (Nov 2026): beside Have mats. Not a filter: it says what counts as your stock (the same switch as the
+  -- Include bank: beside Have mats. Not a filter: it says what counts as your stock (the same switch as the
   -- Professions page's), so "Show all" does not dim it.
   local PRm = Panoply.Professions
   f.bankBtn = Skin.Button(f, PRm and PRm.BANK_LABEL or "Include bank", 80, 20, function()
@@ -558,7 +562,7 @@ function PW:Create()
     PW.offset = 0
     PW:Refresh()
   end, PRm and PRm.BANK_LABEL or "Include bank", PRm and PRm.BANK_TIP or nil)
-  -- 0.6.0: pills sized to their measured labels. Two rows: what is listed (Show all, Have mats, Include bank), then the colours;
+  -- Pills sized to their measured labels. Two rows: what is listed (Show all, Have mats, Include bank), then the colours;
   -- a row that does not fit (large text) goes on under itself.
   f.pills = { f.showAllBtn, f.filters[1], f.filters[2], f.filters[3], f.filters[4], f.greyBtn }
   local avail, y = (f:GetWidth() or 380) - 32, searchY - 28
@@ -580,14 +584,14 @@ function PW:Create()
     y = y - 24
   end
   PW.LIST_TOP = y - 1
-  -- 0.5.9.1: the recipe list is its own clipped area that ends above the detail card (our
-  -- screenshot: rows 9-12 ran under "Pick a recipe"). Only as many rows as fit are shown; the
+  -- The recipe list is its own clipped area that ends above the detail card
+  -- (rows 9-12 ran under "Pick a recipe"). Only as many rows as fit are shown; the
   -- rest scroll (mouse wheel), with a thin bar on the right. Rows are made when first needed.
   local area = CreateFrame("Frame", nil, f)
   area:SetClipsChildren(true)
   area.panoplyBox = true
   f.listArea = area
-  -- 0.9.0: the suite's shared bar (Skin.ScrollBar): drag the thumb, click the track for a page, arrows for one row, the wheel as
+  -- The suite's shared bar (Skin.ScrollBar): drag the thumb, click the track for a page, arrows for one row, the wheel as
   -- before. It sits in the 10 px the rows already leave free when the list scrolls, so the window's size, text and fonts are as
   -- they were.
   area.bar = Skin.ScrollBar(area, {
@@ -617,7 +621,7 @@ function PW:Create()
   f.detailTitle = Skin.Name(card, 13, Skin.colors.heading); f.detailTitle:SetPoint("TOPLEFT", card, "TOPLEFT", 10, -8); f.detailTitle:SetPoint("RIGHT", card, "RIGHT", -10, 0)
   f.detail = Skin.Ink(card, 11, Skin.colors.ink); f.detail:SetPoint("TOPLEFT", f.detailTitle, "BOTTOMLEFT", 0, -4)
   f.detail:SetPoint("RIGHT", card, "RIGHT", -10, 0)
-  -- 0.5.9.2: the made item (icon + quality-coloured name) and every material are hover rows:
+  -- The made item (icon + quality-coloured name) and every material are hover rows:
   -- the game's own item tooltip, shift-click links it in chat, ctrl-click opens the dressing room
   local res = PW.HoverRow(card, nil)
   res.icon:SetSize(20, 20)
@@ -629,7 +633,7 @@ function PW:Create()
   if res.hint.SetJustifyH then res.hint:SetJustifyH("RIGHT") end
   res:Hide()
   f.result, f.mats = res, {}
-  -- 0.7.0 (tester report): "Reserve for [-] N [+] crafts" on a favourite, its note, and the shortfall warning
+  -- "Reserve for [-] N [+] crafts" on a favourite, its note, and the shortfall warning
   local rv = CreateFrame("Frame", nil, card)
   rv:SetHeight(20)
   rv.label = Skin.Ink(rv, 11, Skin.colors.ink); rv.label:SetPoint("LEFT", rv, "LEFT", 4, 0); rv.label:SetText("Reserve for")
@@ -649,7 +653,7 @@ function PW:Create()
   area:SetPoint("BOTTOMRIGHT", card, "TOPRIGHT", -2, PW.LIST_GAP)
   f.make = Skin.Button(f, "Make", 70, 24, function() PW:MakeQty() end, "Make", PW.MAKE_TIP)
   f.make:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 14, 28)
-  -- 0.8.1 ("no way to make a certain number"): [-] N [+] between Make and Make all, as the game's own window
+  -- [-] N [+] between Make and Make all, as the game's own window
   -- has beside Create. Make crafts N; Make all crafts as many as the materials allow. Both are hidden for a
   -- recipe the game cannot repeat (enchanting, cooldown recipes, one-shots) rather than left broken.
   f.qty = PW.QtyBox(f)
@@ -659,14 +663,14 @@ function PW:Create()
   f.guide = Skin.Button(f, "Guide me", 100, 24, function() PW:GuideMe() end, "Guide me", "Open the Professions guide on this profession's next step.")
   f.guide:SetIcon("Arrow", 16)
   f.guide:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -14, 28)
-  -- 0.8.2 ("no report button in professions"): same report window as the guide, as a general report.
-  -- 0.8.3: the Make row has no room left for it (Make, number box, Make all and Guide me fill the width), so it sits
+  -- Same report window as the guide, as a general report.
+  -- The Make row has no room left for it (Make, number box, Make all and Guide me fill the width), so it sits
   -- on its own footer row under them, bottom right.
   f.report = Skin.Button(f, "Report", 72, 20, function()
     if Panoply.ReportWindow then Panoply.ReportWindow:Open({ general = true }) end
   end, "Report a problem", "Something wrong with this profession window? Tell us.")
   f.report:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -14 - 14, 6)      -- 14: clear of the resize grip in the corner
-  -- Nov 2026: a resize grip for the height: a taller window lists more recipes, and the height is remembered. The width
+  -- A resize grip for the height: a taller window lists more recipes, and the height is remembered. The width
   -- stays 380 (the filter pills, the tabs and the materials card are laid out for it). Not in combat (the side tabs are secure).
   Skin.Resizable(f, { key = "profWindow", combat = false, minW = 380, maxW = 380, minH = PW.MIN_H,
     onSize = function() if f:IsShown() then PW:Refresh() end end })
@@ -677,7 +681,7 @@ function PW:Create()
 end
 
 -------------------------------------------------------------------------------
--- 0.8.1: craft a number of one recipe. PW.qty is the number in the box (per recipe pick, 1 to start).
+-- Craft a number of one recipe. PW.qty is the number in the box (per recipe pick, 1 to start).
 -------------------------------------------------------------------------------
 PW.qty = 1
 PW.QTY_MAX = 999
@@ -734,7 +738,7 @@ function PW:SelectedRow()
   return nil
 end
 -------------------------------------------------------------------------------
--- 0.5.9.2: item tooltips in the detail card. Nothing here is protected: GameTooltip,
+-- Item tooltips in the detail card. Nothing here is protected: GameTooltip,
 -- ChatEdit_InsertLink and DressUpItemLink are plain UI calls, allowed in combat and taint-free.
 -------------------------------------------------------------------------------
 function PW.HoverRow(parent, reagent)
@@ -852,7 +856,7 @@ PW:On("GET_ITEM_INFO_RECEIVED", function(_, id, ok)
   if ok ~= false and o and o:IsShown() and tip and (not tip.IsOwned or tip:IsOwned(o)) then PW:ShowTip(o, PW:SelectedRow(), PW.tipReagent) end
 end)
 
--- 0.7.3.1: are the materials short for one craft? Enchanting (the craft window) decides as the game's own
+-- Are the materials short for one craft? Enchanting (the craft window) decides as the game's own
 -- enchanting window does: every material in the bags at least as often as needed, and not a "used" entry.
 -- Trade skills use the game's own count (numAvailable), as before.
 function PW.Short(row)
@@ -870,18 +874,18 @@ end
 function PW:Make(n)
   local r = self:SelectedRow()
   if not r then return false end
-  -- 0.7.3.1: the game's list can move under us (a group opened or closed): find the recipe by name again
+  -- The game's list can move under us (a group opened or closed): find the recipe by name again
   if r.craft and _G.GetCraftInfo and C.pc(_G.GetCraftInfo, r.index) ~= r.name then
     for i = 1, C.pc(_G.GetNumCrafts) or 0 do
       if C.pc(_G.GetCraftInfo, i) == r.name then r.index = i break end
     end
   end
-  -- 0.8.1 ("Make All does not work"): Make all is "as many as the materials allow", counted live from the
+  -- Make all is "as many as the materials allow", counted live from the
   -- game's own list (the number the row carried can be old); a recipe the game cannot repeat makes one.
   local rep = C.RecipeRepeat(r, self.kind)
   if not n then n = rep.canRepeat and math.max(1, rep.max) or 1 end
   self.lastMake = { name = r.name, n = n }
-  -- 0.7.3.1 (tester: "nothing happens after she clicks make" on an enchant): never fail without a word.
+  -- On an enchant: never fail without a word.
   -- A refused or broken call is said in chat and kept in Panoply Suite's problem log (Settings > Reports &
   -- privacy, and every report). An enchant that neither waits for its item nor casts half a second later is
   -- kept in the log too (not said in chat: how quickly the game starts it is not checked in a real client).
@@ -914,7 +918,7 @@ function PW:GuideMe()
 end
 
 -------------------------------------------------------------------------------
--- 0.5.9: the game's window stays loaded underneath, invisible and click-through
+-- The game's window stays loaded underneath, invisible and click-through
 -------------------------------------------------------------------------------
 function PW:GameFrame()
   if self.session == "craft" and _G.CraftFrame and _G.CraftFrame:IsShown() then return _G.CraftFrame, "CraftFrame" end
@@ -925,8 +929,8 @@ local function locked(tf) return C.InCombat() and tf.IsProtected and tf:IsProtec
 
 -- Make the game's frame invisible without hiding it: Hide() would end the session
 -- (its OnHide calls CloseTradeSkill / CloseCraft). Returns true when it is tucked away now.
--- 0.8.1 ("a stretched red bar along the bottom of the native window and across toward the bags; I could not use the native
--- profession UI or ours"): up to 0.8.0 the frame was also shrunk to scale 0.001. A part of the game's window anchored both to
+-- The
+-- frame was once also shrunk to scale 0.001. A part of the game's window anchored both to
 -- it and to something outside it (the rank bar, a tab strip) then stretched across the screen, and showing the window again did
 -- not always lay it out again. Now the frame keeps its size, scale and place: only its alpha goes to 0, and the mouse is turned
 -- off on the frame and on every frame inside it (each one's own setting kept and given back), so nothing invisible catches a
@@ -962,7 +966,7 @@ function PW:Untuck(tf)
   tf.panoplyTucked = nil
   for k, was in pairs(o.kids or {}) do if was and k.EnableMouse then k:EnableMouse(true) end end
   tf:SetAlpha(o.alpha); tf:EnableMouse(o.mouse)
-  -- an old 0.8.0 tuck may have left the scale at 0.001 (a /reload while tucked): give the window its size back
+  -- an old tuck may have left the scale at 0.001 (a /reload while tucked): give the window its size back
   if tf.GetScale and tf.SetScale and (tf:GetScale() or 1) < 0.1 then tf:SetScale(1) end
   return true
 end
@@ -981,7 +985,7 @@ function PW:HookGameFrames()
       f.panoplyHooked = true
       f:HookScript("OnShow", function(fr)
         if PW.active and not PW:WantBlizzard() then PW:Tuck(fr) end
-        -- 0.8.1: Forever's profession overview cards and other paths show the game's window without the events below; ours
+        -- Forever's profession overview cards and other paths show the game's window without the events below; ours
         -- opens with it whenever it shows (the session is the window that showed)
         if PW.active and not (PW.frame and PW.frame:IsShown()) then
           PW.session = (n == "CraftFrame") and "craft" or "trade"
@@ -992,13 +996,13 @@ function PW:HookGameFrames()
   end
 end
 
--- 0.6.0: the saved spot (dragged by the title bar) wins; else right of the open left-side panels
+-- The saved spot (dragged by the title bar) wins; else right of the open left-side panels
 -- (the character screen, spellbook, the game's own profession window when it shows too ...).
 function PW:Anchor()
   local f = self.frame
   if not f then return nil end
   local tf = self:GameFrame()
-  -- 0.8.1: the side rail's buttons are secure and anchored to this window, so it cannot be moved in combat
+  -- The side rail's buttons are secure and anchored to this window, so it cannot be moved in combat
   if self.railSecure and C.InCombat() then self.pendingAnchor = true return tf end
   f:ClearAllPoints()
   local l, t = self:SavedSpot()
@@ -1048,7 +1052,7 @@ function PW:CloseButton()
   end
 end
 
--- 0.6.0: "Blacksmithing 142 / 225  -  17 recipes" (a temporary bonus as "142 (+10) / 225") and the
+-- "Blacksmithing 142 / 225  -  17 recipes" (a temporary bonus as "142 (+10) / 225") and the
 -- thin skill bar. Without a readable skill line: the old "Blacksmithing  -  17 recipes", no bar.
 function PW:SkillText(prof, sk, n)
   local recipes = ("%d recipe%s"):format(n or 0, n == 1 and "" or "s")
@@ -1091,7 +1095,7 @@ function PW:Refresh(keepRows)
   for _, b in ipairs({ f.filters[1], f.filters[2], f.filters[3], f.filters[4], f.greyBtn }) do b:SetAlpha(F.showAll and 0.45 or 1) end
   self:LayoutTabs()
   self:UpdateRail()
-  -- 0.5.9.1: the detail card first (its height sets how much room the list has), sized to
+  -- The detail card first (its height sets how much room the list has), sized to
   -- its measured text so materials never run under the Make buttons.
   local sel = self:SelectedRow()
   local inner = (f:GetWidth() or 380) - 24 - 20
@@ -1108,7 +1112,7 @@ function PW:Refresh(keepRows)
   end
   local cardH
   if sel then
-    -- 0.5.9.2: the made item as a hover row, then one hover row per material, then the cost
+    -- The made item as a hover row, then one hover row per material, then the cost
     f.detailTitle:SetText(""); f.detailTitle:Hide()
     local ref = self:ItemRef(sel) or {}
     local info = ref.info
@@ -1116,7 +1120,7 @@ function PW:Refresh(keepRows)
     local c = (info and info.quality) and C.QualityColor(info.quality) or Skin.colors.heading
     res.label.panoplyCut = nil
     res.label:SetText((info and info.name) or sel.name or "?"); res.label:SetTextColor(c[1], c[2], c[3], 1)
-    -- (0.9.7 hotfix: through the shared helper, so the game's "?" is painted over when the game sends the item; an enchant has no
+    -- (through the shared helper, so the game's "?" is painted over when the game sends the item; an enchant has no
     -- item and keeps the recipe's own picture)
     if ref.id and not sel.craft then Panoply.Icons:Apply(res.icon, ref.link or ref.id, (info and info.icon) or sel.icon)
     else Panoply.Icons:Release(res.icon) res.icon:SetTexture((info and info.icon) or sel.icon or Skin.UNKNOWN_ITEM) end
@@ -1146,7 +1150,7 @@ function PW:Refresh(keepRows)
       local ii = rg.itemID and C.ItemInfo(rg.itemID)
       if rg.itemID and not ii then self:Wait(rg.itemID) end
       local line = ("%dx %s (%d in bags%s)"):format(rg.need or 1, rg.name or (ii and ii.name) or ("item " .. tostring(rg.itemID)), bags or 0, (bank or 0) > 0 and (", " .. bank .. " in bank") or "")
-      -- 0.7.0: what your favourites hold back, in the reserved colour: "14 (4 reserved)"
+      -- What your favourites hold back, in the reserved colour: "14 (4 reserved)"
       if not sel.fav and (rg.reserved or 0) > 0 then
         line = ("%s %s(%d reserved)|r"):format(line, Skin.Code(Skin.colors.accent), math.min(rg.reserved, rg.total or rg.reserved))
       end
@@ -1161,7 +1165,7 @@ function PW:Refresh(keepRows)
       m:SetHeight(h); m:Show()
       y = y - h
     end
-    -- 0.7.0 (tester report): a favourite's reservation (-/+), or what the reservations leave for this one
+    -- A favourite's reservation (-/+), or what the reservations leave for this one
     if sel.fav then
       local rv, n = f.reserve, sel.reserveN or self:ReserveCount(self.prof, sel.name)
       rv.num:SetText(tostring(n)); rv.unit:SetText(n == 1 and "craft" or "crafts")
@@ -1187,13 +1191,13 @@ function PW:Refresh(keepRows)
     local alts = self:AltNotes(sel)
     if #alts > 0 then y = cardLine(f.altNote, table.concat(alts, ", ") .. ".", y) end
     f.detail:ClearAllPoints(); f.detail:SetPoint("TOPLEFT", card, "TOPLEFT", 10, y - 2); f.detail:SetPoint("RIGHT", card, "RIGHT", -10, 0)
-    -- 0.7.3: materials and profit come from the one price service (Modules/Auctions/Prices.lua)
-    -- 0.9.9.7: through the craft value helper (Modules/CraftValue/Window.lua): materials, auction and vendor sale, profit or loss
+    -- Materials and profit come from the one price service (Modules/Auctions/Prices.lua)
+    -- Through the craft value helper (Modules/CraftValue/Window.lua): materials, auction and vendor sale, profit or loss
     f.detail:SetText(Panoply.CraftValue and Panoply.CraftValue.DetailText(sel) or "")
     f.detail:SetWidth(inner)
     local dh = Skin.TextHeight(f.detail, inner)
     cardH = math.max(60, math.ceil(-y + (dh > 0 and (2 + dh) or 0) + 8))
-    -- 0.7.3.1 (tester: Make on an enchant, "nothing happens at all"): Make used to switch off (and swallow the
+    -- Make on an enchant, "nothing happens at all": Make used to switch off (and swallow the
     -- click) whenever the game's numAvailable was 0; the game's own enchanting window never uses that number
     -- for its button. Now Make always answers a click once a recipe is picked (the game itself refuses a recipe
     -- it cannot make, with its own message); it only LOOKS dimmed when the materials fall short (PW.Short).
@@ -1202,7 +1206,7 @@ function PW:Refresh(keepRows)
       local c = Skin.colors.dim
       f.make.label:SetTextColor(c[1], c[2], c[3], 1); f.makeAll.label:SetTextColor(c[1], c[2], c[3], 1)
     end
-    -- 0.8.1: the number box and Make all only for a recipe the game can repeat; the number is held to
+    -- The number box and Make all only for a recipe the game can repeat; the number is held to
     -- what the materials allow (never below 1)
     local rep = C.RecipeRepeat(sel, self.kind)
     self.repeatInfo = rep
@@ -1226,7 +1230,7 @@ function PW:Refresh(keepRows)
     local th = Skin.TextHeight(f.detailTitle, inner)
     local dh = Skin.TextHeight(f.detail, inner)
     cardH = math.max(60, math.ceil(8 + th + 4 + dh + 10))
-    if warn then   -- 0.7.0: the shortfall is said even with nothing picked
+    if warn then   -- the shortfall is said even with nothing picked
       local wy = cardLine(f.resWarn, warn, -math.ceil(8 + th + 4 + dh))
       cardH = math.max(cardH, math.ceil(-wy + 10))
     end
@@ -1256,7 +1260,7 @@ function PW:Refresh(keepRows)
       r.count:SetText(row.canMake > 0 and ("Can make " .. row.canMake) or "")
       local bankNote = self:BankNote(row)
       if bankNote then r.bank:SetText(bankNote); r.bank:Show() else r.bank:SetText(""); r.bank:Hide() end
-      -- 0.7.0: a reserving favourite says so (in the warning colour when its stock falls short)
+      -- A reserving favourite says so (in the warning colour when its stock falls short)
       if row.fav and (row.reserveN or 0) > 0 then
         r.resv:SetText("reserved"); r.resv:SetTextColor(unpack(row.reserveShort and Skin.colors.warn or Skin.colors.accent)); r.resv:Show()
       else
@@ -1280,7 +1284,7 @@ function PW:Refresh(keepRows)
   else
     a.bar:Hide()
   end
-  -- 0.5.5: the recipe name ends where the widest "Can make N" begins (measured, never under it)
+  -- The recipe name ends where the widest "Can make N" begins (measured, never under it)
   local cw, nw, bw = 0, 0, 0
   for _, r in ipairs(f.list) do
     if r:IsShown() and (r.count:GetText() or "") ~= "" then cw = math.max(cw, Skin.TextWidth(r.count)) end
@@ -1302,7 +1306,7 @@ function PW:Refresh(keepRows)
     end
   end
   cw = cw + nw + bw
-  -- 0.9.9.7: the craft value column (Modules/CraftValue/Window.lua), left of the counts and notes; the names end before it
+  -- The craft value column (Modules/CraftValue/Window.lua), left of the counts and notes; the names end before it
   if Panoply.CraftValue and Panoply.CraftValue.ListColumn then cw = cw + Panoply.CraftValue:ListColumn(f.list, cw) end
   for _, r in ipairs(f.list) do
     r.name:ClearAllPoints(); r.name:SetPoint("LEFT", r.icon, "RIGHT", 6, 0)
@@ -1315,7 +1319,7 @@ function PW:Refresh(keepRows)
   end
 end
 
--- 0.6.0: the category tab row: "All", then each category. Only whole tabs are shown; when they
+-- The category tab row: "All", then each category. Only whole tabs are shown; when they
 -- do not all fit, small < > buttons at the ends and the mouse wheel move it sideways.
 function PW:TabList()
   local l = { "All" }
@@ -1339,7 +1343,7 @@ function PW:LayoutTabs()
   for i, n in ipairs(names) do
     local t = strip.tabs[i]
     if not t then
-      t = Panoply.Kit.TextTab(strip, n, 60, function(b) PW:SetTab(b.panoplyCat) end)   -- 0.9.5 phase 4J (spec 02 section 1): underlined tabs
+      t = Panoply.Kit.TextTab(strip, n, 60, function(b) PW:SetTab(b.panoplyCat) end)   -- underlined tabs
       -- the strip is 22 px, not the kit's 30: the words stay at the old 12 pt and the gold line sits on the bottom edge, under them
       Skin.Font(t.label, 12, nil, nil, "semi")
       t.underline:ClearAllPoints()
@@ -1397,14 +1401,14 @@ function PW:LayoutTabs()
   end
 end
 
--- 0.5.9.1: a shorter window on short screens (the list just shows fewer rows)
+-- A shorter window on short screens (the list just shows fewer rows)
 function PW:FitHeight()
   local f = self.frame
   if not f then return end
-  if self.railSecure and C.InCombat() then return end   -- 0.8.1: secure rail buttons hang on this frame
+  if self.railSecure and C.InCombat() then return end   -- secure rail buttons hang on this frame
   local sh = UIParent and UIParent.GetHeight and UIParent:GetHeight() or 768
   if not sh or sh <= 0 then sh = 768 end
-  -- 0.6.0: +40 for the category tabs. 0.8.3: the window keeps its original height; the Report row under the Make row is
+  -- +40 for the category tabs. The window keeps its original height; the Report row under the Make row is
   -- paid for by the recipe list, which is 8 px shorter (PW.CARD_BOTTOM 54, was 46).
   -- a height the player chose with the grip is kept (never taller than the screen)
   local userH
@@ -1413,7 +1417,7 @@ function PW:FitHeight()
   f:SetHeight(math.max(380, math.min(560, sh - 120)))   -- 16 px clear of the bottom at the -104 default top
 end
 
--- 0.9.6 phase K: the Professions page (UI/ProfPage.lua) can show a session in its own crafting view. PW.host is the page: when the
+-- The Professions page (UI/ProfPage.lua) can show a session in its own crafting view. PW.host is the page: when the
 -- player opened the profession from the page's Open button (host:Claims()), the game's window is kept tucked away (or beside, with
 -- "Use Blizzard profession window too") and our separate window stays closed; a profession opened any other way (the spellbook, a
 -- keybind, an action button) opens exactly as before.
@@ -1449,7 +1453,7 @@ function PW:OnOpen()
   self:FitHeight()
   self.frame:Show()
   self:Refresh()
-  self:Anchor()   -- 0.6.0: placed again once shown (the game has laid out its panels by now)
+  self:Anchor()   -- placed again once shown (the game has laid out its panels by now)
 end
 function PW:OnClose()
   self.showBlizzard = nil
@@ -1469,11 +1473,11 @@ PW:On("PLAYER_REGEN_ENABLED", function()
 end)
 for _, ev in ipairs({ "TRADE_SKILL_UPDATE", "TRADE_SKILL_LIST_UPDATE", "CRAFT_UPDATE" }) do PW:On(ev, function()
   PW:Refresh()
-  -- 0.8.1: rows the game added to its (tucked) window since: their mouse goes off too
+  -- Rows the game added to its (tucked) window since: their mouse goes off too
   local tf = PW:GameFrame()
   if tf and tf.panoplyTucked and PW.active and not PW:WantBlizzard() then PW:Tuck(tf) end
 end) end
--- 0.6.0: a skill-up (or a new maximum from the trainer) updates the subtitle and the skill bar
+-- A skill-up (or a new maximum from the trainer) updates the subtitle and the skill bar
 for _, ev in ipairs({ "SKILL_LINES_CHANGED", "CHAT_MSG_SKILL" }) do
   PW:On(ev, function() if PW.frame and PW.frame:IsShown() then PW:RefreshSkill() end end)
 end
@@ -1481,7 +1485,7 @@ for _, ev in ipairs({ "TRADE_SKILL_CLOSE", "CRAFT_CLOSE" }) do PW:On(ev, functio
 PW:Listen("INVENTORY_CHANGED", function() PW:Refresh() end)
 
 -------------------------------------------------------------------------------
--- 0.8.1 ("Side tabs, like Blizzard"): a rail of icons on the window's right edge: Home (our Professions page:
+-- A rail of icons on the window's right edge: Home (our Professions page:
 -- every profession at a glance) and one icon per profession the character has learned. Opening a profession is a
 -- spell cast, so each icon is a SecureActionButtonTemplate (type = spell): a click is one real key press for the
 -- game, nothing is automated and nothing is tainted. Secure buttons cannot be changed in combat: the icons are
@@ -1503,13 +1507,13 @@ function PW:RailProfessions()
   end
   return out
 end
-local function spellIcon(spell) return Panoply.Icons:Spell(spell) end   -- 0.9.7 hotfix: the one shared lookup (Core/CompatModules.lua)
+local function spellIcon(spell) return Panoply.Icons:Spell(spell) end   -- the one shared lookup (Core/CompatModules.lua)
 local function railButton(parent, secure)
   local b = CreateFrame("Button", nil, parent, secure and "SecureActionButtonTemplate" or nil)
   b:SetSize(PW.RAIL_SIZE, PW.RAIL_SIZE)
   if b.RegisterForClicks then b:RegisterForClicks("AnyUp") end
-  -- 0.9.6 phase K: the game hands a secure button its click as a press when useOnKeyDown is not set (the ActionButtonUseKeyDown
-  -- setting, on by default) and this one listens to the release only: it did nothing. It now acts on the release (as phase F's
+  -- The game hands a secure button its click as a press when useOnKeyDown is not set (the ActionButtonUseKeyDown
+  -- setting, on by default) and this one listens to the release only: it did nothing. It now acts on the release (as the
   -- Turn off button and PanoplyGuide's Target button).
   if secure then b:SetAttribute("useOnKeyDown", false) end
   b.bg = Skin.Box(b, "S", { fill = Skin.colors.card, fillA = 1, line = Skin.colors.hairline })
@@ -1574,8 +1578,8 @@ function PW:UpdateRail(force)
     b.panoplyProf = prof
     b:SetAttribute("type", (not active) and "spell" or nil)   -- the open one needs no click
     b:SetAttribute("spell", spell)
-    -- 0.9.9.4 hotfix: the profession's own Blizzard icon first (on WoW Forever the profession spell's picture came back as a gem
-    -- in our screenshot, Nov 22); the spell lookup only for a profession Panoply has no icon for, never the game's "?"
+    -- The profession's own Blizzard icon first (on WoW Forever the profession spell's picture came back as a gem
+    -- picture); the spell lookup only for a profession Panoply has no icon for, never the game's "?"
     b.icon:SetTexture((Panoply.ProfUI and Panoply.ProfUI.IconFor(prof)) or spellIcon(spell) or Skin.UNKNOWN_ITEM)
     b.panoplyTitle = prof
     b.panoplyBody = active and "This is the profession shown now." or ("Open " .. prof .. ".")

@@ -1,4 +1,4 @@
--- Panoply Suite, the hunter's pet (0.8.4; the Pet tab of the Hunter Class Guide): the recorder. Hunters only; other classes register nothing.
+-- Panoply Suite, the hunter's pet (the Pet tab of the Hunter Class Guide): the recorder. Hunters only; other classes register nothing.
 -- It only reads and writes down. It never tames, abandons, calls, feeds, trains or targets anything.
 --   * The pet that is out: its family, level and the ranks in its spellbook (so the planner can say "on your pet"), kept per family.
 --   * A tame: the beast the hunter had targeted becomes the pet. The beast, its level, where the hunter stood and the ranks it knew

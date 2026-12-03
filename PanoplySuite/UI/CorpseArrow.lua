@@ -1,4 +1,4 @@
--- Panoply Suite 0.5.7: the corpse-run arrow. While you are a ghost a second, clearly different arrow
+-- The corpse-run arrow. While you are a ghost a second, clearly different arrow
 -- (lavender, with the game's skull raid icon and "Your corpse") points to your body with the
 -- yards left; the quest arrow is paused meanwhile and comes back when you are alive again
 -- (corpse, spirit healer, or a resurrection by another player). Settings > Guide window >
@@ -23,12 +23,12 @@ function CA:Create()
   -- the quest arrow's saved place is in the scale that arrow had (s, 100% for an older save): the same spot on screen
   if ap and ap.p then local k = ap.s or 1 f:SetPoint(ap.p, UIParent, ap.rp or ap.p, (ap.x or 0) * k, (ap.y or 0) * k) else f:SetPoint("TOP", UIParent, "TOP", 0, -140) end
   if f.EnableMouse then f:EnableMouse(false) end   -- clicks go through; it is only up while you are a ghost
-  -- 0.6.0 (SPEC 21.12, no glow anywhere): no soft glow behind the corpse arrow; shape and behaviour unchanged.
+  -- No glow anywhere: no soft glow behind the corpse arrow; shape and behaviour unchanged.
   local skull = f:CreateTexture(nil, "OVERLAY")
   skull:SetSize(20, 20); skull:SetPoint("TOP", f, "TOP", 0, 0)
   skull:SetTexture(CA.SKULL)
   self.skull = skull
-  local tex = Skin.NavArrow(f, "ARTWORK", 52)   -- 0.6.0 arrow fix: the same redrawn arrow as the quest arrow
+  local tex = Skin.NavArrow(f, "ARTWORK", 52)   -- arrow fix: the same redrawn arrow as the quest arrow
   tex:SetPoint("TOP", skull, "BOTTOM", 0, -2)
   self.tex = tex
   local pill = CreateFrame("Frame", nil, f)

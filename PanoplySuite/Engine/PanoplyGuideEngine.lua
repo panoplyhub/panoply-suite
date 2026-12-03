@@ -1,7 +1,7 @@
 -- Panoply Suite: the PanoplyGuide engine adapter (WoW Forever only). Own code; it calls PanoplyGuide, it does not copy it.
 --
 -- On WoW Forever the leveling guide, the walking routes, the arrow's target and the travel plan come from PanoplyGuide
--- (bundled inside this folder since 0.9.5, its content unchanged except what PanoplyGuide/PANOPLY-CHANGES.md lists: PanoplyGuide/<its folders>, run by Core/Bundle.lua; GPL-3.0, see
+-- (bundled inside this folder, its content unchanged except what PanoplyGuide/PANOPLY-CHANGES.md lists: PanoplyGuide/<its folders>, run by Core/Bundle.lua; GPL-3.0, see
 -- NOTICE.md). PanoplyGuide keeps running as it is; this file only
 --   * keeps PanoplyGuide's own windows, arrow, map drawings and buttons hidden, through PanoplyGuide's own switch (PanoplyGuide.SetHidden,
 --     its "Hiding PanoplyGuide" contract: the engine, the navigation and the quest automation run on while nothing of it shows);
@@ -10,7 +10,7 @@
 --   * reads PanoplyGuide's travel plan and walking line (PanoplyGuide.Nav.GetRoute / GetRouteGeometry) as one of our routes, so our
 --     map trail, trip strip and travel steps draw it;
 --   * passes Back, Skip, "I've done it" and the guide's questions (next zone, group quest, a quest that left the log) on.
--- 0.9.7 (Nov 18 2026): Panoply Suite is for WoW Forever only, and this is its one levelling guide engine. When PanoplyGuide is
+-- Panoply Suite is for WoW Forever only, and this is its one levelling guide engine. When PanoplyGuide is
 -- not loaded, or lacks a part this file calls, nothing takes its place: the guide card says "Guide not available"
 -- (Core/Init.lua Panoply:GuideUnavailable) and the old planner and converted guides do not run.
 local ADDON, Panoply = ...
@@ -30,7 +30,7 @@ PS.SCAN = 40                     -- how far ahead "Up next" looks for steps this
 PS.NO_ADDED = "No added guide is on this computer yet. The leveling guide stays on."
 
 -- What the adapter needs from PanoplyGuide. A release that lacks one of these is not driven: the guide is "not available" then
--- (0.9.7: nothing runs in its place), and /panoply engine says which part is missing.
+-- (nothing runs in its place), and /panoply engine says which part is missing.
 local NEEDS = {
   { "SetHidden" }, { "Hidden" }, { "On" }, { "Get" }, { "Set" },
   { "Engine", "GetGuide" }, { "Engine", "GetStepIndex" }, { "Engine", "GetLiveStep" }, { "Engine", "GetStepView" },
@@ -117,14 +117,14 @@ function PS:Unmanage()
   return n
 end
 
--- Nov 14 2026 (0.9.4 fix round 17-22, review B2): PanoplyGuide's own helpers that ACT for the player (they keep running while its windows
+-- PanoplyGuide's own helpers that ACT for the player (they keep running while its windows
 -- are hidden) are switched off at every login, so the one that acts is Panoply's, with Panoply's switches, never-sell list and Shift key:
 --   behavior.autoAccept, behavior.autoTurnin   Panoply: Engine/Automation.lua (quest accept and hand-in)
 --   qol.sellJunk, qol.autoRepair, qol.repairGuild   Panoply: Modules/Merchant (Sell grey items, Repair for me, guild bank), never-sell list
 --   qol.buyGoals                               buys what a step needs with the player's gold (Panoply has no such thing: its Restock buys only
 --                                              the list the player made, and is off until turned on); it spends gold, so it is off
 --   qol.fastLoot                               Panoply: Modules/Merchant/Restock.lua (Faster auto loot, off until turned on)
--- logs/094/fix-round-17-22.md lists every other PanoplyGuide automation, its default and who governs it.
+-- lists every other PanoplyGuide automation, its default and who governs it.
 PS.AUTOMATION_OFF = { "behavior.autoAccept", "behavior.autoTurnin", "qol.sellJunk", "qol.autoRepair", "qol.repairGuild", "qol.buyGoals", "qol.fastLoot" }
 
 -- PanoplyGuide has the settings table and its Get / Set: enough to switch an automation off, whether or not the rest of what the adapter
@@ -137,7 +137,7 @@ end
 function PS:ApplyAutomation()
   if not self:CanSet() then return false end
   for _, path in ipairs(self.AUTOMATION_OFF) do self:Manage(path, false) end
-  -- Nov 14 2026 (0.9.4 step 21): what is told to the party about quest progress is Panoply Suite's own setting, off unless turned on
+  -- What is told to the party about quest progress is Panoply Suite's own setting, off unless turned on
   -- (Engine/PanoplyGuideVoice.lua); PanoplyGuide has it on
   if Panoply.PanoplyGuideVoice then Panoply.PanoplyGuideVoice:ApplyParty() end
   return true
@@ -154,7 +154,7 @@ function PS:ApplySettings()
   self:ApplyGroupQuests()
 end
 
--- 0.9.7 (Nov 18 2026): "Group quests" (PanoplySuiteDB.groupQuests: "ask" | "do" | "skip", Engine/Difficulty.lua) is PanoplyGuide's
+-- "Group quests" (PanoplySuiteDB.groupQuests: "ask" | "do" | "skip", Engine/Difficulty.lua) is PanoplyGuide's
 -- own behavior.groupQuests, set through PS:Manage at login and whenever our setting changes, so the value the player had in
 -- PanoplyGuide is kept and PS:Unmanage puts it back. PanoplyGuide itself keeps each answer the player gave for one quest
 -- (Engine.AnswerGroup, per character) and asks its setting only for a quest never answered, so an answered quest keeps its answer.
@@ -209,7 +209,7 @@ function PS:OnLogin()
         PS.hiding = nil
         if not PS.saidHidden then
           PS.saidHidden = true
-          -- Nov 14 2026 (step 21): never the engine's name; the one chat line says what the player sees
+          -- Never the engine's name; the one chat line says what the player sees
           Panoply:Print("The guide's other windows stay hidden: Panoply Suite shows its guide, arrow and route in its own windows.")
         end
       end
@@ -220,13 +220,18 @@ function PS:OnLogin()
   self:ApplySettings()
   self.version = type(p.version) == "string" and p.version or "?"
   if self.version ~= self.TESTED then Panoply:Debug("panoplyguide", self.version, "differs from the tested", self.TESTED) end
+  -- The saved My guides are placed with our quest data, and From my quests comes back (Engine/UserRoute.lua)
+  if Panoply.UserRoute then
+    local ok, err = pcall(Panoply.UserRoute.OnEngineLogin, Panoply.UserRoute)
+    if not ok then Panoply:Debug("user route login", err) end
+  end
   return true
 end
 
 -- A PanoplyGuide message: the mirror is rebuilt once, a moment later (PanoplyGuide fires several in a row)
 function PS:Changed(why)
   if why == "STEP_CHANGED" or why == "GUIDE_CHANGED" or why == "TABS_CHANGED" then self.stale = true end
-  if Panoply.QuestArea then Panoply.QuestArea:Changed(why) end   -- Nov 28 2026: the quest's area follows the guide's target (Engine/QuestArea.lua)
+  if Panoply.QuestArea then Panoply.QuestArea:Changed(why) end   -- the quest's area follows the guide's target (Engine/QuestArea.lua)
   if self.queued then return end
   self.queued = true
   C.After(0, function()
@@ -254,7 +259,7 @@ local function livePoint(p, point)
 end
 PS.LivePoint = function(point) local p = P() if p then return livePoint(p, point) end end
 
--- Nov 14 2026 (step 21): the guide's own words reach the player through the voice: the few guide notes that name the engine
+-- The guide's own words reach the player through the voice: the few guide notes that name the engine
 -- ("Follow the PanoplyGuide guide ...", "PanoplyGuide cannot read your rank yet") are said as the guide speaks (PanoplyGuideVoice.GuideText)
 local function gt(s)
   local V = Panoply.PanoplyGuideVoice
@@ -283,7 +288,8 @@ function PS:BuildStep(view, full)
     elseif not gv.folded then
       local g = { ps = true, psIndex = gv.index, type = TYPE[gv.t] or "confirm", text = goalText(gv), status = STATUS[gv.status] or "todo",
                   questID = type(gv.quest) == "number" and gv.quest or nil, optional = gv.optional or gv.side or nil,
-                  hint = gt(gv.header) or nil, psManual = gv.manual or nil }
+                  hint = gt(gv.header) or nil, psManual = gv.manual or nil,
+                  itemID = type(gv.item) == "number" and gv.item or nil }   -- Farm Finder: the guide window's "Farm it"
       if g.type == "kill" then step.kind = step.kind or "kill" end
       if full then
         g.mapID, g.x, g.y = livePoint(p, gv)
@@ -309,7 +315,7 @@ function PS:BuildStep(view, full)
 end
 
 -- "Step 12 of 80" as the player counts the steps (PanoplyGuide leaves out the ones this character does not have)
--- 0.9.5 phase 4K: the two numbers alone (nil, nil when PanoplyGuide cannot say); Panoply.StepText.Number builds "Step 12 of 80 · Westfall" from them
+-- The two numbers alone (nil, nil when PanoplyGuide cannot say); Panoply.StepText.Number builds "Step 12 of 80 · Westfall" from them
 function PS:Num(index)
   local p = P()
   if not (p and p.Engine and index) then return nil, nil end
@@ -346,6 +352,20 @@ end
 function PS:Sync(why)
   if not self:Active() then return false end
   local p, E = P(), Panoply.Engine
+  -- Off: quests on the map. The engine keeps running underneath, on the written guide the player left
+  -- (so switching back resumes it), but no step of it reaches our windows: no step, no guide arrow, no trail, no travel step.
+  if Panoply:GuideOff() then
+    local was = #E.steps > 0 or E.travel or E.title ~= Panoply.GUIDE_OFF_TITLE or self.key ~= "off"
+    self.key, self.upcoming = "off", nil
+    if was then
+      E.steps, E.index, E.title, E.waiting, E.travel = {}, 1, Panoply.GUIDE_OFF_TITLE, nil, nil
+      Panoply:Fire("STEPS_CHANGED")
+    else
+      E:Updated()
+    end
+    if Panoply.Travel and Panoply.Travel.Show then Panoply.Travel:Show(nil) end
+    return true
+  end
   local guide = call(p.Engine.GetGuide)
   local index = guide and call(p.Engine.GetStepIndex) or nil
   local live = guide and call(p.Engine.GetLiveStep) or nil
@@ -355,16 +375,21 @@ function PS:Sync(why)
   local oldLive, oldGuide = self.live, self.guideID
   self.key, self.live, self.guideID = key, live, guide and guide.id or nil
   self.guideTitle = guide and guide.title or nil
-  self.guideZone = guide and type(guide.zoneName) == "string" and guide.zoneName or nil   -- 0.9.5 phase 4K: the chapter's name ("Westfall")
+  self.guideZone = guide and type(guide.zoneName) == "string" and guide.zoneName or nil   -- the chapter's name ("Westfall")
   if not view then
     -- no guide, or the guide has no step left for this character
     if #E.steps > 0 or changed or E.travel then
       E.steps, E.index, E.title, E.waiting, E.travel = {}, 1, self.guideTitle or "No guide", nil, nil
       self.upcoming = nil
       Panoply:Fire("STEPS_CHANGED")
-      if oldGuide and oldGuide == self.guideID and oldLive and not live then Panoply:Fire("PLAN_FINISHED") end
+      -- A farm guide never "finishes" into the next written guide (farming runs until Stop farming); one that ran out
+      -- (a tab saved by an older version, with a count) is closed quietly and the kept leveling step comes back
+      local PL = Panoply.FarmFinder and Panoply.FarmFinder.Planner
+      if PL and PL.IsFarmGuide(self.guideID) then
+        if oldGuide and oldGuide == self.guideID and oldLive and not live and PL.Finished then PL.Finished(self.guideID) end
+      elseif oldGuide and oldGuide == self.guideID and oldLive and not live then Panoply:Fire("PLAN_FINISHED") end
     else
-      E:Updated()   -- 0.9.5 phase 4A4: Sync runs from the one-second check; quiet while nothing changed
+      E:Updated()   -- Sync runs from the one-second check; quiet while nothing changed
     end
     return true
   end
@@ -372,7 +397,11 @@ function PS:Sync(why)
   step.guideID = guide.id
   step.numText = self:NumText(index, live)
   step.psLooking = (live and index ~= live) or nil
-  step.mapID, step.x, step.y = self:Target()
+  local _, aimKind, aimStep
+  step.mapID, step.x, step.y, _, aimKind, aimStep = self:Target()
+  -- Home next step fix (0.9.9.8): a flight step the engine aims at its landing (the travel planner flies there): the shown text names
+  -- the planner's own flight (StepText.FlightTrip), not the flight master the step was written with
+  step.psFlyAim = (aimKind == "fly" and (aimStep == nil or aimStep == index)) or nil
   if changed or self.stale or not self.upcoming then
     self.upcoming = self:Upcoming(index)
     self.stale = nil
@@ -407,13 +436,14 @@ end
 
 -- The guide's own target (never a spot picked by hand): map, x, y (0..1), label
 function PS:Target()
-  if not self:Active() then return nil end
+  if not self:Active() or Panoply:GuideOff() then return nil end
   local p = P()
   local wp = call(p.Engine.GetWaypoint)
   if type(wp) ~= "table" then return nil end
   local m, x, y = livePoint(p, wp)
   if not m then return nil end
-  return m, x, y, type(wp.label) == "string" and wp.label or nil
+  return m, x, y, type(wp.label) == "string" and wp.label or nil, type(wp.kind) == "string" and wp.kind or nil,
+    type(wp.stepIndex) == "number" and wp.stepIndex or nil
 end
 
 -------------------------------------------------------------------------------
@@ -444,7 +474,7 @@ function PS:CanBack()
 end
 
 -- "I've done it": tick the goal the game cannot check by itself (else the goal the arrow is on).
--- 0.9.5 phase 4K: `goal` (optional) names the one goal to tick; a Done tick on a step further down the route passes it (PS.ManualGoal),
+-- `goal` (optional) names the one goal to tick; a Done tick on a step further down the route passes it (PS.ManualGoal),
 -- so it never falls back to that step's first open goal (an accept or a kill the player has not done would be saved as done)
 function PS:Confirm(step, goal)
   local p = P()
@@ -486,9 +516,9 @@ function PS:Replan(reason)
   return true
 end
 
--- 0.9.6 phase I: no guide open for this character: PanoplyGuide's own pick (Engine.StartGuide, what its login does with "pick a guide for
+-- No guide open for this character: PanoplyGuide's own pick (Engine.StartGuide, what its login does with "pick a guide for
 -- me" on, its default) opens the guide for its level and place. At login, after PanoplyGuide's own login pick: in the bundle that pick
--- failed until 0.9.6 (Core/Bundle.lua B.ShareMixins), and a character it failed for had no guide at all ("No guide here yet"). A
+-- can fail (Core/Bundle.lua B.ShareMixins), and a character it failed for had no guide at all ("No guide here yet"). A
 -- player who turned PanoplyGuide's pick off keeps it off. -> true when a guide is open
 function PS:EnsureGuide(why)
   if not self:Active() then return false end
@@ -502,8 +532,8 @@ function PS:EnsureGuide(why)
   return ok
 end
 
--- 0.9.6 phase I ("if more than one route/zone choice really exists, offer the player that choice"): the guide open for this
--- character is one option of a route choice that two or more routes really fit, the character has not chosen yet, and is at the
+
+-- The guide open for this character is one option of a route choice that two or more routes really fit, the character has not chosen yet, and is at the
 -- start of it (its first level or the next one, as PanoplyGuide's own login offer). PanoplyGuide asks that in its own window, which stays
 -- hidden; Panoply's guide window asks it instead (PS:Question). -> the choice's from-guide id, or nil
 function PS:StartOffer()
@@ -525,17 +555,25 @@ end
 -- When there is no step: what the guide window says, and the guide's questions
 -------------------------------------------------------------------------------
 function PS:IdleText()
+  if Panoply:GuideOff() then return Panoply.GUIDE_OFF_TITLE, Panoply.GUIDE_OFF_LINE end
+  local UR = Panoply.UserRoute
+  if Panoply:GuideMode() == "quests" and UR then
+    return "No quest to order right now", (UR.plan and UR.plan.summary) or "Pick up quests, and they are ordered here one zone at a time."
+  end
   local p = P()
   local guide = call(p.Engine.GetGuide)
   if not guide then
     return "No guide for this character here yet", "The leveling guide has nothing for this character's level and place right now. It starts by itself when it does."
   end
+  -- A farm guide has no end: never "You finished ..." (Stop farming goes back to the kept leveling step)
+  local PL = Panoply.FarmFinder and Panoply.FarmFinder.Planner
+  if PL and PL.IsFarmGuide(guide.id) then return tostring(guide.title or ""), PL.WORDS.farming end
   return ("You finished %s"):format(tostring(gt(guide.title) or "this guide")), "There is no step left in this guide for this character."
 end
 
 -- A route choice as a question with two answers (the recommended route, then the other or a menu of the others). kind "next": the
--- guide is finished ("Where next?"); "start" (0.9.6 phase I): the character stands at the start of one of the routes (PS:StartOffer).
--- (0.9.7: the copy lane's final words for the "start" title and lead line)
+-- guide is finished ("Where next?"); "start": the character stands at the start of one of the routes (PS:StartOffer).
+
 PS.START_TITLE = "Choose your route"
 PS.START_BODY = "More than one route starts here. Pick one to follow."
 function PS:ChoiceQuestion(from, choice, kind, guide, after)
@@ -553,7 +591,7 @@ function PS:ChoiceQuestion(from, choice, kind, guide, after)
   for _, o in ipairs(others) do list[#list + 1] = "Or: " .. label(o) .. "." end
   local out
   if kind == "start" then
-    -- the route choice at the start of a guide (0.9.6 phase I)
+    -- the route choice at the start of a guide
     out = { kicker = "Your guide asks", title = PS.START_TITLE, body = PS.START_BODY .. " " .. table.concat(list, " ") }
   else
     out = { kicker = "Your guide asks", title = "Where next?",
@@ -580,6 +618,7 @@ end
 -- A question the guide waits on, in plain words, with at most two answers: { kicker, title, body, a = { label, tip, fn }, b = {...} }
 function PS:Question()
   if not self:Active() then return nil end
+  if Panoply:GuideMode() ~= "leveling" then return nil end   -- Off asks nothing; From my quests is ordered again from the log
   local p = P()
   local E = p.Engine
   local guide = call(E.GetGuide)
@@ -601,7 +640,7 @@ function PS:Question()
       a = { label = "Leave it out", tip = "The guide goes on without this quest.", fn = function() call(E.AnswerGroup, q, "skip") after() end },
       b = { label = "I'll do it", tip = "The guide keeps this quest and its steps.", fn = function() call(E.AnswerGroup, q, "do") after() end } }
   end
-  -- 0.9.6 phase I: a route choice at the start of the guide (PS:StartOffer), asked over the first step
+  -- A route choice at the start of the guide (PS:StartOffer), asked over the first step
   local startFrom, startChoice = self:StartOffer()
   if startFrom then return self:ChoiceQuestion(startFrom, startChoice, "start", guide, after) end
   if call(E.GetLiveStep) then return nil end
@@ -625,12 +664,12 @@ end
 -- The arrow: where PanoplyGuide's own arrow would point
 -------------------------------------------------------------------------------
 -- state, yards, angle (0 = straight ahead, counter-clockwise, 0..2pi; nil when the game gives no facing), other-zone name
--- 0.9.9 (Nov 21 2026: "PanoplyGuide's wording"): what PanoplyGuide's own arrow says in the states it added in 0.4.x for a walk it cannot
+-- What PanoplyGuide's own arrow says in the states it added in 0.4.x for a walk it cannot
 -- guide, taken from PanoplyGuide's own text table (its words, in the player's language where PanoplyGuide has them; the key is the English).
--- 0.9.9.1 (PanoplyGuide 0.4.2.1): the "unsafe" state is gone (the other faction's towns are walked round, with "Hostile town" under the step),
+-- PanoplyGuide 0.4.2.1: the "unsafe" state is gone (the other faction's towns are walked round, with "Hostile town" under the step),
 -- and the underwater state's words are now PanoplyGuide's "Under water nearby: swim down to it"; each state here was checked against
 -- PanoplyGuide/Nav/Nav.lua (what Nav.Sample returns) and Nav/Arrow.lua (what it shows) of 0.4.2.1.
--- 0.9.9.1 (review): PanoplyGuide's arrow has words in two more states, "water-depth" (the yards below you, a number in the words) and
+-- PanoplyGuide's arrow has words in two more states, "water-depth" (the yards below you, a number in the words) and
 -- "arrived-underwater"; they are mapped the same way. What PanoplyGuide's arrow DOES in each state (Nav/Arrow.lua setMode / Update): routing shows
 -- the arrow straight at the target with the words; unmapped, submerged and water-depth show the words and no arrow; arrived-underwater shows
 -- its arrival look (no arrow) with the words. PS.STATE_ARROW lists the one state that keeps the arrow.
@@ -673,9 +712,19 @@ function PS:SetHandTarget(m, x, y, label)
   if not (self:Active() and api and api.Navigate and api.Cancel) then return false end
   local key = m and (m .. ":" .. x .. ":" .. y) or nil
   if key == self.handKey then return true end
+  local ok
+  if key then
+    ok = call(api.Navigate, self.OWNER, m, x, y, type(label) == "string" and label or nil)
+    if not ok then return false end
+  else
+    ok = call(api.Cancel, self.OWNER)
+    -- already gone, or a hold was on top and Cancel still dropped our override: not a failure we must retry
+    if not ok then
+      local active, owner = call(api.Active)
+      if active and owner == self.OWNER then return false end
+    end
+  end
   self.handKey = key
-  if key then call(api.Navigate, self.OWNER, m, x, y, type(label) == "string" and label or nil)
-  else call(api.Cancel, self.OWNER) end
   self:SyncRoute("hand")
   return true
 end
@@ -712,7 +761,7 @@ function PS:BuildRoute()
   local speed = (Panoply.Route and Panoply.Route.GroundSpeed and Panoply.Route:GroundSpeed()) or 7
   local tm, tx, ty = livePoint(p, t)
   local r = { ps = true, legs = {}, total = 0 }
-  -- Nov 14 2026 (0.9.4, the route box read "Route to ?"): the route's end carries the destination's name, which is PanoplyGuide's own
+  -- The route box read "Route to ?": the route's end carries the destination's name, which is PanoplyGuide's own
   -- label of its target (a Go to place or a hand-picked spot passes its name through SetHandTarget; a guide step has its own). It is
   -- nil when PanoplyGuide gives none: the route box then says "Your route" and nothing is made up.
   local name = type(t.label) == "string" and t.label:find("%S") and t.label or nil
@@ -772,7 +821,9 @@ function PS:SyncRoute(why)
   if sig == self.routeSig and not geometry and (R.current ~= nil) == (self.hadRoute == true) then return true end
   self.routeSig = sig
   local r = nil
-  if Panoply.db and Panoply.db.routeEnabled ~= false then r = self:BuildRoute() end
+  -- With the guide off only a spot picked by hand has a route (the engine's own target is the hidden guide's step)
+  local off = Panoply:GuideOff() and not self.handKey
+  if Panoply.db and Panoply.db.routeEnabled ~= false and not off then r = self:BuildRoute() end
   self.hadRoute = r ~= nil
   R.working = nil
   if r or R.current then
@@ -798,13 +849,51 @@ function PS:SyncTravel()
       local title, caption = tostring(full):match("^([^\n]*)\n?(.*)$")
       local secs = type(leg.seconds) == "number" and leg.seconds or nil
       local why = (caption and caption ~= "") and caption or ""
-      if secs and secs >= 1 then why = (why ~= "" and (why .. " ") or "") .. ("About %s."):format(Panoply.Route.Duration(secs)) end
+      -- a flight's time is the Trip row's; the step no longer says it again ("About 1 min 54 s.")
+      if secs and secs >= 1 and kind ~= "fly" then why = (why ~= "" and (why .. " ") or "") .. ("About %s."):format(Panoply.Route.Duration(secs)) end
       want = { ps = true, isTravel = true, kind = kind, guideIndex = 1, key = "ps:" .. tostring(leg.kind) .. ":" .. title,
                title = title, why = why, psConfirm = 1,
                goals = { { ps = true, psIndex = 1, type = "confirm", text = title, status = "todo" } } }
     end
   end
   T:Show(want)
+end
+
+-- Home next step fix (0.9.9.8: one trip in Home, the guide window and the tracker): the flight PanoplyGuide's travel plan takes next,
+-- from the plan's own legs: { from = "Sentinel Hill", to = "Stormwind", zone = "Westfall" } (from: the flight master the plan flies
+-- from, a known one; to: where the flight lands; zone: the zone of the flight master flown from), or nil when the plan takes no flight
+-- now (no plan, a walk only, or a boat, portal or hearth before the flight). A walk to the flight master may come first.
+local function taxiName(travel, node)
+  if type(node) ~= "table" then return nil end
+  local n = travel and travel.TaxiName and call(travel.TaxiName, node, true)
+  if type(n) ~= "string" or n == "" then n = node.short or (type(node.name) == "string" and (node.name:match("^([^,]+),") or node.name)) end
+  return type(n) == "string" and n ~= "" and n or nil
+end
+function PS:FlightTrip()
+  if not self:Active() then return nil end
+  local p = P()
+  local nav = p and p.Nav
+  local travel = nav and nav.travel
+  if not (travel and travel.Active and call(travel.Active)) then return nil end
+  local legs, ci = call(nav.GetRoute)
+  if type(legs) ~= "table" or type(ci) ~= "number" then return nil end
+  local first, last
+  for i = ci, #legs do
+    local l = legs[i]
+    local kind = type(l) == "table" and KIND[l.kind] or nil
+    if kind == "fly" then first, last = first or l, l
+    elseif first then break
+    elseif kind ~= "walk" then return nil end
+  end
+  if not first then return nil end
+  local from, to = taxiName(travel, first.from), taxiName(travel, last.to)
+  if not (from and to) or from == to then return nil end
+  -- a flight master the character has not learned yet ("Learn the flight path at ..., then fly to ...") keeps the plan's own words
+  local known = nav.GetKnownTaxiNodes and call(nav.GetKnownTaxiNodes)
+  if type(known) == "table" and type(first.from) == "table" and first.from.id and not known[first.from.id] then return nil end
+  local zone = type(first.from) == "table" and first.from.map and C.MapName(first.from.map) or nil
+  if not zone and type(first.from) == "table" and type(first.from.name) == "string" then zone = first.from.name:match(",%s*(.+)$") end
+  return { from = from, to = to, zone = zone }
 end
 
 -- "Skip" or "I've done it" on a travel step: PanoplyGuide leaves that leg out (or moves on to the next one)
@@ -830,7 +919,10 @@ function PS:AddedGuides()
   local out = {}
   if not (self:Present() and p.Guides and p.Guides.List) then return out end
   for _, h in ipairs(call(p.Guides.List) or {}) do
-    if type(h) == "table" and h.pack == self.ADDED_PACK then out[#out + 1] = { id = h.id, title = h.title or h.id } end
+    -- (a My guide deleted in this session stays registered with the engine until the next reload; it is not listed)
+    local UR = Panoply.UserRoute
+    local gone = UR and UR.deleted and type(h) == "table" and type(h.id) == "string" and UR.deleted[h.id:sub(#self.ADDED_PACK + 2)]
+    if type(h) == "table" and h.pack == self.ADDED_PACK and not gone then out[#out + 1] = { id = h.id, title = h.title or h.id } end
   end
   return out
 end
@@ -845,13 +937,22 @@ end
 -- Switch the guide PanoplyGuide follows. Each guide keeps its own place (PanoplyGuide's tabs), so switching back resumes where it was.
 function PS:SetSource(src)
   if not self:Active() then return false, "The guide source switch is for WoW Forever." end
+  -- A guide source chosen while From my quests or Off is on brings the guide back on first (out of combat;
+  -- Engine/UserRoute.lua). UserRoute's own switch calls here while it is switching, and is not sent round again.
+  local UR = Panoply.UserRoute
+  if UR and not UR.switching and Panoply:GuideMode() ~= "leveling" then
+    if C.InCombat() then return false, "You are in combat. Choose the guide source when the fight is over." end
+    local okM, whyM = UR:SetMode("leveling")
+    if not okM then return false, whyM end
+  end
   local p = P()
   local E = p.Engine
   local cur = call(E.GetGuide)
+  local live = UR and UR.LIVE_PACK
   if src == "added" then
     local list = self:AddedGuides()
     if #list == 0 then return false, self.NO_ADDED end
-    if cur and cur.pack ~= self.ADDED_PACK and Panoply.cdb then Panoply.cdb.psLevelingGuide = cur.id end
+    if cur and cur.pack ~= self.ADDED_PACK and cur.pack ~= live and Panoply.cdb then Panoply.cdb.psLevelingGuide = cur.id end
     local want = list[1].id
     for _, g in ipairs(list) do if Panoply.cdb and Panoply.cdb.psAddedGuide == g.id then want = g.id end end
     if not call(E.OpenTab, want, true) and (call(E.GetGuide) or {}).id ~= want then return false, "That guide could not be opened." end
@@ -885,16 +986,29 @@ function PS:Credits()
 end
 
 -- Is this quest one the guide wants picked up now? (Engine/Automation.lua's "only quests in my route" switches)
-function PS:WantsQuest(questID)
+-- Verb is the engine's ("accept" when not given, "turnin", "direct"); no quest id (nil or 0) is never wanted.
+function PS:WantsQuest(questID, verb)
   local p = P()
-  if not (self:Active() and questID and p.Engine.WantsQuest) then return false end
-  return call(p.Engine.WantsQuest, "accept", questID) and true or false
+  if not questID or questID == 0 then return false end
+  if not (self:Active() and p.Engine.WantsQuest) then return false end
+  return call(p.Engine.WantsQuest, verb or "accept", questID) and true or false
+end
+
+-- Whether the guide takes this quest as an escort (Engine/Automation.lua leaves a group's escort to the player): true, false,
+-- or nil when the guide cannot say (not in use, no such call, no quest id, or the call failed).
+function PS:EscortQuest(questID)
+  local p = P()
+  if not questID or questID == 0 then return nil end
+  if not (self:Active() and type(p.Engine.EscortQuest) == "function") then return nil end
+  local ok, v = pcall(p.Engine.EscortQuest, questID)
+  if not ok then Panoply:Debug("panoplyguide call", v) return nil end
+  return v == true
 end
 
 -------------------------------------------------------------------------------
 -- Status (for /panoply engine and the self-test)
 -------------------------------------------------------------------------------
--- Nov 14 2026 (step 21): never the engine's name in what the player reads (the credit line below is the one place: About, NOTICE.md
+-- Never the engine's name in what the player reads (the credit line below is the one place: About, NOTICE.md
 -- and this credit say whose it is). /panoply engine is the unadvertised engine-and-credits command (not in /panoply help).
 function PS:Status()
   if C.Flavor() ~= "forever" then return "The guide is for WoW Forever. " .. Panoply.GUIDE_UNAVAILABLE_LINE end

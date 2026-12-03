@@ -1,7 +1,7 @@
--- Panoply Suite, Hunter class page, Pet topic: the facts (0.8.4). WRITTEN BY tools/build_hunterpet_data.py: do not edit by hand.
+-- Panoply Suite, Hunter class page, Pet topic: the facts. WRITTEN BY tools/build_hunterpet_data.py: do not edit by hand.
 -- Abilities, ranks, pet levels, spell ids and which family can use what: Blizzard's own client tables (tools/cache), one
 -- list per client because WoW Forever has abilities and a family Classic Era does not. Training-point costs, diets and
--- the wild beasts that know a rank: the research ledger of 9 Nov 2026 (logs/research/forever-pet-teachers.*), in our own
+-- the wild beasts that know a rank: the research ledger of 9 Nov 2026, in our own
 -- format. Beasts marked f = true were reported in WoW Forever and are offered there only; the others are the Classic
 -- record and are offered on both clients. No coordinates are stored here: map markers come from Panoply Suite's own
 -- NPC data and from where the player has met the beast (Modules/HunterPet/Core.lua).

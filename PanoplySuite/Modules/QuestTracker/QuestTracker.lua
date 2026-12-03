@@ -1,4 +1,4 @@
--- Quest tracker (SPEC 23): every quest in the log, grouped by zone (current zone first), with
+-- Quest tracker: every quest in the log, grouped by zone (current zone first), with
 -- objectives, "Ready to turn in", timers, party progress and quest item buttons (ItemButtons.lua).
 -- v3 look. Rebuilds at most twice a second; rows are pooled; the only timers are a 1 s countdown
 -- while a timed quest shows and a 3 s refresh while a quest item exists.
@@ -19,7 +19,7 @@ local QT = Panoply.Modules:Register({
 Panoply.QuestTracker = QT
 
 QT.WIDTH = 280
-QT.MIN_W, QT.MAX_W = 280, 480      -- Nov 2026: the grip sets the width too (remembered per character: trackerWidth)
+QT.MIN_W, QT.MAX_W = 280, 480      -- the grip sets the width too (remembered per character: trackerWidth)
 QT.HEADER = 30
 QT.CAP_CLEAR = 6      -- header and grip keep this far in from the edges (cap depth 3 + 2 px clear + 1)
 QT.PAD = 10          -- inside the panel; the brass caps reach at most 3 px in from an edge
@@ -27,7 +27,7 @@ QT.MIN_H, QT.MAX_H, QT.DEFAULT_H = 120, 900, 340
 QT.THROTTLE = 0.5
 QT.ITEM = 24          -- item button size
 QT.GUTTER = 30        -- room kept at the right of a quest for its item button
--- 0.6.0: the tracker shares the v3 skin's media (Media/V3, Media/Fonts, Media/Icons/J); its own copies
+-- The tracker shares the v3 skin's media (Media/V3, Media/Fonts, Media/Icons/J); its own copies
 -- (needed only before the skin was merged) are gone.
 QT.MEDIA = "Interface\\AddOns\\PanoplySuite\\Media\\V3\\"
 QT.FONT_DIR = "Interface\\AddOns\\PanoplySuite\\Media\\Fonts\\"
@@ -119,7 +119,7 @@ local function newText(parent, kind, size, color, layer)
 end
 QT.NewText = newText
 
--- 0.6.0: a row is as tall as the lines it really draws. The wrapped line count comes from
+-- A row is as tall as the lines it really draws. The wrapped line count comes from
 -- the font's own metrics, word by word (Skin.WrapMeasure); the Skin's generous estimate (which
 -- assumes text 15-35% wider than it is) is only the fallback when a font cannot be measured.
 local function wrapInfo(fs, width)
@@ -232,7 +232,7 @@ function QT:UnhideAll()
   return n
 end
 
--- Engine hooks (wrapped here so no shared file changes; see SPEC 23.9).
+-- Engine hooks (wrapped here so no shared file changes).
 function QT.InstallPlanHooks()
   local P, D = Panoply.Planner, Panoply.DropQuests
   if P and P.Candidates and not P.qtWrapped then
@@ -389,7 +389,7 @@ function QT:Collect()
   return log
 end
 
--- Group and sort (SPEC 23.3).
+-- Group and sort.
 function QT:BuildView(entries)
   local mode = opt("trackerSort") or "zone"
   local cur = QT.CurrentZone()
@@ -480,12 +480,24 @@ end
 -- Where the tracker starts while the character has no saved place: to the left of the guide window's own starting place (that is 360
 -- wide and 90 in from the right edge of the screen, UI/MainFrame.lua), so the two do not lie on each other. A saved place is kept.
 QT.DEFAULT_X, QT.DEFAULT_Y = -466, -210
+-- The
+-- arrow starts 140 px from the top, 84 px tall at its own size (UI/Arrow.lua), its distance label at its foot; the
+-- tracker started 210 px down, under that label. With no saved place it now starts ARROW_GAP below the arrow, at any arrow size.
+QT.ARROW_TOP, QT.ARROW_H, QT.ARROW_GAP = 140, 84, 12
+function QT.DefaultY(f)
+  local as = Panoply.Look and Panoply.Look.ArrowScale and Panoply.Look.ArrowScale() or 1
+  local ts = (f and f.GetScale and f:GetScale()) or 1
+  if type(as) ~= "number" or as <= 0 then as = 1 end
+  if type(ts) ~= "number" or ts <= 0 then ts = 1 end
+  local below = QT.ARROW_TOP + QT.ARROW_H * as + QT.ARROW_GAP   -- screen units
+  return math.min(QT.DEFAULT_Y, -below / ts)
+end
 function QT:ApplyPosition()
   local f = self.frame
   local p = cdb().trackerPos
   f:ClearAllPoints()
   if type(p) == "table" and p[3] and p[4] then f:SetPoint(p[1], UIParent, p[2], p[3], p[4])
-  else f:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", QT.DEFAULT_X, QT.DEFAULT_Y) end
+  else f:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", QT.DEFAULT_X, QT.DefaultY(f)) end
 end
 function QT:ResetPosition()
   if C.InCombat() then return self:Queue("position") end
@@ -526,7 +538,7 @@ function QT:Build()
 
   -- title bar: drag to move, right-click for the tracker menu
   local h = CreateFrame("Button", nil, f)
-  -- 0.6.0: kept clear of the brass corner caps (cap depth + 2 px, the layout checker's rule)
+  -- Kept clear of the brass corner caps (cap depth + 2 px, the layout checker's rule)
   h:SetPoint("TOPLEFT", f, "TOPLEFT", QT.CAP_CLEAR, -QT.CAP_CLEAR); h:SetPoint("TOPRIGHT", f, "TOPRIGHT", -QT.CAP_CLEAR, -QT.CAP_CLEAR)
   h:SetHeight(self.HEADER - QT.CAP_CLEAR)
   h:RegisterForClicks("RightButtonUp")
@@ -574,7 +586,7 @@ function QT:Build()
     if wheel then wheel(s, delta) end
     if QT.Items then QT.Items:Place() end
   end)
-  -- 0.9.0: the bar can be dragged and has arrows (Skin.ScrollBar); it obeys the same lock as the wheel, and the quest item buttons
+  -- The bar can be dragged and has arrows (Skin.ScrollBar); it obeys the same lock as the wheel, and the quest item buttons
   -- follow the list however it was moved
   sf.panoplyCanScroll = function() return not QT:Locked() end
   sf.panoplyOnScroll = function() if QT.Items then QT.Items:Place() end end
@@ -583,7 +595,7 @@ function QT:Build()
   local grip = Panoply.Skin.ResizeGrip(f, function(ww, hh)
     QT.sizing = nil
     cdb().trackerHeight = math.floor(math.max(QT.MIN_H, math.min(QT.MAX_H, hh or QT.DEFAULT_H)))
-    -- Nov 2026: the width too; every row is measured for it again
+    -- The width too; every row is measured for it again
     QT.WIDTH = math.floor(math.max(QT.MIN_W, math.min(QT.MAX_W, ww or QT.WIDTH)))
     cdb().trackerWidth = QT.WIDTH
     f:SetWidth(QT.WIDTH)
@@ -610,7 +622,7 @@ function QT:Build()
   return f
 end
 
--- 0.7.4.1 (Skyborne): the line at the top of the tracker where Panoply Suite has no guide (Engine/NoGuide.lua): what it says, a
+-- Skyborne: the line at the top of the tracker where Panoply Suite has no guide (Engine/NoGuide.lua): what it says, a
 -- "Record mode" switch and a "Turn guide off here" switch. Returns the height it takes (0 when there is no such area).
 function QT:NoGuideStrip()
   local f = self.frame
@@ -796,7 +808,7 @@ function QT:LinesFor(e)
     if ok and type(ls) == "table" then
       for _, l in ipairs(ls) do
         if l[5] == "missing" then
-          -- 0.7.1: "Name: doesn't have it" steps back: grey and a size smaller than the x/y lines
+          -- "Name: doesn't have it" steps back: grey and a size smaller than the x/y lines
           out[#out + 1] = { text = tostring(l[1] or ""), color = QT.Color("dim"), indent = 20, kind = "party", missing = true, size = math.max(8, fsz - 3), alpha = 0.8 }
         else
           out[#out + 1] = { text = tostring(l[1] or ""), color = { l[2] or 0.8, l[3] or 0.8, l[4] or 0.8 }, indent = 20, kind = "party", size = fsz - 2 }
@@ -829,7 +841,7 @@ function QT:TitleText(e)
   local s = colorHex(diff) .. "[" .. tostring(e.level or "?") .. "]|r " .. tostring(e.title or ("Quest " .. e.questID))
   return s
 end
--- 0.6.0: tags (Elite, Dungeon, Raid, PvP, Group N) are a small pill inline after the name,
+-- tags (Elite, Dungeon, Raid, PvP, Group N) are a small pill inline after the name,
 -- never part of the wrapped title; the pill only drops to its own line when it truly does not fit.
 function QT:TagText(e)
   return (e.tags and #e.tags > 0) and table.concat(e.tags, " · ") or nil
@@ -849,7 +861,7 @@ local function rowPill(r)
 end
 QT.RowPill = rowPill
 
--- 0.7.1: shared quests at a glance: the game's party art and a count after the title (after
+-- Shared quests at a glance: the game's party art and a count after the title (after
 -- the tag pill) when one or more party members have the quest; the tooltip lists who and how far.
 -- A child of the row (always above it), no highlight texture, no glow; clicks go on to the row.
 function QT:PartyInfo(e)
@@ -918,7 +930,7 @@ local function fillRow(self, r, e, width, fsz)
   local th = textH(r.title, textW)
   r.title:SetHeight(th)
   local y = 3 + th + 1
-  -- badges after the title: the tag pill, then (0.7.1) the party mark; each goes inline on the
+  -- badges after the title: the tag pill, then the party mark; each goes inline on the
   -- title's last line when it fits there, else onto a line of its own under the title
   local badges = {}
   local tag = self:TagText(e)
@@ -1079,7 +1091,7 @@ function QT:Layout()
   f:Show()
   self:StyleButtons()
   local st = cdb()
-  local ngH = self:NoGuideStrip()   -- 0.7.4.1: the "no guide for this area" line sits between the title bar and the list
+  local ngH = self:NoGuideStrip()   -- the "no guide for this area" line sits between the title bar and the list
   self.ngH = ngH
   if self.scroll then
     self.scroll:ClearAllPoints()
@@ -1111,7 +1123,7 @@ function QT:Layout()
     local frameH = math.max(self.MIN_H, math.min(maxH, self.HEADER + ngH + h + self.PAD + 4))
     if #(self.view or {}) == 0 then frameH = self.HEADER + ngH + 2 + 22 end
     f:SetHeight(frameH)
-    -- 0.9.0: the list's own size, as its anchors make it (the bar shows only when the quests are taller than this)
+    -- The list's own size, as its anchors make it (the bar shows only when the quests are taller than this)
     sf:SetSize(full, math.max(1, frameH - self.HEADER - ngH - self.PAD - 4))
     sf:SetContentHeight(h)
     self:EmptyNote(#(self.view or {}) == 0)

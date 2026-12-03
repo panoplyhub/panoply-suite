@@ -1,5 +1,5 @@
 -- Panoply Suite one-window menu: the catalogue. Which pages the window has, which sections each page's
--- gear has, and which rows each section holds (docs/menus/MENUS-SPEC-v2.md and SETTINGS-MAP.md part A).
+-- gear has, and which rows each section holds.
 -- Every setting has exactly one home here. Keys never change: a row only says which saved key it edits.
 -- The rows themselves (label, tip, limits) are looked up by key from the places that already define
 -- them (UI/Settings.lua, the module option lists, UI/SettingsTravel.lua, UI/SettingsReports.lua,
@@ -31,7 +31,7 @@ function Cat:Registry()
   for _, r in ipairs(SUI.guideRows) do add(r) end
   for _, r in ipairs(SUI.travelRows or {}) do add(r) end
   for _, d in ipairs(Panoply.Modules.list) do for _, r in ipairs(d.options or {}) do add(r) end end
-  -- Step 2 D: the rows of everything drawn on a map come from one place (Panoply.Look.Rows), whichever module draws it
+  -- The rows of everything drawn on a map come from one place (Panoply.Look.Rows), whichever module draws it
   for _, t in ipairs(Panoply.Look.THINGS) do for _, r in ipairs(Panoply.Look.Rows(t.id)) do add(r) end end
   local ST = Panoply.SpecTrainer
   for _, r in ipairs(ST and ST.SETTINGS_ROWS or {}) do add(r) end
@@ -54,7 +54,7 @@ Cat.CHOICE_DEFAULTS = { iconStyle = "panoply", profGuide = "interleave", profStr
 
 -- A row spec is a key ("autoAccept"), { "autoAccept", "A plainer label", tip = "..." } or a whole row
 -- ({ type = "button", ... }). Returns the row to build, or nil when the key has no row in this build.
--- The one plain line shown when the mouse rests on a setting (Step 2 B): the line written for it in UI/CatalogHelp.lua, else its
+-- The one plain line shown when the mouse rests on a setting: the line written for it in UI/CatalogHelp.lua, else its
 -- own tip when that is already one short line. Longer tips stay as the search words.
 Cat.HELP_MAX = 110
 function Cat.HelpFor(key, tip)
@@ -167,13 +167,13 @@ local function confirmRow(label, tip, ask, doit)
 end
 
 local function readout(id, fn) return { type = "readout", id = id, text = fn } end
--- 0.8.4: pages added by another file (UI/Misc.lua) build their rows with the same helpers
+-- Pages added by another file (UI/Misc.lua) build their rows with the same helpers
 Cat.ConfirmRow, Cat.Readout = confirmRow, readout
 
 
 local function btn(id, label, tip, fn) return { type = "button", id = id, label = label, tip = tip, func = fn } end
 
--- Step 2 E: the Map module's settings (toolbar, follow my zone, dimmer, icons) are rows of the Map page like any other; a row of a module
+-- The Map module's settings (toolbar, follow my zone, dimmer, icons) are rows of the Map page like any other; a row of a module
 -- that is off or not in this build is simply not listed (the Look of the map leaves its Info icons and Connections out the same way)
 local function mapOn() return Panoply.Modules ~= nil and Panoply.Modules.byKey.map ~= nil and Panoply.Modules:Wanted("map") end
 local function mapRow(key, label, extra)
@@ -278,18 +278,18 @@ Cat.WORDS = {
   mapFlightUnseen = "flight path paths flightpath taxi not learned unknown unseen connections",
 }
 
--- 0.7.3.7: the size and opacity rows of everything drawn on a map are found by what they do and by the thing's name
--- (words come with the rows: Panoply.Look.Rows). Step 2 D: so are the spacing, style and colour rows.
+-- The size and opacity rows of everything drawn on a map are found by what they do and by the thing's name
+-- (words come with the rows: Panoply.Look.Rows). So are the spacing, style and colour rows.
 for _, t in ipairs(Panoply.Look.THINGS) do
   for _, r in ipairs(Panoply.Look.Rows(t.id)) do Cat.WORDS[r.key] = r.words end
 end
 
 -------------------------------------------------------------------------------
--- The pages, in the order Panoply Suite ships them (our own order is saved in PanoplySuiteDB.menu)
+-- The pages, in the order Panoply Suite ships them (the player's own order is saved in PanoplySuiteDB.menu)
 -------------------------------------------------------------------------------
 local function R(...) return { ... } end
 
--- Step 2 D: the rows of the Map page's "Look of the map": every control of every thing drawn on a map, on each map it is drawn on
+-- The rows of the Map page's "Look of the map": every control of every thing drawn on a map, on each map it is drawn on
 -- (Panoply.Look.CONTROLS says which). They are drawn by the panel at the front of the Map gear (UI/LookPanel.lua), not as a list under More,
 -- but they are rows of the catalogue like any other: the All settings box finds them, Reset this page and Undo reach them, a profile holds
 -- them. The things of a module show only while that module is in this build and switched on (the trail has none: it is part of the guide).
@@ -322,32 +322,76 @@ function Cat.RefreshLook()
 end
 Panoply.Look.OnAdd = function() Cat.RefreshLook() end
 
--- Step 2 B. Every page may carry:
+-- Every page may carry:
 --   help   one plain line shown when the mouse rests on the page in the left list
 --   noSize no Small / Normal / Large in its header (Profiles and Help: nothing there resizes)
 --   front  what the gear shows first: { exact = { sizes }, common = { the 5 or 6 settings most players change } }. Each is a
 --          row spec like the sections' (a key, or { key, "a plainer label" }); the rest of the page's settings are the collapsible
---          sections under them (0.9.5: every section is listed, closed), and the All settings box finds all of them. A front row
+--          sections under them (every section is listed, closed), and the All settings box finds all of them. A front row
 --          lives in its section of the catalogue as before (one home); the gear just shows it first.
---   shown  when the page is useful (Cat:Useful): the left list shows the page only then; the search and the doors still reach it
---   minWidth (0.9.5) the least width of the page's own area it can be laid out for. A page rebuilt for the Narrow band says a small
+--   shown  when the page is useful (Cat:Useful): the left list shows the page only then; the search and the doors still reach it.
+--          "group" (Level together: in a group), "hunter", "plans" (Plans: while a plan of this character waits
+--          or runs, Panoply.Plans:InList)
+--   minWidth the least width of the page's own area it can be laid out for. A page rebuilt for the Narrow band says a small
 --          number and the window can then be dragged narrower while it shows (Menu:MinWidthFor); a page that does not say keeps 628.
---   nav    (0.9.5 phase 4A3) the section of the left list the page sits in: "play", "character", "account" or "setup" (Cat.NAV_SECTIONS).
+--   nav the section of the left list the page sits in: "play", "character", "account" or "setup" (Cat.NAV_SECTIONS).
 --          The player can move a page to another section in Edit pages (PanoplySuiteDB.menu.sections, Menu:SectionOf).
---   oldNames (0.9.5) the names the page had before (search words only: "hearth hall" still finds Muster; never shown).
--- The order inside each section is our (spec 05 section 1): Play: Home, Guide, Map, At your level, Level together. Character: Class
--- (Class & Spec merged into it in 0.9.5 phase 4H), Professions, Legacy. Account: Muster, Auctions. Setup: Field Kit, Unit frames, Profiles, Help.
+--   oldNames the names the page had before (search words only: "hearth hall" still finds Muster; never shown).
+-- The order inside each section is fixed, and Cat.ORDER below is that order in one list:
+-- Play: Home, Guide, Map, At your level, Farm, Level together. Character: Class (Class & Spec merged into it),
+-- Professions, Legacy. Account: Muster, Bags, Auctions, Plans. Setup: Field Kit, Unit frames, Profiles, Help.
 Cat.NAV_SECTIONS = {
   { key = "play", label = "Play" },
   { key = "character", label = "Character" },
   { key = "account", label = "Account" },
   { key = "setup", label = "Setup" },
 }
-Cat.PAGES = {
+-- The one order of every page Panoply Suite ships, by section as the left list reads. A page file that adds a
+-- page (Farm, Field Kit, Bags, Plans) only registers it (Cat:RegisterPage); where it goes comes from here, whatever order the files load
+-- in. Account: Muster, Bags (next to it: the bag window and the borders are its settings), Auctions, Plans.
+Cat.ORDER = {
+  -- Play
+  "home", "guide", "map", "atlevel", "farm", "partner",
+  -- Character
+  "class", "professions", "legacy",
+  -- Account
+  "hall", "bags", "auctions", "plans",
+  -- Setup (Field Kit's key is "misc"; Unit frames is not in this build but the code still knows it)
+  "misc", "frames", "profiles", "help",
+}
+
+-- Cat.PAGES: every registered page, in Cat.ORDER order (a key that is not in Cat.ORDER comes after them, in the order it registered).
+-- It stays one table for the whole session (many loops hold it), filled again in place by Cat:RegisterPage.
+Cat.PAGES = {}
+local registered = {}
+
+-- Adds a page once: a key that is already registered keeps its first page, which is returned. Returns the page now registered.
+function Cat:RegisterPage(page)
+  assert(type(page) == "table" and type(page.key) == "string" and page.key ~= "", "Catalog:RegisterPage needs a page with a key")
+  local have = self[page.key]
+  if type(have) == "table" and have.key == page.key then
+    for _, p in ipairs(registered) do if p == have then return have end end
+  end
+  self[page.key] = page
+  registered[#registered + 1] = page
+  local rank = {}
+  for i, k in ipairs(self.ORDER) do rank[k] = i end
+  if not rank[page.key] and Panoply.Debug then Panoply:Debug("catalog: page not in Cat.ORDER, put last", page.key) end
+  local sorted = {}
+  for i, p in ipairs(registered) do sorted[i] = { p = p, r = rank[p.key] or (#self.ORDER + i), i = i } end
+  table.sort(sorted, function(a, b) if a.r ~= b.r then return a.r < b.r end return a.i < b.i end)
+  local list = self.PAGES
+  for i = #list, 1, -1 do list[i] = nil end
+  for i, s in ipairs(sorted) do list[i] = s.p end
+  self.reg = nil
+  return page
+end
+
+local pages = {
   { key = "home", nav = "play", label = "Home", icon = "MenuHome", body = "Home",
     text = "What needs you now, in one place.",
     help = "What needs you now: your next step, what needs you, and a tile for each page. Each opens its page.",
-    -- 0.9.5 phase 4K (spec 05 section 3.2): which tiles show is still set here; homeBags and homeAuction keep their keys (the Bags and
+    -- Which tiles show is still set here; homeBags and homeAuction keep their keys (the Bags and
     -- Prices tiles now), homeLegacy and homeUpgrade are new. This session's tile is Field Kit's switch (homeSession).
     sections = {
       { key = "lines", title = "What Home shows", rows = { R("homeNext", "Show my next step"), R("homeNeeds", "Show what needs me"),
@@ -359,14 +403,14 @@ Cat.PAGES = {
   { key = "guide", nav = "play", label = "Guide", icon = "Leveling", body = "Guide",
     text = "Your next step, and the route to your goal.",
     help = "Your next step and the route to your goal.",
-    -- 0.9.5 phase 4K: the page has a Narrow band of its own now (spec 05 section 4.5): one column, the next 3 steps
+    -- The page has a Narrow band of its own now: one column, the next 3 steps
     minWidth = 440,
     front = { exact = { { "arrowScale", "Arrow" } },
       common = { "groupQuests", "autoExtendPlan", "arrowShown", "windowLocked", "hideInCombat", "toasts" } },
     sections = {
-      -- 0.9.7 (Nov 18 2026): the levelling styles are gone; Group quests has their row (its words are UI/Settings.lua's)
+      -- The levelling styles are gone; Group quests has their row (its words are UI/Settings.lua's)
       { key = "mode", title = "Group quests", rows = { R("groupQuests", "Group quests") } },
-      -- Nov 11 2026 ("turn planner off. use panoplyguide."): the written guides are the only leveling route, so the Leveling route row
+      -- The written guides are the only leveling route, so the Leveling route row
       -- (Written guides / Planner (fallback)) and Fix the route by itself (the planner re-planning by itself) are off this page. Their
       -- saved keys (routeSource, autoReplan) are kept as they are and change nothing.
       { key = "route", title = "Your route", rows = {
@@ -374,11 +418,11 @@ Cat.PAGES = {
           R("guideRouteSteps", "Steps in the route list"),
           R("dropOnReplan", "Offer to drop unused quests after Replan"),
           R("cleanupPopups", "Ask before cleaning up leftovers") } },
-      -- Nov 2026 (step 7): on WoW Forever the guide is PanoplyGuide's; this is the switch between its leveling guide and an added guide
+      -- On WoW Forever the guide is PanoplyGuide's; this is the switch between its leveling guide and an added guide
       { key = "source", title = "Guide source (WoW Forever)", exists = function() return Panoply.PanoplyGuideEngine ~= nil and Panoply.PanoplyGuideEngine:Present() end, rows = {
           R("guideSource", "Guide source"),
           readout("info:guideengine", function() return Panoply.PanoplyGuideEngine:Status() .. "\n" .. Panoply.PanoplyGuideEngine:Credits() end) } },
-      -- 0.9.4 (step 21): the party chat lines of the guide engine (WoW Forever): off unless turned on here (Engine/PanoplyGuideVoice.lua)
+      -- The party chat lines of the guide engine (WoW Forever): off unless turned on here (Engine/PanoplyGuideVoice.lua)
       { key = "partychat", title = "Party chat", exists = function() return Panoply.PanoplyGuideEngine ~= nil and Panoply.PanoplyGuideEngine:Present() end, rows = {
           R("partyQuestChat", "Tell my party about my quest progress") } },
       { key = "fastest", title = "Fastest way there", rows = {
@@ -388,7 +432,7 @@ Cat.PAGES = {
       { key = "trail", title = "Trail",
         text = "How the trail looks on each map (size, spacing, opacity, style, colour): Map page > Look of the map.",
         rows = { R("trailWorldMap", "On the world map"), R("trailMinimap", "On the minimap"), R("trailAnimate", "Let the dots drift") } },
-      -- 0.9.7: "Time to level from" is hidden: the time to your next level comes from your own pace, and the plan's estimate it
+      -- "Time to level from" is hidden: the time to your next level comes from your own pace, and the plan's estimate it
       -- offered is not there with the guide engine. The row keeps its home (Reset this page still puts it back to your own pace).
       { key = "trips", title = "Trip times",
         rows = { R("tripShown", "Trip time under the guide window"), R("paceShown", "Time to your next level"),
@@ -421,7 +465,7 @@ Cat.PAGES = {
           btn("action:trackerResetPos", "Move the tracker back", "Back to the default spot.", function() Panoply.QuestTracker:ResetPosition() end) } },
       { key = "together", title = "Level together", rows = {
           { type = "custom", id = "syncPartner", label = "Who your partner is", build = partnerRow },
-          -- 0.9.7: the Level together switch is partyShare (UI/Settings.lua SUI.partyRows); "Share one route" went with the old sync
+          -- The Level together switch is partyShare (UI/Settings.lua SUI.partyRows); "Share one route" went with the old sync
           R("partyShare", "Level together"), R("syncWaitForPartner", "Wait for my partner"),
           btn("action:openPartner", "Open the partner view", "Where your partner is, and Sync now.", function() Panoply.Menu:Open("partner") end) } },
     } },
@@ -429,12 +473,12 @@ Cat.PAGES = {
   { key = "map", nav = "play", label = "Map", icon = "Map", body = "Map",
     text = "Go to, what the map shows, your trip, waypoints and saved spots.",
     help = "The map's toolbar, zone connections, quest icons, gathering spots, waypoints, and how everything on the maps looks.",
-    -- Step 2 D: the gear opens with the Look of the map (size, opacity, spacing, style and colour of everything drawn on the world map and
+    -- The gear opens with the Look of the map (size, opacity, spacing, style and colour of everything drawn on the world map and
     -- the minimap, with a live preview) and spans the page; the on / off rows of the icons and spots are under More settings
     gearWide = true,
     front = { panel = "look" },
     sections = {
-      -- Step 2 E: the Map module (UI/../Modules/Map). Its own On / Off switch is the head of this section (the Map page is four modules' page,
+      -- The Map module (UI/../Modules/Map). Its own On / Off switch is the head of this section (the Map page is four modules' page,
       -- so the page header has no switch of its own: the Look of the map and the quest icons would still be there with it off).
       { key = "maptools", title = "Map tools", module = "map",
         text = "The toolbar on the world map, follow my zone, the dimmer and the map window.",
@@ -463,14 +507,14 @@ Cat.PAGES = {
           mapRow("placeVAmmo", "Ammunition"), mapRow("placeVFood", "Food and drink"), mapRow("placeVPoison", "Poisons"),
           mapRow("placeAnvil", "Anvils"), mapRow("placeForge", "Forges"),
           mapRow("placeRare", "Rare creatures"), mapRow("rareAlert", "Tell me when a rare creature is near"), mapRow("placeCamp", "Camp sites"),
-          -- 0.9.5 phase 4K (spec 05b 1.4): the kinds other pages feed, shown only where they mean something (Map.lua M.KindOK)
+          -- The kinds other pages feed, shown only where they mean something (Map.lua M.KindOK)
           mapRow("placeBeastTame", "Beasts to tame", { only = function() return mapOn() and Panoply.Map.KindOK("placeBeastTame") end }),
           mapRow("placeBlueprint", "Blueprint sources", { only = function() return mapOn() and Panoply.Map.KindOK("placeBlueprint") end }),
           mapRow("placeTradeCamp", "Trade camps", { only = function() return mapOn() and Panoply.Map.KindOK("placeTradeCamp") end }),
           mapRow("placeDeath", "Where I died"), mapRow("placeMinimap", "Places on the minimap"),
           btn("action:goTo", "Open Go to", "Search for a place, save favourites, set a Home and chain stops.",
             function() if Panoply.Map and Panoply.Map.Navigate then Panoply.Map.Navigate:Toggle() end end) } },
-      -- 0.9.5 phase 4G (queue item 1): the player's own map favorites (Modules/Map/Favorites.lua): where they show, their names and their
+      -- The player's own map favorites (Modules/Map/Favorites.lua): where they show, their names and their
       -- size on each map; which types show and Only mine are in the Favorites window itself. (Their size is here, not in the Look of the
       -- map: a tenth thing there would not fit the gear's view at 1.3x text.)
       { key = "mapfavs", title = "Map favorites", exists = function() return Panoply.Modules.byKey.map ~= nil end,
@@ -493,15 +537,15 @@ Cat.PAGES = {
       { key = "waypoints", title = "Waypoints", module = "waypoints", rows = {
           R("wayMapClick", "Ctrl-right-click the map to set one"), R("waySlash", "The /way command"),
           btn("action:wayList", "Open the waypoint list", "Your waypoints, and the arrow follows them.", function() Panoply.Waypoints:Toggle() end) } },
-      -- 0.7.3.7 ("Fix every size slider"): each thing drawn on a map has its own World map and Minimap controls (nothing shares a
-      -- slider). Step 2 D: "Look of the map" holds them all (and the Hollow rings switch, now the Icon / Ring style of the gathering spots
+      -- Each thing drawn on a map has its own World map and Minimap controls (nothing shares a
+      -- slider). "Look of the map" holds them all (and the Hollow rings switch, now the Icon / Ring style of the gathering spots
       -- on the minimap). A thing of a module that is off or not in this build is left out.
       { key = "look", title = "Look of the map", dynamic = true, panel = true,
         text = "How each thing looks on the world map and on the minimap. 100% is how it always looked.",
         rows = Cat.LookRows() },
     } },
 
-  -- 0.8.4: the class pages (Modules/ClassPages). 0.9.5 phase 4H (docs/specs/page-redesigns-03-class.md): Class & Spec ("Talents & spells")
+  -- The class pages (Modules/ClassPages). Class & Spec ("Talents & spells")
   -- and the Class Guide are ONE page, "Class": its header holds the plan and "Written for", its tabs are Overview, Talents, Spells,
   -- How to play, Gear and Pet. The old names are search words; the old page key "classspec" opens this page (Menu.ALIAS). Its gear
   -- holds what Class & Spec's held (talents and the trainer); its On switch is Talents & spells (the text tabs work with it off).
@@ -524,37 +568,34 @@ Cat.PAGES = {
           readout("info:specSource", function() return Panoply.SpecTrainer:SettingsSourceText() end) } },
     } },
 
-  -- 0.9.1 (11 Nov 2026: "why a diff page for hunters? Should be in the class page"): the hunter's pet has no page of its own in
+  -- The hunter's pet has no page of its own in
   -- this list. It is the Pet tab of the Hunter's Class Guide (Modules/ClassPages, Modules/HunterPet/Panel.lua), one tab on that
   -- page's one row, with Families, Planner, To tame and Training points as closed sections inside it.
 
-  -- 0.8.4: At your level (Modules/AtLevel): the dungeons in range, the upgrades by slot, the class quest and the trainer, for the
-  -- level you are now. Nothing to set, so no gear. 0.9.5 phase 4D: rebuilt for the Narrow band, so the window may go narrower.
+  -- At your level (Modules/AtLevel): the dungeons in range, the upgrades by slot, the class quest and the trainer, for the
+  -- level you are now. Nothing to set, so no gear. Rebuilt for the Narrow band, so the window may go narrower.
   { key = "atlevel", nav = "play", label = "At your level", icon = "MenuAtLevel", body = "AtLevel",
     minWidth = 420,
     text = "Dungeons, gear and class quests for the level you are now.",
     help = "What you can do at your level: dungeons in range, the best upgrade for each slot, and your class quest and trainer.",
     sections = {} },
 
-  -- 0.9.5 phase 4I (spec 02): its own icon, and the old name and the plain words still find it. Drawn for the Narrow band too.
+  -- Its own icon, and the old name and the plain words still find it. Drawn for the Narrow band too.
   { key = "hall", nav = "account", oldNames = "hearth hall alts characters", label = "Muster", icon = "MenuMuster", body = "Hall", module = "alts",
     minWidth = 420,
     text = "Your characters, with their gold, bags, bank, mail and gear.",
-    help = "All your characters with their gold, bags, bank, mail, gear and professions, and your bag windows.",
-    front = { common = { "bagReplaceDefault", "bagTooltipCounts", "glowStrength", "hallMail" } },
+    help = "All your characters with their gold, bags, bank, mail, gear and professions.",
+    front = { common = { "hallMail" } },
     sections = {
       { key = "hall", title = "Muster", rows = { R("hallPlayed", "Ask the game for my played time at login"),
           R("hallMail", "Remember what is in my mailbox when I open it"), R("hallRestGuess", "Estimate rested XP for characters that are offline"),
           R("hallMailDays", "Warn about mail this many days before it runs out") } },
-      -- moved here from the Bags page, which the one-window menu does not have (Nov 3): same keys, same module switches
-      { key = "bags", title = "Bag window", module = "bags", rows = { R("bagReplaceDefault", "Open these instead of the game's bags"), R("bagDragDrop", "Drag and drop items"),
-          R("bagTooltipCounts", "Item counts in tooltips"),
-          btn("action:openBags", "Open my bags", "All your bags in one window (the B key does the same).", function() if Panoply.Bags then Panoply.Bags:Toggle("bags") end end) },
-        advanced = { R("bagColumns", "Bag columns"), R("bankColumns", "Bank columns") } },
-      { key = "borders", title = "Item quality borders", module = "glow", rows = {
-          R("glowStrength", "Border strength"), R("glowPoor", "Grey items too"), R("glowDefaultFrames", "In the game's own windows too"),
-          R("glowBadges", "Quest ! and junk coin badges") } },
-      -- 0.9.5 phase 4F (spec 01 5.3): repair and selling moved to Field Kit's "At the vendor" (UI/Misc.lua), with the same saved keys;
+      -- The bag window and the item quality borders moved to the Bags page (Modules/Bags/Page.lua), with the same saved keys;
+      -- Muster keeps one link to them
+      { key = "bagslink", title = "Bag window and item borders", exists = function() return Panoply.Modules.byKey.bags ~= nil end, rows = {
+          btn("action:bagSettings", "Window and border settings", "The bag window, item borders and Upgrade Hints are on the Bags page. Opens them; Back returns here.",
+            function() Panoply.Menu:OpenGear("bags", "bags") end) } },
+      -- Repair and selling moved to Field Kit's "At the vendor" (UI/Misc.lua), with the same saved keys;
       -- Muster keeps one link to them
       { key = "vendorlink", title = "At the vendor", exists = function() return Panoply.Modules.byKey.merchant ~= nil end, rows = {
           btn("action:vendorSettings", "Vendor settings: Field Kit", "Repair, selling grey items and restock are on the Field Kit page. Opens them; Back returns here.",
@@ -562,8 +603,8 @@ Cat.PAGES = {
     },
     controls = { { key = "hallSort", label = "Sort characters by", tip = "Level, name, gold, played or last seen. The Sort button on this page changes it." } } },
 
-  -- 0.9.5 phase 4E: the page shows the data itself (Prices, Upgrades, History; Modules/Auctions/View.lua) and is drawn for the Narrow
-  -- band too, so the window may go narrower. "trade window" still finds it (it was called that until 0.9.5).
+  -- The page shows the data itself (Prices, Upgrades, History; Modules/Auctions/View.lua) and is drawn for the Narrow
+  -- band too, so the window may go narrower. "trade window" still finds it (its old name).
   { key = "auctions", nav = "account", oldNames = "trade window trade", label = "Auctions", icon = "MenuAuctions", body = "Auctions", module = "auctions",
     minWidth = 420,
     text = "Prices from your last scan, gear upgrades on the auction house, and your auction history.",
@@ -578,7 +619,7 @@ Cat.PAGES = {
       { key = "prices", title = "Prices", rows = { R("tooltipVendor", "Vendor price in tooltips"), R("tooltipAuction", "Auction price in tooltips"),
           R("priceSource", "Prices come from"),
           R("profAuctionCost", "Material costs in the profession window") } },
-      -- Step 2 F: what Panoply Suite keeps of the auction house, how much room it takes, and the two Forget buttons (Modules/Auctions/Record.lua,
+      -- What Panoply Suite keeps of the auction house, how much room it takes, and the two Forget buttons (Modules/Auctions/Record.lua,
       -- loaded after this file: the rows are built when the gear opens)
       { key = "record", title = "Saved auctions",
         text = "The last scan, and what you listed, bought and sold, are kept on this computer only, at most 8 MB. Over 8 MB, old scans and prices older than 14 days go first, and your own history only for characters not played for 90 days. If it is still over, nothing more is deleted: the size below says so, and the Forget buttons free space.",
@@ -594,9 +635,9 @@ Cat.PAGES = {
   { key = "professions", nav = "character", label = "Professions", icon = "Professions", body = "Professions", module = "profwindow",
     text = "Your professions: next step, shopping list and plans.",
     help = "Your professions: next step, shopping list and plans.",
-    -- 0.9.6 phase K (Nov 17 2026: "yes, always show professions with a starter guide"): always in the left list, on Classic and
+    -- Always in the left list, on Classic and
     -- WoW Forever, whatever the character has learned. With nothing learned the page is a starter guide (UI/ProfPage.lua).
-    -- 0.9.5 phase 4B: rebuilt for the Narrow band (one column under 560), so the window may go narrower while it shows
+    -- Rebuilt for the Narrow band (one column under 560), so the window may go narrower while it shows
     minWidth = 420,
     front = { common = { "profGuide", "profStrategy", "profTracker", "profOverride", "profBlizzardToo", "profWindowLocked" } },
     sections = {
@@ -609,10 +650,10 @@ Cat.PAGES = {
             function() Panoply.ProfWindow:ResetPosition() end) } },
     } },
 
-  -- 0.8.4: Forever Legacy (Modules/Legacy): the account's challenges, this character's 16 perk points and the account rewards.
+  -- Forever Legacy (Modules/Legacy): the account's challenges, this character's 16 perk points and the account rewards.
   -- WoW Forever only: Classic Era has no Legacy system, so the page does not exist there.
   { key = "legacy", nav = "character", oldNames = "forever legacy", label = "Legacy", icon = "MenuLegacy", body = "Legacy", exists = function() return C.IsForever() end,
-    -- 0.9.5 phase 4C: rebuilt for the Narrow band (the strip in two lines, the tabs as a dropdown), so the window may go narrower
+    -- Rebuilt for the Narrow band (the strip in two lines, the tabs as a dropdown), so the window may go narrower
     minWidth = 420,
     text = "Legacy challenges, your perk points and the account rewards.",
     help = "Count your Legacy challenges, plan this character's 16 perk points, and see the account rewards.",
@@ -629,10 +670,10 @@ Cat.PAGES = {
     front = { common = { "syncPartner", "partyShare", "syncWaitForPartner" } },
     sections = {} },
 
-  -- 0.9.5 (spec 1.5): the size of every Panoply Suite window is one setting for the whole suite, so it is no longer a slider in
+  -- The size of every Panoply Suite window is one setting for the whole suite, so it is no longer a slider in
   -- every page's settings: its one home is here (a profile holds it), and the Small / Normal / Large choice in each page's header
   -- still sets it. (Phase 4F puts the slider on the row of the profile in use.)
-  -- 0.9.5 phase 4F: the page is drawn for the Narrow band too (spec 01 6.3), so the window may go narrower while it shows
+  -- The page is drawn for the Narrow band too, so the window may go narrower while it shows
   { key = "profiles", nav = "setup", label = "Profiles", icon = "Modules", body = "Profiles", noSize = true, minWidth = 420,
     text = "Save your settings under a name. Each character picks the profile it uses.",
     help = "Save your settings under a name, and give them to your other characters.",
@@ -643,7 +684,7 @@ Cat.PAGES = {
 
   { key = "help", nav = "setup", label = "Help", icon = "Help", body = "Help", noSize = true,
     text = "Get started, tips for every page, commands and problems.",
-    -- 0.9.5 phase 4L (spec 06 section 2): the ? says what Help's gear holds, so no body line has to
+    -- The ? says what Help's gear holds, so no body line has to
     help = "Search help, tips for every page, commands and problems. Gear: icons, minimap button, reports, Reset.",
     front = { common = { "iconStyle", "minimapButton", "send", "captureErrors" } },
     sections = {
@@ -652,7 +693,7 @@ Cat.PAGES = {
       { key = "reports", title = "Reports and privacy", rows = {
           R("send", Panoply.Sharing.SETTING), R("captureErrors", "Note Panoply Suite errors"),
           R("chatNotice", "Tell me once per session in chat"),
-          -- Nov 18 2026 (easier report access): the report window from the Settings too
+          -- Easier report access: the report window from the Settings too
           btn("action:reportOpen", "Report a problem / Feedback", "Opens the report window: tell us what is wrong, or share an idea.",
             function() Panoply.ReportWindow:Open({ general = true }) end),
           btn("action:reportsClear", "Clear saved reports", "Removes every saved report and noted problem from this computer.", function() Panoply.Reports:ClearAll() Panoply:Print("Saved reports and noted problems were cleared from this computer.") end) },
@@ -667,10 +708,11 @@ Cat.PAGES = {
     } },
 }
 
--- A page with a view of its own that is not in the left list (none today: Level together became a page of its own in Step 2 B).
+-- A page with a view of its own that is not in the left list (none today: Level together is a page of its own).
 Cat.VIEWS = {}
 
-for _, p in ipairs(Cat.PAGES) do Cat[p.key] = p end
+-- the pages above register like every other page (this also sets Cat[key] for each)
+for _, p in ipairs(pages) do Cat:RegisterPage(p) end
 
 -------------------------------------------------------------------------------
 -- What exists in this build
@@ -696,7 +738,7 @@ end
 
 function Cat:PageExists(page)
   if page.hunterOnly then return self.IsHunter() end
-  if page.exists and not page.exists() then return false end   -- 0.8.4: a page of one game only (Forever Legacy)
+  if page.exists and not page.exists() then return false end   -- A page of one game only (Forever Legacy)
   if page.module and not moduleHere(page.module) then
     if page.moduleOptional then return #self:Sections(page) > 0 end
     return false
@@ -712,14 +754,17 @@ function Cat:Existing()
   return out
 end
 
--- Step 2 B: a page is in the left list only when it is useful: Level together while in a group. Every other page is always there
--- (0.9.6 phase K: Professions too, also before anything is learned; it no longer comes and goes). A page that is not useful yet is
+-- A page is in the left list only when it is useful: Level together while in a group, Plans while a plan needs it.
+-- Every other page is always there
+-- (Professions too, also before anything is learned; it no longer comes and goes). A page that is not useful yet is
 -- still reached by the search, the slash commands and the pages' own links; it is only left out of the list.
 function Cat:Useful(page)
   local k = page.shown
   if not k then return true end
   if k == "hunter" then return self.IsHunter() end
   if k == "group" then return Panoply.Compat.InGroup() and true or false end
+  -- Plans while a plan of this character waits, runs, is paused or held
+  if k == "plans" then local P = Panoply.Plans return P ~= nil and P.InList ~= nil and P:InList() or false end
   return true
 end
 
@@ -752,7 +797,7 @@ function Cat:SectionRows(sec, advanced, skipFront, all)
 end
 
 -------------------------------------------------------------------------------
--- The front of a gear (Step 2 B): the exact sizes, then the 5 or 6 common settings
+-- The front of a gear: the exact sizes, then the 5 or 6 common settings
 -------------------------------------------------------------------------------
 local function specKeyOf(spec)
   if type(spec) == "string" then return spec end
@@ -809,7 +854,7 @@ function Cat:FrontKeys(page)
   for _, which in ipairs({ "exact", "common" }) do
     for _, entry in ipairs(page.front and page.front[which] or {}) do keys[specKeyOf(entry)] = true end
   end
-  -- Step 2 D: the rows of the page's panel section (the Look of the map) are in the front, drawn by the panel
+  -- The rows of the page's panel section (the Look of the map) are in the front, drawn by the panel
   for _, sec in ipairs(page.sections or {}) do
     if sec.panel then for _, spec in ipairs(specs(sec, false)) do keys[specKeyOf(spec)] = true end end
   end
@@ -1017,7 +1062,7 @@ function Cat:ResetPage(page)
     elseif it.set then it.set(it.default); n = n + 1
     else Panoply:SetOption(it.key, it.default); n = n + 1 end
   end
-  -- Step 20 (0.9.4): the page's remembered tab and open sections go too (UI/Kit.lua); they are not settings, so n does not count them
+  -- The page's remembered tab and open sections go too (UI/Kit.lua); they are not settings, so n does not count them
   if Panoply.Kit and page and page.key then Panoply.Kit.ResetState(page.key) end
   return n
 end

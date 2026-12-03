@@ -4,10 +4,10 @@
 --   Icons.lua      info icons (dungeon and raid entrances, graveyards) and connections (zone exits, boats, zeppelins, the tram,
 --                  portals, flight points known and not seen yet)
 --   Instances.lua  the instance map window: every dungeon and raid, facts, floor plan, numbered bosses
--- Written from plain public feature descriptions (MATCH-LIST.md: map add-on and instance-map add-on
+-- Written from plain public feature descriptions (map add-on and instance-map add-on
 -- sections) and the game's own data. No code, art or data of any other add-on was read or used.
 --
--- Rules this module keeps (SPEC 19.3 taint notes, CLAUDE.md hard rules 2, 3, 7):
+-- Rules this module keeps:
 --   * It never replaces a game function. The game's world map is only followed with hooksecurefunc /
 --     HookScript, and our own frames are children of it (the same way Trail and Quest icons draw).
 --   * Nothing here touches the game's map window in combat; changes wait for PLAYER_REGEN_ENABLED.
@@ -29,7 +29,7 @@ local M = Panoply.Modules:Register({
     -- Info icons (how big, how solid and what colour: Map page > Look of the map > Info icons)
     mapEntrances = true,         -- dungeon and raid entrances
     mapGraves = false,           -- graveyards (spirit healers)
-    -- Connections (Step 2 item E; how big, how solid, names and colour: Look of the map > Connections)
+    -- Connections (how big, how solid, names and colour: Look of the map > Connections)
     mapExits = true,             -- an arrow chip where a road leaves the zone, with the next zone's name and level range
     mapBoats = true,             -- boats
     mapZeppelins = true,         -- zeppelins
@@ -48,13 +48,13 @@ Panoply.Map = M
 -- menu on the map toolbar (Bar.lua) and the Map page's Places section (UI/Catalog.lua) read and write, so the two cannot disagree. How big,
 -- how solid and what colour they are is the Look of the map's "Places" (below). `dest` is how the Go to window names the nearest one,
 -- `icon` the game's own tracking icon drawn for it (Interface\Minimap\Tracking\<icon>: UNVERIFIED in a real client), `alias` extra words
--- the search matches. Trainers and services are on, vendors and stations off (cities get too busy). Outdoors (0.8.4): rare creatures on,
+-- the search matches. Trainers and services are on, vendors and stations off (cities get too busy). Outdoors: rare creatures on,
 -- camp sites off (a zone has dozens of fires).
 M.PLACE_GROUPS = {
   { id = "trainers", head = "TRAINERS" }, { id = "services", head = "SERVICES" },
   { id = "vendors", head = "VENDORS" }, { id = "stations", head = "STATIONS" },
-  { id = "outdoors", head = "OUTDOORS" },      -- 0.8.4 map extras: rare creatures and camp sites (Extras.lua)
-  { id = "yours", head = "FROM YOUR PAGES" },  -- 0.9.5 phase 4K (spec 05b 1.4): places other pages of Panoply Suite know (Places.lua P.DYNAMIC)
+  { id = "outdoors", head = "OUTDOORS" },      -- map extras: rare creatures and camp sites (Extras.lua)
+  { id = "yours", head = "FROM YOUR PAGES" },  -- places other pages of Panoply Suite know (Places.lua P.DYNAMIC)
 }
 M.PLACE_TYPES = {
   { key = "placeTrainClass", group = "trainers", label = "Class trainers", default = true, icon = "Class", dest = "Class trainer",
@@ -101,14 +101,14 @@ M.PLACE_TYPES = {
     tip = "Anvils, for Blacksmithing and Engineering." },
   { key = "placeForge", group = "stations", label = "Forges", default = false, icon = "Repair", dest = "Forge",
     tip = "Forges, for smelting ore and for Blacksmithing." },
-  -- 0.8.4 map extras (Extras.lua, Rares.lua). `tex` is a whole texture path of the game's own (UNVERIFIED in a real client, like `icon`).
+  -- Map extras (Extras.lua, Rares.lua). `tex` is a whole texture path of the game's own (UNVERIFIED in a real client, like `icon`).
   { key = "placeRare", group = "outdoors", label = "Rare creatures", default = true, icon = "Class", dest = "Rare creature", alias = "rares rare spawn",
     tex = "Interface\\TargetingFrame\\UI-TargetingFrame-Skull",
     tip = "Where each rare creature of the zone can appear. Hover one for its level and when you last saw it." },
   { key = "placeCamp", group = "outdoors", label = "Camp sites", default = false, icon = "Food", dest = "Camp site", alias = "campfire camp fire cooking fire cook",
     tex = "Interface\\Icons\\Spell_Fire_Fire",
     tip = "Camp sites: fires you can cook at, so you need not light your own. Fires that stand together are one camp." },
-  -- 0.9.5 phase 4K (spec 05b 1.4): four kinds fed by other pages, not by the world database's NPC table (Places.lua P.DYNAMIC says
+  -- Four kinds fed by other pages, not by the world database's NPC table (Places.lua P.DYNAMIC says
   -- where each one's places come from). `only` hides a kind where it means nothing (a kind that is hidden draws nothing, is not in the
   -- Places menu and not on the Map page). `slot` is the icon slot (UI/KitParts.lua); `tex` the picture when the slot resolves to nothing.
   { key = "placeBeastTame", group = "yours", label = "Beasts to tame", default = true, dest = "Beast to tame", alias = "tame pet beast hunter",
@@ -136,7 +136,7 @@ function M.KindOK(t)
   if t.only then local ok, v = pcall(t.only) return ok and v and true or false end
   return true
 end
--- the icon slots of the fed kinds (spec 05 section 7, icon.layer.*): Panoply's theme has no drawing for them, so each is the game's own
+-- the icon slots of the fed kinds (icon.layer.*): Panoply's theme has no drawing for them, so each is the game's own
 -- picture (the kind's `tex`), listed by Kit.IconReport like every other slot
 if Panoply.Kit and Panoply.Kit.RegisterIcon then
   for _, t in ipairs(M.PLACE_TYPES) do
@@ -150,7 +150,7 @@ for _, t in ipairs(M.PLACE_TYPES) do
 end
 -- the class trainers: your own class's only, or every class's
 Panoply.defaults.account.placeClassAll = false
--- 0.9.5 phase 4K (spec 05b 1.3 Display): the places on the minimap, all kinds together (new key; on, as before)
+-- Spec 05b 1.3 Display: the places on the minimap, all kinds together (new key; on, as before)
 Panoply.defaults.account.placeMinimap = true
 M.PLACE_KEYS = {}
 for _, t in ipairs(M.PLACE_TYPES) do M.PLACE_KEYS[#M.PLACE_KEYS + 1] = t.key end
@@ -249,9 +249,9 @@ function M:MarkLevel(layerLevel)
   return math.max(layerLevel or 1, trail - 2)
 end
 
--- The one hand-off from a map icon or the instance window to the arrow: a waypoint (the Waypoints
+-- The one way from a map icon or the instance window to the arrow: a waypoint (the Waypoints
 -- module), or the arrow itself; the route plans to it either way. Nothing else happens.
--- src (0.9.5 phase 4K): the Map page's waypoint group (Waypoints.lua W.GROUPS); none = Mine
+-- src: the Map page's waypoint group (Waypoints.lua W.GROUPS); none = Mine
 function M:PointAt(map, x, y, label, src)
   local Way = Panoply.Waypoints
   local done = false
@@ -347,9 +347,9 @@ function M:Disable()
   if self.Instances then self.Instances:Disable() end
 end
 
--- Info icons and Connections (Step 2 item E) are two things of the Look of the map (Map page, Core/Look.lua): how big, how solid and what
+-- Info icons and Connections are two things of the Look of the map (Map page, Core/Look.lua): how big, how solid and what
 -- colour they are on the world map, and for Connections whether their names show all the time or only on hover. The minimap does not draw
--- them (our decision 10), so each has a World map column only. The preview in the gear is drawn by Icons.lua from the same numbers.
+-- them, so each has a World map column only. The preview in the gear is drawn by Icons.lua from the same numbers.
 Panoply.Look.AddThing({ id = "info", prefix = "info", name = "Info icons", short = "Info icons", module = "map", maps = { "wm" },
   words = "info icons dungeon raid entrances door instance spirit healer graveyard graveyards",
   controls = { wm = { "size", "alpha", "colour" } },
@@ -416,7 +416,7 @@ M.options = {
   { type = "check", key = "mapExits", label = "Zone exits", tip = "On a zone map, an arrow where a road leaves the zone, with the next zone's name and its level range." },
   { type = "check", key = "mapBoats", label = "Boats", tip = "A dock icon at every stop of every boat, with where it goes. Hover one to see the way to the other end." },
   { type = "check", key = "mapZeppelins", label = "Zeppelins", tip = "A tower icon at both ends of every zeppelin, with where it goes. Hover one to see the way to the other end." },
-  { type = "check", key = "mapBoatTimer", label = "Boat and zeppelin countdown", tip = "Counts down to the next boat or zeppelin at its docks on the world map and minimap, once one is seen arriving." },
+  { type = "check", key = "mapBoatTimer", label = "Boat and zeppelin countdown", tip = "Counts down to the next boat or zeppelin at its docks on the world map and minimap. Type /pboats for every route." },
   { type = "check", key = "mapTram", label = "Trams", tip = "The Deeprun Tram's two ends, in Stormwind and Ironforge." },
   { type = "check", key = "mapPortals", label = "Portals", tip = "The portals between Rut'theran Village and Darnassus, at both ends." },
   { type = "check", key = "mapFlight", label = "Flight points you know", tip = "The flight masters whose flight path Panoply Suite has seen on your list. Hover one to see its flights." },

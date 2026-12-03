@@ -1631,7 +1631,7 @@ PD["Blacksmithing"] = {
       recipeName = "Plans: Golden Scale Shoulders",
       source = "drop",
       fee = 3400,
-      droppedBy = { "Torn Fin Oracle" },
+      droppedBy = {  },
     },
     {
       id = 3493,
@@ -1890,7 +1890,7 @@ PD["Blacksmithing"] = {
       recipeName = "Plans: Searing Golden Blade",
       source = "drop",
       fee = 3800,
-      droppedBy = { "Torn Fin Tidehunter" },
+      droppedBy = {  },
     },
     {
       id = 7224,

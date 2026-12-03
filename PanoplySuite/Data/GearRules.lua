@@ -1,4 +1,4 @@
--- Panoply Suite gear engine, data 2 of 2: what each class can wear and wield (docs/specs/page-redesigns-04-gear-engine.md 2.3).
+-- Panoply Suite gear engine, data 2 of 2: what each class can wear and wield.
 -- DATA ONLY: numbers and names, no code that runs in the game. Raise `version` when a rule changes, so what the engine worked
 -- out before is thrown away.
 --

@@ -1,4 +1,4 @@
--- Spec & Trainer: the Trainer Helper panel beside the game's trainer window (SPEC 22.6).
+-- Spec & Trainer: the Trainer Helper panel beside the game's trainer window.
 --
 -- Blizzard policy: learning a spell is the player's action. The ONLY call to BuyTrainerService in
 -- Panoply Suite is ST:Learn below, reached only from a Learn / "Learn next" button's OnClick: one
@@ -29,7 +29,7 @@ function ST:ReadTrainer()
       out[#out + 1] = { index = i, name = name, rank = rank or "", cost = cost or 0,
                         icon = _G.GetTrainerServiceIcon and GetTrainerServiceIcon(i) or nil, level = lvl }
       offered[name .. "|" .. (rank or "")] = true
-      -- the real price for "away from the trainer" sums (SPEC 22.6.3)
+      -- the real price for "away from the trainer" sums
       if seen then seen[name .. "|" .. (rank or "")] = { cost = cost or 0, level = lvl } end
     end
   end
@@ -136,7 +136,7 @@ function ST:PanelAnchor(f)
   else f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 392, -104) end
 end
 
--- 0.9.5 phase 16 (our bug, 2026-11-15: it would not close until /reload). The panel closes with its own close button, with Esc and
+-- The panel closes with its own close button, with Esc and
 -- when the trainer window closes (TRAINER_CLOSED, the game's trainer frame hiding, or the interaction manager saying the trainer
 -- is gone). Once the player has closed it, nothing opens it again during that visit: only the next TRAINER_SHOW does.
 function ST:PanelFrame()
@@ -192,7 +192,7 @@ function ST:HookTrainerFrame()
   end)
 end
 
--- Builds the class panel from the live trainer (docs/step2/ABC-SPEC.md C-03). Returns the frame.
+-- Builds the class panel from the live trainer. Returns the frame.
 --   Buy now           what your plan says to buy now: a tick, the icon, the name and rank, the price and a Learn button (one click, one
 --                     spell). After a click the row says Learned.
 --   Optional          spells your plan leaves to you (a Learn button too)
@@ -216,7 +216,7 @@ function ST:ShowClassPanel()
   self.panelKind = "class"
   local planName = plan and self:ShownName(plan.name) or "none"
   if from == "talents" then planName = planName .. " (from your talents)" end
-  -- 0.9.9.4: the spells named for the build they come from ("Spells for your Survival leveling build"), and its card
+  -- The spells named for the build they come from ("Spells for your Survival leveling build"), and its card
   local buildWords, build = self:BuildWords()
   local noun = (build and build.source == "public") and "build" or "plan"
   local headSub = (build and build.source == "public") and ("Spells for " .. buildWords .. ".") or ("Plan: " .. planName .. ".")
@@ -326,7 +326,7 @@ function ST:PanelMaxH()
 end
 
 -------------------------------------------------------------------------------
--- Profession trainer: your plan's recipes first (SPEC 22.6.2)
+-- Profession trainer: your plan's recipes first
 -------------------------------------------------------------------------------
 function ST:WhichProfession(services)
   local PD = Panoply.ProfData

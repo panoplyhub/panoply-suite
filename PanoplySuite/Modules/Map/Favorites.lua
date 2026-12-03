@@ -1,12 +1,12 @@
--- Map module, MAP FAVORITES (0.9.5 phase 4G, queue item 1): the places a player marks for themselves, with a type, a note and an icon,
+-- Map module, MAP FAVORITES: the places a player marks for themselves, with a type, a note and an icon,
 -- shown as pins on the world map and the minimap and listed in the Favorites window (FavWindow.lua), opened from the map's Places menu.
 --   * Kept in a NEW saved variable of its own, PanoplySuiteFavoritesDB (per account, shared by every character): { version = 1, nextId,
 --     list = { { id, name, type, prof, note, icon, map, x, y, by, at, from } }, hide = { [type] = true }, migrated = { spots, chars } }.
 --     No other saved variable is renamed or changed. Each favorite remembers who saved it (by = "Name-Realm"), so a character can show
 --     only its own (Panoply.cdb.mapFavOnlyMine, per character).
 --   * Migration, once, without deleting anything: the starred Saved spots (PanoplySuiteSpotsDB, account) and this character's Go to
---     Favourites (Panoply.cdb.placesFav) that have a position are COPIED in. Both old lists keep their data and their own sections, as we
---     decided on 2026-11-14 (favorites stay separate); each copy says where it came from (from = "spot:<id>" or "goto").
+--     Favourites (Panoply.cdb.placesFav) that have a position are COPIED in. Both old lists keep their data and their own sections
+--     (favorites stay separate); each copy says where it came from (from = "spot:<id>" or "goto").
 --   * Types: Vendor, Trainer (with a profession), Rare / hidden monster, Hidden spot, Treasure, Herb / ore node, Quest giver, Flight
 --     master, Inn, Repair, Mailbox, Custom. The icon defaults from the type (a trainer of a profession gets that profession's icon) and
 --     the player can pick any other. Every icon is a texture that ships with the game, named by its path; no art is shipped or copied.
@@ -753,6 +753,7 @@ function F:MinimapRefresh()
           used = used + 1
           local p = self.mmPins[used]
           if not p then p = self:NewPin(mm, true) self.mmPins[used] = p end
+          Panoply.Trail.OverMiniTrail(p, mm)   -- (over the farm trail's dots)
           self:StylePin(p, c.f, "mm", mmPx)
           p:SetAlpha(ca)
           p:ClearAllPoints()

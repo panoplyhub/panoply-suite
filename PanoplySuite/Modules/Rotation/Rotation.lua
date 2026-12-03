@@ -1,6 +1,6 @@
 -- Spell-name and spellbook helpers for the class pages' Rotation sequencer (Modules/ClassPages/Sequencer.lua), READ-ONLY.
 --
--- 0.9.4 (next): the old Rotation panel is GONE (14 Nov 2026: "Remove it"). That was a secure button the player clicked or
+-- The old Rotation panel is GONE. That was a secure button the player clicked or
 -- keyed that fired a /castsequence line out of an order of their own spells, with its panel (Modules/Rotation/Panel.lua, deleted)
 -- and the label "Beta - more rotations coming soon". Nothing here creates a secure button, sets a secure attribute, casts, targets,
 -- binds a key or saves anything. tests/rotation_tests.lua scans every file of the add-on for a rotation secure button or a
@@ -16,7 +16,7 @@
 -- caller changed.
 --
 -- The one thing that is not a helper: a player may still have a key bound to the old button (a CLICK binding on
--- "PanoplySuiteRotationButton"). 0.9.4 kept the binding in Bindings.xml for one release; 0.9.5 (phase 8, queue item 5a) takes it
+-- "PanoplySuiteRotationButton"). The binding is
 -- out of Bindings.xml and Key Bindings. The frame name stays: a key bound before still lands on a PLAIN button (no secure
 -- template, no attributes) whose click says once in chat that the button was removed. It casts nothing.
 --
@@ -54,7 +54,7 @@ local function ask(path, ...)
   return C.Readable(a), C.Readable(b), C.Readable(c), C.Readable(d)
 end
 
-function R.SpellIcon(name) return Panoply.Icons:Spell(name) end   -- 0.9.7 hotfix: the one shared lookup (Core/CompatModules.lua)
+function R.SpellIcon(name) return Panoply.Icons:Spell(name) end   -- the one shared lookup (Core/CompatModules.lua)
 
 -- WoW Forever's spellbook (C_SpellBook): skill lines, then the items of each.
 local function bookForever(add)

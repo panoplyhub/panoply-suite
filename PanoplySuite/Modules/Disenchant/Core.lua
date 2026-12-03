@@ -1,4 +1,4 @@
--- Disenchant helper (0.9.9.7; a tester asked, Nov 2026): what an item breaks down into, and which is worth more:
+-- Disenchant helper: what an item breaks down into, and which is worth more:
 -- keeping the materials, selling the materials, selling the item at auction, or selling it to a vendor.
 -- This file works the numbers out; Modules/Disenchant/Tooltip.lua writes them into the item tooltip.
 --

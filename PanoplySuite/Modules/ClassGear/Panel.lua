@@ -2,9 +2,9 @@
 -- page (or any frame): what the character wears, scored for its plan, beside the next upgrades. Skin v3 cards, measured text
 -- (the 1.3x layout checker reads the same numbers), nothing animated.
 --
--- 0.9.5: every number and every row here is the gear engine's (Panoply.Gear, Modules/Gear): the worn scores, and the upgrades of
--- the Class page's slice of the spec (docs/specs/page-redesigns-04-gear-engine.md section 6: up to five levels ahead, every
--- source). This file only lays them out. The Class page of phase 4H replaces this panel.
+-- Every number and every row here is the gear engine's (Panoply.Gear, Modules/Gear): the worn scores, and the upgrades of
+-- the Class page's slice of the spec (up to five levels ahead, every
+-- source). This file only lays them out. The Class page replaces this panel.
 --
 --   local panel = Panoply.ClassGear:BuildPanel(parent)
 --   panel is anchored to the parent's top-left corner, is as wide as the parent (CG.PANEL_W when the parent has

@@ -1,4 +1,4 @@
--- Panoply Suite 0.9.5 (phase 4D): the dungeons only WoW Forever has, for the pages that list dungeons by level (At Your Level first).
+-- The dungeons only WoW Forever has, for the pages that list dungeons by level (At Your Level first).
 -- The instance atlas (PanoplySuite_QuestData MapData, the classic 1.12 world) has no record of them, so they live here, in one small
 -- file that is easy to correct. COMMUNITY / BETA DATA, NOT VERIFIED IN THE GAME: every row is marked unverified.
 --

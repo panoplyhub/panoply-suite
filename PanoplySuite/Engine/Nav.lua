@@ -57,7 +57,7 @@ end
 Nav.WorldPair = worldPair
 
 -- Returns east, south offsets in yards from player point to target point.
--- 0.6.0 arrow fix: across maps the offset is the plain difference of the two world positions (yards, Blizzard
+-- Arrow fix: across maps the offset is the plain difference of the two world positions (yards, Blizzard
 -- axes x north / y west), so it no longer needs the player's map size; on one map it uses the map
 -- size and falls back to the world frame when the size is unknown.
 function Nav.Offset(pmap, px, py, tmap, tx, ty)

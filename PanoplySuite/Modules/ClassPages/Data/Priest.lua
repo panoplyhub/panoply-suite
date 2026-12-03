@@ -1,5 +1,5 @@
--- Panoply Suite 0.8.4 class pages: the Priest. Panoply Suite's own words; the game facts are Blizzard's.
--- "f" paragraphs are WoW Forever facts from logs/research/forever-class-pages-research.md (Blizzard's Priest article S9, the
+-- Class pages: the Priest. Panoply Suite's own words; the game facts are Blizzard's.
+-- "f" paragraphs are WoW Forever facts (Blizzard's Priest article S9, the
 -- launch notes S14, the class comparison C5, the race table S1), read 8 Nov 2026 and NOT checked in the live game.
 -- Corrections that must stay: Fear Ward and Devouring Plague are for every Priest at 20; Binding Heal was replaced by Holy
 -- Binding; the racial Priest spells stay tied to a race. Exact ranks of the racial spells still need the game.

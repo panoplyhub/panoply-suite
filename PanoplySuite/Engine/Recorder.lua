@@ -1,4 +1,4 @@
--- Panoply Suite road recorder (0.6.0 M6, SPEC section 21.13): /panoply record. Own code.
+-- Panoply Suite road recorder: /panoply record. Own code.
 -- Saves where you walk, so real roads can be captured in game and turned into road points later
 -- (tools/roadgraph/import_record.py). It only reads your position: no movement, no clicks, no automation.
 -- Each recording: { name, flavor, char, started, stopped, points = { { map, x, y, t, seg }, ... } }

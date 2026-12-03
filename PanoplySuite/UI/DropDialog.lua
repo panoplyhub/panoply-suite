@@ -1,7 +1,7 @@
--- Panoply Suite 0.5.7: "Drop unneeded quests?" - the confirmation after a Replan (SPEC 19.13).
+-- "Drop unneeded quests?" - the confirmation after a Replan.
 -- A ticked list of the quests the new route doesn't use, each with the quest items that would be
 -- destroyed beneath it. Nothing is dropped until Confirm; Keep all (or the close button) does nothing.
--- 0.9.9.7: each Confirm click does ONE thing (one quest item destroyed, or one quest abandoned: Engine/DropQuests.lua D:Drop), from the
+-- Each Confirm click does ONE thing (one quest item destroyed, or one quest abandoned: Engine/DropQuests.lua D:Drop), from the
 -- top of the list down; the box stays open and says what was done until nothing ticked is left.
 local ADDON, Panoply = ...
 local Skin, C = Panoply.Skin, Panoply.Compat
@@ -83,7 +83,7 @@ function DD:Fill(list)
     for _, it in ipairs(e.items) do
       n = n + 1
       local ir = itemRow(n)
-      -- the item picture is always the game's own icon; an item the game has not loaded yet is painted when it is sent (0.9.7 icons)
+      -- the item picture is always the game's own icon; an item the game has not loaded yet is painted when it is sent
       if it.itemID then Panoply.Icons:Apply(ir.icon, it.link or it.itemID, it.icon)
       else Panoply.Icons:Release(ir.icon) ir.icon:SetTexture(it.icon or Skin.UNKNOWN_ITEM) end
       ir.text:SetText((it.count or 1) > 1 and ("%s x%d"):format(it.name, it.count) or it.name)
@@ -152,7 +152,7 @@ end
 
 function DD:Open(list)
   local f = self:Create()
-  -- Nov 2026: a resize grip. The box is as tall as its list (its layout sets the height), so the grip changes the width.
+  -- A resize grip. The box is as tall as its list (its layout sets the height), so the grip changes the width.
   if not f.panoplyResize then
     Skin.Resizable(f, { key = "dropQuests", minW = DD.WIDTH - 60, minH = 120, onSize = function(_, _, done) if done and f:IsShown() then DD:Layout() end end })
   end

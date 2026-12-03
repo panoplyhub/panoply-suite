@@ -1,10 +1,26 @@
 <Bindings>
-  <Binding name="HEARTHPATH_MENU" header="HEARTHPATH">Panoply.Menu:Toggle()</Binding>
+  <Binding name="PANOPLY_MENU" header="PANOPLY">Panoply.Menu:Toggle()</Binding>
+  <Binding name="PANOPLY_TOGGLE">Panoply.UI:Toggle()</Binding>
+  <Binding name="PANOPLY_NEXT">Panoply.Engine:Next()</Binding>
+  <Binding name="PANOPLY_PREV">Panoply.Engine:Prev()</Binding>
+  <Binding name="PANOPLY_REPLAN">Panoply:Replan("key")</Binding>
+  <Binding name="PANOPLY_BACK">Panoply.History:Back()</Binding>
+  <Binding name="PANOPLY_FORWARD">Panoply.History:Forward()</Binding>
+  <Binding name="CLICK PanoplyQuestItemNearest:LeftButton"/>
+  <Binding name="HEARTHPATH_MENU">Panoply.Menu:Toggle()</Binding>
   <Binding name="HEARTHPATH_TOGGLE">Panoply.UI:Toggle()</Binding>
   <Binding name="HEARTHPATH_NEXT">Panoply.Engine:Next()</Binding>
   <Binding name="HEARTHPATH_PREV">Panoply.Engine:Prev()</Binding>
   <Binding name="HEARTHPATH_REPLAN">Panoply:Replan("key")</Binding>
-  <Binding name="PANOPLY_BACK">Panoply.History:Back()</Binding>
-  <Binding name="PANOPLY_FORWARD">Panoply.History:Forward()</Binding>
-  <Binding name="CLICK HearthpathQuestItemNearest:LeftButton"/>
+  <Binding name="CLICK PanoplySuiteMarkNext:LeftButton" header="PANOPLYMARKS"/>
+  <Binding name="CLICK PanoplySuiteMarkTank:LeftButton"/>
+  <Binding name="CLICK PanoplySuiteMark8:LeftButton"/>
+  <Binding name="CLICK PanoplySuiteMark7:LeftButton"/>
+  <Binding name="CLICK PanoplySuiteMark6:LeftButton"/>
+  <Binding name="CLICK PanoplySuiteMark5:LeftButton"/>
+  <Binding name="CLICK PanoplySuiteMark4:LeftButton"/>
+  <Binding name="CLICK PanoplySuiteMark3:LeftButton"/>
+  <Binding name="CLICK PanoplySuiteMark2:LeftButton"/>
+  <Binding name="CLICK PanoplySuiteMark1:LeftButton"/>
+  <Binding name="CLICK PanoplySuiteMarkClear:LeftButton"/>
 </Bindings>

@@ -71,7 +71,7 @@ function M:ContinentOf(map)
 end
 
 -- The zone's CHECKED level range for the client in use (Data/ZoneLevels.lua: a range nobody has checked in the game gives none, and a client
--- never reads the other client's range; our decisions 9 and 26). The list that came with the map data (MapData.zoneLevels) is not read: it
+-- never reads the other client's range). The list that came with the map data (MapData.zoneLevels) is not read: it
 -- is a tie-breaker for the data builder, not a range anyone has checked.
 function M:ZoneLevels(map)
   local Z = Panoply.ZoneLevels
@@ -147,8 +147,8 @@ function B:Create()
   return f
 end
 
--- The stub and the game measure a line a little differently (about 1 to 2 %: seen in the preview
--- renders), so every measured line gets 4 % and 3 px of room.
+-- The stub and the game measure a line a little differently (about 1 to 2 %),
+-- so every measured line gets 4 % and 3 px of room.
 local function width(fs, str)
   fs:SetText(str)
   return math.ceil(Skin.TextWidth(fs) * 1.04) + 3
@@ -351,12 +351,12 @@ function B:LayerRows()
     local on = not l.module or Panoply.Modules:IsOn(l.module)
     if on then
       other[#other + 1] = { key = l.key, label = l.label }
-      -- 0.8.4: under "Gathering spots", one tick for each kind (herbs, ore veins, fishing pools, treasure chests)
+      -- Under "Gathering spots", one tick for each kind (herbs, ore veins, fishing pools, treasure chests)
       if l.key == "gatherWorldMap" then for _, r in ipairs(self:GatherRows()) do other[#other + 1] = r end end
     end
   end
-  other[#other + 1] = { key = "mapSpots", label = "Saved spots" }      -- Nov 2026: the player's own saved spots (Spots.lua)
-  other[#other + 1] = { key = "mapFavWM", label = "Map favorites" }    -- 0.9.5 phase 4G: the player's map favorites (Favorites.lua)
+  other[#other + 1] = { key = "mapSpots", label = "Saved spots" }      -- the player's own saved spots (Spots.lua)
+  other[#other + 1] = { key = "mapFavWM", label = "Map favorites" }    -- the player's map favorites (Favorites.lua)
   if M:Wants("follow") then other[#other + 1] = { key = "mapFollow", label = "Follow my zone" } end
   if #other > 0 then
     rows[#rows + 1] = { head = "OTHER LAYERS" }
@@ -393,6 +393,7 @@ function B:OpenLayers(owner)
     f:SetFrameStrata("FULLSCREEN_DIALOG")
     f:EnableMouse(true)
     Skin.Panel(f, 1, nil, "M")
+    Skin.Opaque(f)      -- byo-guide fix pass: a pop-up is opaque
     f.checks = {}
     f.reset = Skin.Button(f, "Reset map position and size", 200, 24, function() f:Hide() if M.Window then M.Window:Reset() end end,
       "Reset map position and size", "Puts the map window back where the game puts it and turns the dimmer off.")
@@ -414,7 +415,7 @@ function B:OpenLayers(owner)
   local want = {}
   f.heads = f.heads or {}
   local nh = 0
-  -- 0.9.5 phase 4K: the menu opens upward from the bar at the bottom of the screen; when its rows run taller than the screen leaves room
+  -- The menu opens upward from the bar at the bottom of the screen; when its rows run taller than the screen leaves room
   -- for (a 1024x668 screen, since the Map favorites row), the rest of the groups go into a second column, at a group's heading
   local room = math.floor((UIParent:GetHeight() or 768) - 60 - (2 * 24 + 2 * gap + pad))
   local colX, colW, maxY = pad, 0, pad
@@ -488,7 +489,7 @@ function B:PlaceRows()
     local head = { head = g.head }
     local n = 0
     for _, t in ipairs(M.PLACE_TYPES) do
-      -- 0.9.5 phase 4K: a kind that means nothing here (Beasts to tame on a character that is not a Hunter, the Forever kinds on
+      -- A kind that means nothing here (Beasts to tame on a character that is not a Hunter, the Forever kinds on
       -- Classic Era) is left out, and a group with none left has no heading
       if t.group == g.id and M.KindOK(t) then
         if n == 0 then rows[#rows + 1] = head end
@@ -512,13 +513,14 @@ function B:OpenPlaces(owner)
     f:SetFrameStrata("FULLSCREEN_DIALOG")
     f:EnableMouse(true)
     Skin.Panel(f, 1, nil, "M")
+    Skin.Opaque(f)      -- byo-guide fix pass: a pop-up is opaque
     f.area = Skin.ScrollArea(f)
     f.checks, f.heads = {}, {}
     f.settings = Skin.Button(f, "Map settings", 120, 24, function()
       f:Hide()
       if Panoply.Menu and Panoply.Menu.OpenGear then Panoply.Menu:OpenGear("map") end
     end, "Map settings", "Open the Map page's settings: the size, colour and opacity of the places are there.")
-    -- 0.9.5 phase 4G (queue item 1): the player's own map favorites, listed in their window (Modules/Map/FavWindow.lua)
+    -- The player's own map favorites, listed in their window (Modules/Map/FavWindow.lua)
     f.favs = Skin.Button(f, "Favorites", 120, 24, function()
       f:Hide()
       if M.FavWindow then M.FavWindow:Open() end
@@ -567,12 +569,24 @@ function B:PlacesFound()
   return ND:Search(txt, B.FOUND_PLACES, B.FOUND_ITEMS)
 end
 
+-- the i-th result as drawn: PLACES then ITEMS, or ITEMS first when the text asks for a training book or rank (res.itemsFirst)
+local function itemPick(it)
+  if it.rank then return { rank = it.rank, label = it.name } end
+  return { item = it.itemId, label = it.name }
+end
 local function pickOf(res, i)
   if not res then return nil end
+  if res.itemsFirst then
+    local it = res.items[i]
+    if it then return itemPick(it) end
+    local k = res.places[i - #res.items]
+    if k then return { kind = k.kind, label = k.label } end
+    return nil
+  end
   local k = res.places[i]
   if k then return { kind = k.kind, label = k.label } end
   local it = res.items[i - #res.places]
-  if it then return { item = it.itemId, label = it.name } end
+  if it then return itemPick(it) end
   return nil
 end
 
@@ -720,17 +734,22 @@ function B:LayoutPlaces(f)
       ry = ry + B.FOUND_H
     end
     local ND = M.NavData
-    if #res.places > 0 then
+    local function places(from)
+      if #res.places == 0 then return end
       head("PLACES")
-      for i, k in ipairs(res.places) do row(pickOf(res, i), ND.GROUP_LABEL[k.group or ""] or "Place") end
+      for i, k in ipairs(res.places) do row(pickOf(res, from + i), ND.GROUP_LABEL[k.group or ""] or "Place") end
     end
-    if #res.items > 0 then
+    local function items(from)
+      if #res.items == 0 then return end
       head("ITEMS")
       for i, it in ipairs(res.items) do
         local n = it.sellers
-        row(pickOf(res, #res.places + i), n and (n == 1 and "1 seller" or ("%d sellers"):format(n)) or "Item")
+        -- a training rank taught by a quest says so, not how many sell it
+        local what = it.rank and "Quest" or (n and (n == 1 and "1 seller" or ("%d sellers"):format(n)) or "Item")
+        row(pickOf(res, from + i), what)
       end
     end
+    if res.itemsFirst then items(0) places(#res.items) else places(0) items(#res.places) end
     if nr == 0 then
       f.foundNote:SetText("No matches.")
       f.foundNote:ClearAllPoints(); f.foundNote:SetPoint("TOPLEFT", f, "TOPLEFT", pad + 4, -(top + 4))
@@ -762,6 +781,7 @@ function B:CreateJump()
   f:SetFrameStrata("FULLSCREEN_DIALOG")
   f:EnableMouse(true)
   Skin.Panel(f, 1, nil, "M")
+  Skin.Opaque(f)        -- byo-guide fix pass: a pop-up is opaque
   f:Hide()
   f.tabs, f.btns = {}, {}
   for i, c in ipairs(self.CONTINENTS) do

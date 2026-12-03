@@ -1,4 +1,4 @@
--- Panoply Suite 0.5.8 difficulty guard + quest difficulty colours.
+-- Difficulty guard + quest difficulty colours.
 -- One place decides whether a quest is safe to route right now, using the game's own quest
 -- difficulty colours:
 --   red    (quest level >= your level + 5)  never routed, whatever the settings say
@@ -13,7 +13,7 @@ Panoply.Difficulty = D
 
 D.RED = 5            -- game: quest level >= level + 5 is red ("impossible")
 D.ORANGE = 3         -- game: +3 / +4 is orange ("very difficult")
-D.ELITE_MAX = 2      -- 0.5.8: elite quests at most level + 2 (yellow at worst)
+D.ELITE_MAX = 2      -- elite quests at most level + 2 (yellow at worst)
 
 -- The game's standard quest difficulty colours (the values the default UI uses for the quest log),
 -- used only when the client does not hand them to us.
@@ -100,7 +100,7 @@ function D.Tag(questLevel, name, playerLevel)
 end
 
 -------------------------------------------------------------------------------
--- Group quests (0.9.7, Nov 18 2026): the levelling styles are gone. ONE setting decides what the guide does at a quest
+-- Group quests: the levelling styles are gone. ONE setting decides what the guide does at a quest
 -- that is meant for a group: PanoplySuiteDB.groupQuests = "ask" | "do" | "skip".
 --   ask   the guide asks at each group quest (the guide card's question; an answer given for a quest is kept for that quest)
 --   do    group quests are always part of the guide
@@ -123,7 +123,7 @@ function D.GroupQuestsKey(key) return D.GROUP_QUESTS_NAME[key] and key or D.DEFA
 function D.GroupQuests() return D.GroupQuestsKey(Panoply.db and Panoply.db.groupQuests) end
 function D.GroupQuestsName(key) return D.GROUP_QUESTS_NAME[D.GroupQuestsKey(key or D.GroupQuests())] end
 
--- What each old levelling style becomes (Nov 18 2026), used ONCE by Core/Init.lua, and only when groupQuests was never set:
+-- What each old levelling style becomes, used ONCE by Core/Init.lua, and only when groupQuests was never set:
 -- Safe & steady -> Ask me each time; Safe -> Leave them out; Fastest and Ultimate -> Always include them.
 D.GROUP_QUESTS_FROM_STYLE = { steady = "ask", safe = "skip", fastest = "do", ultimate = "do" }
 function D.GroupQuestsFromStyle(style) return D.GROUP_QUESTS_FROM_STYLE[style] or D.DEFAULT_GROUP_QUESTS end

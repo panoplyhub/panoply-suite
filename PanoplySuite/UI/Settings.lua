@@ -1,4 +1,4 @@
--- Panoply Suite settings rows. There is no Settings window any more (one-window menu, SPEC section 28):
+-- Panoply Suite settings rows. There is no Settings window any more (one-window menu):
 -- this file holds the settings every page's gear can show (SUI.items, SUI.choices, SUI.partyRows, SUI.guideRows),
 -- the one row builder the gear sheets use (SUI:BuildRows), the professions override list, and the
 -- page in the game's own Options > AddOns list, which is one button.
@@ -14,32 +14,32 @@ SUI.items = {
   { "autoAccept", "Auto accept quests", "Accepts the quests on your route as soon as you talk to the quest giver." },
   { "autoTurnIn", "Auto hand in quests", "Hands in finished quests when you talk to the quest ender. If there is a choice of reward, it waits for you." },
   { "autoFly", "Auto fly", "On the flight map, picks the flight point the next step needs." },
-  -- 0.9.7: "Level together (sync)" (syncEnabled) and "Share one route" (syncAdoptPartnerPlan) are on no page any more: the Level
+  -- "Level together (sync)" (syncEnabled) and "Share one route" (syncAdoptPartnerPlan) are on no page any more: the Level
   -- together switch is partyShare (SUI.partyRows below). Their saved keys stay in the saved file as they are.
   { "syncWaitForPartner", "Wait for my partner", "Before moving to the next step, waits until your partner has finished it too." },
   { "arrowShown", "Show the arrow", "A floating arrow that points to where the step happens." },
   { "blizzWaypoint", "Also place the game's map pin", "Puts the game's own waypoint pin on the map for each step.", needs = "blizzWaypoint" },
-  -- Nov 28 2026 (WoW Forever only: the row shows where the game has quest areas): Engine/QuestArea.lua
+  -- WoW Forever only: the row shows where the game has quest areas: Engine/QuestArea.lua
   { "questArea", "Point at the quest's area", "Near a quest's objectives, the arrow points at the game's shaded quest area.", needs = "questArea" },
   { "windowLocked", "Lock the guide window", "Stops the guide window from being dragged by accident." },
   { "minimapButton", "Minimap button", "The shield by the minimap: left-click the guide, right-click Panoply Suite, Ctrl-click quick switches." },
   { "toasts", "Step complete banners", "Shows a short banner with the next step when you finish one." },
   { "soundOnStep", "Sound when a step is done", "Plays the quest-complete sound when a step finishes." },
-  -- Nov 11 2026 ("turn planner off."): the leveling route is the written guides, so Keep planning means going on to the next one
+  -- The leveling route is the written guides, so Keep planning means going on to the next one
   { "autoExtendPlan", "Keep planning", "When a written guide ends, goes on to the next one by itself." },
   { "autoReplan", "Fix the route by itself", "Re-plans when the route no longer fits: you dropped a quest, out-levelled it, went somewhere else, or a quest giver did not offer the next quest." },
   { "dropOnReplan", "Offer to drop unneeded quests on Replan", "After Replan, lists the quests your new route doesn't use (with their quest items) and asks before dropping any. Nothing is dropped unless you confirm." },
-  -- 0.9.9.7: the guide's own questions about the Clean up list (Engine/GuideCleanup.lua), one box at a time
+  -- The guide's own questions about the Clean up list (Engine/GuideCleanup.lua), one box at a time
   { "cleanupPopups", "Ask before cleaning up leftovers", "When your guide has left a quest behind, asks in a box whether to drop it, and then whether to destroy the quest items only it used. One question at a time; nothing goes unless you click Yes. A No is remembered. Off: use the Clean up list in the guide window yourself." },
   { "autoSkipTrivial", "Skip grey quests", "Does not auto-accept grey (too easy) quests unless they are on your route." },
   { "autoSelectSingleReward", "Take the only reward", "When a quest has a single reward, takes it automatically." },
   { "profTracker", "Profession tracker", "A small window under the guide with your next profession step, even while you level." },
-  -- 0.7.5 (WoW Forever only; Help's gear shows them only on Forever): the quest recorder (Engine/QuestRecorder.lua)
+  -- WoW Forever only, Help's gear shows them only on Forever: the quest recorder (Engine/QuestRecorder.lua)
   { "questRecorder", "Save quests in new zones as I play", "WoW Forever: quietly saves quests from the new zones and for the Skyborne (who gave them, who takes them in, where the objectives were done) on this computer only, so they can be added to Panoply Suite later. Nothing is sent anywhere. /panoply recorded shows what was saved." },
   { "questRecorderNotice", "Tell me once per session in chat", "Says in chat, once per session, that the quest recorder is saving quests." },
-  -- 0.9.4 (step 21): WoW Forever, while in a party: a line in party chat when an objective is done or a quest is ready to hand in
+  -- WoW Forever, while in a party: a line in party chat when an objective is done or a quest is ready to hand in
   { "partyQuestChat", "Tell my party about my quest progress", "When you are in a party, says in party chat when you finish a quest objective, when a quest is ready to hand in, and when you loot an item that starts a quest. Everyone in the party reads it. Off by default." },
-  -- Step 2 B: which lines the Home page shows (Home's gear)
+  -- Which lines the Home page shows (Home's gear)
   { "homeNext", "Show my next step", "Shows your next guide step on Home." },
   { "homeNeeds", "Show what needs me", "Shows a talent point or spells waiting for you on Home." },
   { "homeGold", "Gold tile", "A tile on Home: all your characters' gold and the last 7 days' change (Muster's numbers)." },
@@ -47,7 +47,7 @@ SUI.items = {
   { "homeAuction", "Prices tile", "A tile on Home: how old your auction prices are (the Auctions page's scan)." },
 }
 
--- 0.9.7 (Nov 18 2026): the levelling styles are gone. One setting says what the guide does with group quests, saved as
+-- The levelling styles are gone. One setting says what the guide does with group quests, saved as
 -- PanoplySuiteDB.groupQuests ("ask" | "do" | "skip"; its default and the one-time move from the old style are Core/Init.lua's). The
 -- old key levellingStyle stays in the saved file, and nothing here reads it. Setup's three cards (UI/Wizard.lua) use these words.
 SUI.GROUP_QUESTS = {
@@ -72,9 +72,9 @@ SUI.choices = {
     tip = "What the guide does with quests that need a group, such as elite and dungeon quests. Ask me each time (default): the guide asks when it reaches one. Always include them: they stay in your guide. Leave them out: the guide skips them. A quest you already answered keeps your answer.",
     get = function() return SUI.GroupQuests() end,
     set = function(v) if SUI.GROUP_QUESTS.names[v] then Panoply:SetOption("groupQuests", v) end end },
-  -- Nov 11 2026 ("turn planner off."): this row is no longer on any page (UI/Catalog.lua): the written guides are the only route,
+  -- This row is no longer on any page (UI/Catalog.lua): the written guides are the only route,
   -- and the planner choice below does nothing (Engine/Guides.lua SetMode refuses it). Kept for the suite's older planner tests.
-  -- Nov 10 2026: which leveling route this character follows (Engine/Guides.lua). Saved per character as routeSource, as
+  -- Which leveling route this character follows (Engine/Guides.lua). Saved per character as routeSource, as
   -- /panoply route saves it: the default ("auto", the written guides) is not saved at all. "guides" (only /panoply route guides sets
   -- it) is a written-guides choice too, so it shows as Written guides here and choosing Written guides leaves it as it is.
   routeSource = { label = "Leveling route", values = { "auto", "planner" },
@@ -92,7 +92,7 @@ SUI.choices = {
       Panoply:Fire("OPTION_CHANGED", "routeSource", v)
       if Panoply.cdb.setupDone or #Panoply.Engine.steps > 0 then Panoply:Replan("settings") end
     end },
-  -- Nov 2026 (step 7): WoW Forever with PanoplyGuide's engine: which guide it follows. The leveling guide, or a guide added to this
+  -- WoW Forever with PanoplyGuide's engine: which guide it follows. The leveling guide, or a guide added to this
   -- computer from outside (a PanoplyGuide guide pack with the id PanoplyGuideEngine.ADDED_PACK; none ships yet). Each keeps its own place.
   guideSource = { label = "Guide source", values = { "leveling", "added" },
     names = { leveling = "Leveling guide", added = "Added guide" },
@@ -111,7 +111,7 @@ SUI.choices = {
     tip = "Panoply Suite icons (default): Panoply Suite's own brass icons on its tabs, buttons and map pins. WoW icons: the game's own built-in icons there instead. Item, ability, quest and bag pictures are always the game's own icons either way. Changes right away.",
     get = function() return Panoply.db.iconStyle == "wow" and "wow" or "panoply" end,
     set = function(v) Panoply:SetOption("iconStyle", v) end },
-  -- 0.9.5 phase 4K (spec 06a section 3.4): the guide window's layout. By width (default): Compact below UI.COMPACT_W, Full above.
+  -- The guide window's layout. By width (default): Compact below UI.COMPACT_W, Full above.
   guideWindowSize = { label = "Window layout", values = { "auto", "full", "compact" },
     names = { auto = "By width", full = "Full", compact = "Compact" },
     tip = "By width (default): the guide window shows every section, and only the step, the trip line and the buttons when you make it narrow. Full: every section at any width. Compact: the step, the trip line and the buttons, with Up next and Profession on one line each.",
@@ -210,7 +210,7 @@ function SUI:OpenOverrides()
       f.rows[i] = b
     end
     self.overrideFrame = f
-    -- Nov 2026: measured (the words under the title wrap and the rows start under them, at any text size), and a resize grip:
+    -- measured (the words under the title wrap and the rows start under them, at any text size), and a resize grip:
     -- the rows take the width; the box is as tall as its list of professions
     local function lay(w)
       local hb = (f.panoplyHeaderBottom or 50) + 6
@@ -290,7 +290,7 @@ function SUI:BuildRows(parent, rows, x, y, width, ink)
         w:SetPoint("TOPLEFT", parent, "TOPLEFT", x + 2, y)
         y = y - Skin.TextHeight(w, inner) - SP.s
       elseif r.type == "subheading" then
-        -- 0.7.3.7: a small line under a heading ("World map", "Minimap") that names the group of rows below it
+        -- A small line under a heading ("World map", "Minimap") that names the group of rows below it
         w = Skin.Text(parent, 12, Skin.colors.inkSoft)
         w:SetWidth(inner)
         w:SetText(r.label)
@@ -359,8 +359,8 @@ function SUI.PageHead(parent, title, text, icon, x, y, width)
   return h, t, y - bottom - SP.l
 end
 
--- 0.9.7 (Nov 18 2026): Level together on WoW Forever. One switch, saved as PanoplySuiteDB.partyShare (on unless it was turned
--- off; the default is Core/Init.lua's). What it shares is our decision of Nov 18: the guide, step, level, XP, class, race and
+-- Level together on WoW Forever. One switch, saved as PanoplySuiteDB.partyShare (on unless it was turned
+-- off; the default is Core/Init.lua's). What it shares: the guide, step, level, XP, class, race and
 -- version, with the party only.
 SUI.partyRows = {
   { type = "check", key = "partyShare", label = "Level together", default = true,
@@ -380,7 +380,7 @@ SUI.guideRows = {
   { type = "slider", key = "windowScale", label = "Window size", min = Panoply.Look.WINDOW_MIN, max = Panoply.Look.WINDOW_MAX, step = 0.05,
     tip = "Makes every Panoply Suite window bigger or smaller: the guide, this menu, the profession tracker and the others. A window never grows past your screen." },
   { type = "check", key = "windowLocked", label = "Lock the guide window", tip = "Stops dragging and hides the resize corner." },
-  -- 0.9.5 (spec 1.2, Shine + Toast): the banner for something Panoply Suite noticed completing by itself (Panoply.Kit.Toast). A NEW account
+  -- Shine + Toast: the banner for something Panoply Suite noticed completing by itself (Panoply.Kit.Toast). A NEW account
   -- key, kitToasts, on by default.
   { type = "check", key = "kitToasts", label = "Completion banners",
     tip = "A short banner when Panoply Suite notices something completed by itself, such as a Legacy challenge." },
@@ -392,7 +392,7 @@ SUI.guideRows = {
   { type = "check", key = "hideInCombat", label = "Hide guide window in combat", tip = "The guide window and the profession tracker fade out when a fight starts and fade back in when it ends. The arrow has its own setting below." },
   { type = "check", key = "hideArrowInCombat", label = "Hide arrow in combat",
     tip = "Off: the arrow stays and keeps pointing during fights. On: it fades out in combat and comes back after the fight." },
-  -- 0.9.5 phase 4K: the Guide page's route look-ahead and Home's two new tiles (NEW account keys; UI/Menu.lua and UI/Home.lua)
+  -- The Guide page's route look-ahead and Home's two new tiles (NEW account keys; UI/Menu.lua and UI/Home.lua)
   { type = "slider", key = "guideRouteSteps", label = "Steps in the route list", min = 3, max = 20, step = 1, fmt = "%d",
     tip = "How many steps the Guide page's route lists, from the one you are on." },
   { type = "check", key = "homeLegacy", label = "Legacy tile", tip = "WoW Forever: your account's Legacy points and what this character has not spent." },

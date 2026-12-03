@@ -1,4 +1,4 @@
--- Panoply Suite, the hunter's pet (0.8.4; the Pet tab of the Hunter Class Guide): the planner behind the panel.
+-- Panoply Suite, the hunter's pet (the Pet tab of the Hunter Class Guide): the planner behind the panel.
 --   * Families: what each pet family eats and which abilities it can learn (Modules/HunterPet/Data.lua, per client).
 --   * A plan per family: the rank wanted of each ability. The main pet family's plan is the one the page opens on; plans for
 --     other families are saved beside it.
@@ -6,7 +6,7 @@
 --     know it (their level, their zone, whether this hunter can tame them yet), or "bought from a pet trainer".
 --   * The to-tame list: as few beasts as cover the missing ranks, in level order, each with a map marker on request.
 --   * Training points: what the wanted ranks cost against the points a pet of a level and loyalty has.
--- This file moves nothing, targets nothing, tames nothing and trains nothing (hub rule 2 of CLAUDE.md): it reads, counts and adds
+-- This file moves nothing, targets nothing, tames nothing and trains nothing: it reads, counts and adds
 -- waypoints the player asked for. Map markers go through the Waypoints list (Modules/Map/Navigate.lua, Modules/Waypoints); there is
 -- no second movement system here. A marker's position is never made up: it is where Panoply Suite's own NPC data puts the beast, or
 -- where the player met it.
@@ -624,7 +624,7 @@ function P:Place(spot, label, first)
   end
   local N = Panoply.Map and Panoply.Map.Navigate
   if N and N.Place then
-    if N:Place({ map = spot.map, x = spot.x, y = spot.y, label = label }, first, "pet") then return true end   -- 0.9.5 4K: Map page group Pet tames
+    if N:Place({ map = spot.map, x = spot.x, y = spot.y, label = label }, first, "pet") then return true end   -- 4K: Map page group Pet tames
     return false, "off"
   end
   if Way and Way.active and Way.Add then

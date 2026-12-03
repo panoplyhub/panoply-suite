@@ -1,5 +1,5 @@
--- The Map page of the one Panoply Suite window. 0.9.5 phase 4K, from docs/specs/page-redesigns-05b-guide-map-current.md section 1 (it
--- wins over spec 05 section 5): the page shows and controls what the map already does; nothing here is a second copy of a setting.
+-- The Map page of the one Panoply Suite window.
+-- The page shows and controls what the map already does; nothing here is a second copy of a setting.
 --
 --   Go to (full width, every band)   the same search as the map toolbar's Go to (Navigate.lua N:Search); a result is gone to (N:Go: the
 --                                    trip is planned and the arrow points there). Under it the chips Home, Favourites (this
@@ -9,8 +9,8 @@
 --                                    the layers of other parts: quest icons, gathering spots, saved spots, map favorites); Rares.
 --   Where you're going (right)       Trip (the Go to stops in order, the legs to the first), Waypoints (dropped pins NOT on the trip,
 --                                    by where they came from), Saved spots, Dungeons.
--- our terms (05b 1.2), each defined in its section's ?: a Saved spot is a place you keep, a Waypoint a temporary target for the arrow,
--- a Trip an ordered set of stops the router plans and talks you through. One list, two views (2026-11-14): Trip and Waypoints are
+-- The terms, each defined in its section's ?: a Saved spot is a place you keep, a Waypoint a temporary target for the arrow,
+-- a Trip an ordered set of stops the router plans and talks you through. One list, two views: Trip and Waypoints are
 -- the one waypoint list (Modules/Waypoints), split by each waypoint's group (W.Group). Saved spots (PanoplySuiteSpotsDB), the Go to
 -- favourites (Panoply.cdb.placesFav) and the map favorites (PanoplySuiteFavoritesDB) keep their own stores and are labelled apart.
 -- Every switch on this page writes the setting the map toolbar's Places and Layers menus write (Panoply:SetOption on the same key).
@@ -255,7 +255,7 @@ local function toggle(key) return function() Panoply:SetOption(key, not db()[key
 function MP:IsOpen(id, d) return Kit.GetOpen("map", id, d) end
 function MP:Toggle(id, d) Kit.SetOpen("map", id, not self:IsOpen(id, d)) redraw() end
 
--- a layer's own page settings, as one Back / Forward step (spec 05 section 6)
+-- a layer's own page settings, as one Back / Forward step
 MP.OWNER_SECTION = { misc = "deaths" }
 function MP:OpenOwner(owner)
   local page = owner == "misc" and (Panoply.Misc and Panoply.Misc.PAGE or "misc") or owner
@@ -624,7 +624,7 @@ end
 -- Right: where you're going
 function MP:DrawGoing(p, x, y, w)
   local cv = p.cv
-  self.goingY = y      -- where the section starts on the page (the previews and the tests scroll to it)
+  self.goingY = y      -- where the section starts on the page (the tests scroll to it)
   y = y + cv:Head(x, y, w, "Where you're going", self.WORDS.going) + SP.s
   y = self:DrawTrip(p, x, y, w)
   y = self:DrawWaypoints(p, x, y + SP.s, w)

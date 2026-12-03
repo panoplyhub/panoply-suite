@@ -1,4 +1,4 @@
--- Panoply Suite Travel steps (0.6.0 M5, SPEC section 21.5): "Fly to X", "Take the boat to Y", "Hearth to Z".
+-- Panoply Suite Travel steps: "Fly to X", "Take the boat to Y", "Hearth to Z".
 -- Own code. When the fastest way to the guide's next target uses a flight, a boat, a zeppelin, the tram, a
 -- portal or the hearthstone, and that saves real time, a short travel step is shown before the levelling
 -- step. The plan itself is not changed: the step lives beside it (Engine.travel) and goes away when you
@@ -23,7 +23,7 @@ local function opt(key, default)
   return db[key] ~= false
 end
 
--- a stop's name without its zone. 0.9.4: never "?" (the route box read "Route to ?"): a stop with no name is "the next stop"
+-- a stop's name without its zone. Never "?" (the route box read "Route to ?"): a stop with no name is "the next stop"
 local function place(v)
   local n = v and v.name
   if type(n) ~= "string" or not n:find("%S") then n = "the next stop" end
@@ -36,7 +36,7 @@ local function dur(s) return Panoply.Route.Duration(s) end
 local VEHICLE = { ship = "boat", zeppelin = "zeppelin", tram = "tram", portal = "portal" }
 local STOP = { ship = "the ship dock at %s", zeppelin = "the zeppelin tower at %s", tram = "the Deeprun Tram in %s", portal = "the portal in %s",
                skycutter = "the skycutter dock at %s" }
--- 0.8.4: what a ride is called: the transport's own word when the route data gives one (a skycutter), else the kind's
+-- What a ride is called: the transport's own word when the route data gives one (a skycutter), else the kind's
 local function vehicle(leg) return leg.word or VEHICLE[leg.kind] or leg.kind end
 local function stop(leg) return STOP[leg.word or leg.kind] or "%s" end
 
@@ -159,14 +159,14 @@ Travel.dismissed = {}
 function Travel:Evaluate(reason)
   local E = Panoply.Engine
   if not E then return end
-  if Panoply:PlayAlong() then self:Show(nil) return end   -- 0.7.1: no travel steps without the guide
+  if Panoply:PlayAlong() then self:Show(nil) return end   -- no travel steps without the guide
   -- WoW Forever with PanoplyGuide's engine: its travel step comes from PanoplyGuide's own plan (PanoplyGuideEngine:SyncTravel)
   if Panoply.PanoplyGuideEngine and Panoply.PanoplyGuideEngine:Active() then return end
   local idx = E.index
   local want
   if opt("routeSteps", true) and not E.detour and E.steps[idx] and not C.OnTaxi() and Panoply.Route then
     local r = Panoply.Route.current
-    -- 0.6.1: never build a "Fly to" step from a route that ends somewhere else (an old plan's)
+    -- Never build a "Fly to" step from a route that ends somewhere else (an old plan's)
     if r and Panoply.Route.Valid and not Panoply.Route:Valid(r) then r = nil end
     if r then
       local n = self:LearnStop(r)
@@ -235,7 +235,7 @@ function Travel:Tick(dt)
     self:Show(nil)
     if Panoply.Route then Panoply.Route:Replan("travel done") end
   else
-    E:Updated()   -- 0.9.5 phase 4A4: once a second, so only when the travel step's goals or what the window shows changed
+    E:Updated()   -- once a second, so only when the travel step's goals or what the window shows changed
   end
 end
 
@@ -261,7 +261,7 @@ function Travel:Finished(s, taxi)
   return false
 end
 
--- 0.8.4 (Go to): the turn-by-turn words of a route, one entry per leg, for a trip the player picked by hand (Modules/Map/Navigate.lua
+-- Go to: the turn-by-turn words of a route, one entry per leg, for a trip the player picked by hand (Modules/Map/Navigate.lua
 -- lists them in the Go to window and says the next one in chat). The same words as the travel steps above, so a trip reads the same
 -- with or without a levelling guide: { { text = "Take the boat to Theramore", detail = "Wait about 2 min 45 s ...", kind, seconds } }.
 local function yards(n)

@@ -1,5 +1,6 @@
 -- Panoply Suite: the Plans page. The inbox and the controls for the plans sent from the companion app (Engine/Plans.lua).
--- One entry in the left list, after Auctions. Top to bottom: Reload (out of combat only) with one status line, the active
+-- One entry in the left list, after Auctions, while a plan waits, runs, is paused or held (search and the
+-- chat command reach it always). Top to bottom: Reload (out of combat only) with one status line, the active
 -- plan, the saved leveling place (only during a side trip, with Resume), and the other received plans. A plan still runs
 -- where it belongs (the guide window, the Class page, Professions, Go to, Auctions): each card has a button that opens that
 -- home. Nothing here is a second guide.
@@ -27,10 +28,11 @@ local function check(key, label, tip)
 end
 
 -- (the icon is one of the suite's own line drawings that no other page uses; a drawing of its own would need a new image file)
-local page = { key = Page.PAGE, nav = "account", label = Page.LABEL, icon = "MenuTalents", body = "Plans",
+-- shown = "plans": in the left list only while a plan waits or runs (Panoply.Plans:InList, Cat:Useful)
+local page = { key = Page.PAGE, nav = "account", label = Page.LABEL, icon = "MenuTalents", body = "Plans", shown = "plans",
   text = "Plans sent from the companion app, and what to do with them.",
   help = "The plans sent to this character from the companion app: Reload, each plan, and the page it runs on.",
-  -- (the size of every window lives on Profiles only, since 0.9.5: tests/v095_foundation_tests.lua "gearpanel")
+  -- (the size of every window lives on Profiles only, tests/v095_foundation_tests.lua "gearpanel")
   front = { common = { "hubTakeOn" } },
   sections = {
     { key = "plans", title = "Sent plans",
@@ -39,24 +41,10 @@ local page = { key = Page.PAGE, nav = "account", label = Page.LABEL, icon = "Men
   } }
 Page.page = page
 
--- the page goes in after Auctions (the Account section), or before Profiles and Help when Auctions is not there; added once
-do
-  local at
-  local have = false
-  for i, p in ipairs(Cat.PAGES) do
-    if p.key == page.key then have = true end
-    if p.key == "auctions" then at = i + 1 end
-  end
-  if not at then
-    at = #Cat.PAGES + 1
-    for i, p in ipairs(Cat.PAGES) do if (p.key == "frames" or p.key == "profiles") and at > i then at = i end end
-  end
-  if not have then
-    table.insert(Cat.PAGES, at, page)
-    Cat[page.key] = page
-    Cat.reg = nil
-  end
-end
+-- the page goes after Auctions (the Account section; its place is in Cat.ORDER); added once
+Cat:RegisterPage(page)
+-- its Alerts section in the gear ("A plan is waiting", UI/AlertSources.lua), which loaded before this page was in the catalogue
+if Panoply.Alerts and Panoply.Alerts.AddSettingsSections then Panoply.Alerts.AddSettingsSections() end
 
 Cat.WORDS.hubTakeOn = "plan plans companion app send sent guide talent profession take on switch reload"
 if Panoply.Profiles and Panoply.Profiles.AddKeys then Panoply.Profiles:AddKeys({ "hubTakeOn" }) end

@@ -1,5 +1,5 @@
 -- Panoply Suite: the Home page, the first page of the window and the one that opens first.
--- 0.9.5 phase 4K: redrawn to docs/specs/page-redesigns-05-home-guide-map.md section 3.
+-- Redrawn to
 --   Next step    full width, from the Guide: the step type icon, the headline, where, how far, "Step 5 of 27 · Westfall" and a button
 --                that points the arrow there. A click opens the Guide.
 --   Needs you    the "act" alerts of the shared registry (Core/Alerts.lua), this character's first; each opens what it is about.
@@ -7,7 +7,7 @@
 --   At a glance  a tile each: Gold (Muster's account total and its 7-day change), This session (Field Kit), Legacy (WoW Forever),
 --                Prices (the age of the Auctions page's scan, in its freshness colour), Bags (free slots), Next upgrade (the Class
 --                page's Gear tab). Which tiles show is set in Home's gear; the ? says so.
--- Every number comes from the page that owns it, with that page's own words (spec 05 section 3.1): Muster's coins and change,
+-- Every number comes from the page that owns it, with that page's own words: Muster's coins and change,
 -- the Auctions page's scan time and freshness, the Class page's gear grid. A tile whose source is not in this build is left out.
 local ADDON, Panoply = ...
 local Menu, Skin, C = Panoply.Menu, Panoply.Skin, Panoply.Compat
@@ -19,17 +19,17 @@ Panoply.defaults.account.homeLegacy = true
 Panoply.defaults.account.homeUpgrade = true
 if Panoply.Profiles and Panoply.Profiles.AddKeys then Panoply.Profiles:AddKeys({ "homeLegacy", "homeUpgrade" }) end
 
--- the tiles' icon slots (spec 05 section 7): each reuses the icon of the page it opens; in WoW icons a game icon (Skin.GAME_ICONS key)
+-- the tiles' icon slots: each reuses the icon of the page it opens; in WoW icons a game icon (Skin.GAME_ICONS key)
 if Panoply.Kit and Panoply.Kit.RegisterIcon then
   local WOW = { ["icon.tile.gold"] = "Coin", ["icon.tile.session"] = "Modules", ["icon.tile.legacy"] = "Star",
     ["icon.tile.prices"] = "Auctions", ["icon.tile.bags"] = "Bags", ["icon.tile.upgrade"] = "Character" }
   for slot, icon in pairs({ ["icon.tile.gold"] = "MenuMuster", ["icon.tile.session"] = "MenuMisc", ["icon.tile.legacy"] = "MenuLegacy",
-      ["icon.tile.prices"] = "MenuAuctions", ["icon.tile.bags"] = "MenuMuster", ["icon.tile.upgrade"] = "MenuClass" }) do
+      ["icon.tile.prices"] = "MenuAuctions", ["icon.tile.bags"] = "MenuBags", ["icon.tile.upgrade"] = "MenuClass" }) do
     Panoply.Kit.RegisterIcon(slot, { icon = icon, own = true, wow = WOW[slot] })
   end
 end
 
--- 0.9.6 items 4 and 5: the setup line and the off switch at the foot of the page
+-- The setup line and the off switch at the foot of the page
 Home.SETUP_TITLE = "Set up %s"
 Home.SETUP_SUB = "A few quick questions, then your route is ready."
 Home.SETUP_HELP = "Opens the short setup for this character."
@@ -42,19 +42,9 @@ function Home.NearlyFull(free, total) return total > 0 and free <= math.max(2, m
 -------------------------------------------------------------------------------
 -- Words
 -------------------------------------------------------------------------------
-local function commas(n)
-  local s = tostring(math.floor(n))
-  local out = s:reverse():gsub("(%d%d%d)", "%1,"):reverse()
-  return (out:gsub("^,", ""))
-end
 -- "4g 85s", "85s 12c", "9c" (the copper is left off once there is gold)
-function Home.Gold(copper)
-  copper = math.max(0, math.floor(tonumber(copper) or 0))
-  local g, s, k = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
-  if g > 0 then return commas(g) .. "g " .. s .. "s" end
-  if s > 0 then return s .. "s " .. k .. "c" end
-  return k .. "c"
-end
+-- The one money text (Core/Util.lua U.FormatMoney): no copper once there is a gold
+function Home.Gold(copper) return Panoply.Util.FormatMoney(math.max(0, math.floor(tonumber(copper) or 0)), "nocopper") end
 local function money(c) local ST = Panoply.SpecTrainer return ST and ST.Money and ST.Money(c) or Home.Gold(c) end
 
 -- "just now", "35 minutes ago", "2 hours ago", "3 days ago"
@@ -69,7 +59,7 @@ function Home.Ago(t, now)
 end
 
 -------------------------------------------------------------------------------
--- The data (also read by the previews and the tests)
+-- The data (also read by the tests)
 -------------------------------------------------------------------------------
 -- slots in the bags: used, total, the grey items with what they would sell for
 function Home.BagState()
@@ -110,13 +100,17 @@ local function nextLine()
     local loc = ST.LocationNote(cur)
     local info = Panoply.Arrow and Panoply.Arrow.last
     local d = info and info.target and ST.Distance(info.yards, info.otherZone) or ""
-    if loc and loc ~= "" then parts[#parts + 1] = loc elseif S.zone and S.zone ~= "" then parts[#parts + 1] = S.zone end
+    -- a flight (Engine/StepText.lua FlightTrip): the zone of the flight master it flies from, never the one the step was written with
+    local trip = ST.FlightTrip(cur)
+    if trip and trip.zone then parts[#parts + 1] = trip.zone
+    elseif loc and loc ~= "" then parts[#parts + 1] = loc elseif S.zone and S.zone ~= "" then parts[#parts + 1] = S.zone end
     if d ~= "" and d ~= "-" then parts[#parts + 1] = d end        -- "850 yd away", "You are here", "In Elwynn Forest"
-    local num = ST.NumberText(cur)
+    -- the step number only (the zone is already the first part when it is known; NumberText would say it again)
+    local num = ST.NumberText(cur, { chapter = false })
     if num ~= "" then parts[#parts + 1] = num end
     line.sub = table.concat(parts, " · ")
   elseif Panoply.cdb and Panoply.cdb.setupDone == false and Panoply.Wizard then
-    -- 0.9.6 item 5: a character that has not been set up yet (the welcome page was closed): Next step is the setup
+    -- A character that has not been set up yet (the welcome page was closed): Next step is the setup
     local name = Panoply.Wizard.CharName and Panoply.Wizard:CharName() or "this character"
     line.key, line.page, line.pageLabel = "setup", nil, "Setup"
     line.title, line.sub = (Home.SETUP_TITLE):format(name), Home.SETUP_SUB
@@ -129,7 +123,7 @@ local function nextLine()
   return line
 end
 
--- 0.9.5 phase 4A3: Needs you is the shared alerts registry (Core/Alerts.lua): its "act" alerts, this character's first, then the
+-- Needs you is the shared alerts registry (Core/Alerts.lua): its "act" alerts, this character's first, then the
 -- account-wide ones and the other characters'. Home works nothing out itself; the pages publish (UI/AlertSources.lua).
 function Home.NeedLines()
   local out = {}
@@ -233,14 +227,23 @@ function Home.Tiles()
   if db.homeBags ~= false then
     local b = Home.BagState()
     local near = Home.NearlyFull(b.free, b.total)
-    out[#out + 1] = { key = "bags", group = "glance", icon = "Bags", slot = "icon.tile.bags", label = "Bags", page = "hall", pageLabel = "Muster",
+    -- 0.9.9.8 menu step 2: the tile opens the Bags page (every bag setting is there now); a build with no Bags page opens Muster at
+    -- this character, as before
+    local bagsPage = pageHere("bags")
+    out[#out + 1] = { key = "bags", group = "glance", icon = "Bags", slot = "icon.tile.bags", label = "Bags", page = bagsPage and "bags" or "hall",
+      pageLabel = bagsPage and "Bags" or "Muster",
       title = ("%d free"):format(b.free), color = near and "state.warn" or nil,
       sub = b.junk > 0 and ("of %d · %d grey worth %s"):format(b.total, b.junk, money(b.junkCopper)) or ("of %d slots"):format(b.total),
-      help = "Free slots in this character's bags. Opens Muster at this character.",
+      help = bagsPage and "Free slots in this character's bags. Opens the Bags page." or "Free slots in this character's bags. Opens Muster at this character.",
       open = function()
-        local A = Panoply.Alts
         local Hi = Panoply.History
         if Hi then Hi:Begin() end
+        if pageHere("bags") then
+          Panoply.Menu:Select("bags")
+          if Hi then Hi:End("home") end
+          return
+        end
+        local A = Panoply.Alts
         if A and A.active and Panoply.Profiles then
           local mr, mn = Panoply.Profiles:Me()
           if mr then A:Open(mr, mn, "bags") if Hi then Hi:End("home") end return end
@@ -354,7 +357,7 @@ Menu:RegisterTab("Home", function(p)
   p.tiles = {}
   p.help = K.HelpIcon(p.secs.glance.body, "At a glance", Home.HELP, 16)
   p.lines = {}
-  -- 0.9.6 item 4: the off switch, a quiet text button at the foot of the page (UI/Minimap.lua asks first)
+  -- The off switch, a quiet text button at the foot of the page (UI/Minimap.lua asks first)
   local off = CreateFrame("Button", nil, p); p.offBtn = off
   off.label = Skin.Ink(off, 11, Skin.colors.inkSoft); off.label:SetPoint("RIGHT", off, "RIGHT", 0, 0)
   if off.label.SetJustifyH then off.label:SetJustifyH("RIGHT") end

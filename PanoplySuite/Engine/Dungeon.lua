@@ -564,7 +564,7 @@ function D:Settle(how)
     local step = run.steps[at]
     if was and was ~= step and was.key == step.key then
       E.dungeon = step   -- the same step, built again
-      E:Updated()   -- 0.9.5 phase 4A4: built again on every check; told only when it reads differently
+      E:Updated()   -- built again on every check; told only when it reads differently
     elseif was ~= step then
       E.dungeon = step
       run.shown = true

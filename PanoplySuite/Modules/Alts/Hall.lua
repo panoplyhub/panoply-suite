@@ -1,4 +1,4 @@
--- Muster (was Hearth Hall), a page of the one Panoply Suite window. 0.9.5 phase 4I rebuilt it from docs/specs/page-redesigns-02-muster.md
+-- Muster (was Hearth Hall), a page of the one Panoply Suite window. It is built
 -- with the shared visual system (UI/KitParts.lua): no bordered boxes, gold only on titles, explanations in ? tooltips, one-line empty
 -- states, the destructive action in a ⋯ menu that asks first, money with coin icons.
 --
@@ -33,13 +33,13 @@ H.SLOT, H.SLOT_GAP, H.COLS = 26, 3, 4
 H.MAX_RESULTS = 12
 H.CHART_DAYS, H.CHART_H, H.CHART_SERIES = 30, 120, 8
 H.GRIP = 22
--- WoW Forever's raids open on Dec 9, 2026 (00:00 UTC): the Lockouts tab stays hidden there before then (spec 02 2.3)
+-- WoW Forever's raids open on Dec 9, 2026 (00:00 UTC): the Lockouts tab stays hidden there before then
 H.LOCKOUTS_FROM = 1796774400
 
 Kit.TOKENS["accent.muster"] = Kit.TOKENS["accent.muster"] or "accentMoss"
 
 -------------------------------------------------------------------------------
--- Icon slots (spec 02 section 4)
+-- Icon slots
 -------------------------------------------------------------------------------
 local I = "Interface\\Icons\\"
 Kit.RegisterIcon("icon.page.muster", { icon = "MenuMuster", own = true })
@@ -70,7 +70,7 @@ local function crest(tex, cls)
 end
 
 -------------------------------------------------------------------------------
--- Words (also read by the tests and the previews)
+-- Words (also read by the tests)
 -------------------------------------------------------------------------------
 H.TABS = { { "overview", "Overview" }, { "bags", "Bags" }, { "bank", "Bank" }, { "mail", "Mail" }, { "gear", "Gear" },
   { "professions", "Professions" }, { "auctions", "Auctions" }, { "lockouts", "Lockouts" } }
@@ -125,16 +125,9 @@ local function setColor(fs, c, a) fs:SetTextColor(c[1], c[2], c[3], a or 1) end
 
 -- copper with the game's coin icons. short: gold only (rounded down) over 1 gold
 local COIN = { g = "Interface\\MoneyFrame\\UI-GoldIcon", s = "Interface\\MoneyFrame\\UI-SilverIcon", c = "Interface\\MoneyFrame\\UI-CopperIcon" }
+-- The one money text (Core/Util.lua U.FormatMoney), drawn with the coin icons
 function H.Coins(copper, short)
-  copper = floor(math.abs(tonumber(copper) or 0) + 0.5)
-  local g, s, c = floor(copper / 10000), floor(copper / 100) % 100, copper % 100
-  local out = {}
-  local function add(v, k) out[#out + 1] = (k == "g" and Alts.Commas(v) or tostring(v)) .. "|T" .. COIN[k] .. ":0:0:2:0|t" end
-  if short and g > 0 then add(g, "g") return table.concat(out, " ") end
-  if g > 0 then add(g, "g") end
-  if s > 0 or (g > 0 and c > 0) then add(s, "s") end
-  if c > 0 or #out == 0 then add(c, "c") end
-  return table.concat(out, " ")
+  return Panoply.Util.FormatMoney(floor(math.abs(tonumber(copper) or 0) + 0.5), short and "gold" or nil, COIN)
 end
 -- "+1,204g" in green, "-12g" in red (coins), for the account strip
 function H.ChangeText(delta)
@@ -144,6 +137,8 @@ function H.ChangeText(delta)
 end
 
 function H:Key(e) return e and (e.realm .. "\1" .. e.name) end
+-- the realm as words: WoW Forever names no realm (saved under ""), so that group says "This realm", never a blank
+function H.RealmName(r) return (r == nil or r == "") and "This realm" or r end
 local function charKey(e) return Panoply.Alerts and Panoply.Alerts.CharKey(e.realm, e.name) end
 
 -------------------------------------------------------------------------------
@@ -230,7 +225,7 @@ local function hotSpot(f)
   -- a clear click area over words that are laid out (and checked) on their own: the layout checker leaves it out
   b.panoplyGapOK, b.panoplyLayoutSkip = true, true
   -- the suite's hover look (a soft rounded accent tint), drawn on the canvas BEHIND the words: a texture on this button would sit
-  -- over every word the canvas draws for the row (0.9.5 blanked the name, level, gold and zone of a hovered row)
+  -- over every word the canvas draws for the row (an earlier build blanked the name, level, gold and zone of a hovered row)
   b.hl = f:CreateTexture(nil, "BACKGROUND", nil, 1)
   b.hl:SetAllPoints(b)
   Skin.Round(b.hl, Skin.RADIUS.row, Skin.TEX.RFill)
@@ -431,7 +426,7 @@ function H:AskForget(e)
 end
 -- what forgetting deletes, in words
 function H:ForgetList(e)
-  -- 0.9.5 phase 17: a character known only from its saved bags (e.stub) has no record of its level, gold or professions to forget
+  -- A character known only from its saved bags (e.stub) has no record of its level, gold or professions to forget
   local bits = {}
   if not e.stub then bits[1] = "its level, gold, professions and where it was" end
   local used = Alts:SlotUse(e, "bags")
@@ -598,7 +593,7 @@ function H:LockoutsShown(e)
   if type(l) ~= "table" or #l == 0 then return false end
   local now = Alts.Now()
   if C.IsForever() and now < H.LOCKOUTS_FROM then return false end
-  -- 0.9.5 phase 17 (spec 02 2.3: hidden for a character with no lockouts): only a lockout that has not reset yet counts
+  -- Hidden for a character with no lockouts: only a lockout that has not reset yet counts
   for _, x in ipairs(l) do if type(x) == "table" and (tonumber(x.reset) or 0) > now then return true end end
   return false
 end
@@ -774,7 +769,7 @@ function H:DrawRoster(p, w, band)
         for _, e in ipairs(list) do gold = gold + e.money end
         local gwid = cv:Measure(11, "text.muted", H.Coins(gold, true), 100)
         local _, _, gfs = cv:Word(inner - gwid, -y - 5, 11, "text.muted", H.Coins(gold, true), 100)
-        cv:Text(tx, -y - 4, inner - tx - gwid - SP.s, 12, "text.primary", g.realm, { name = true })
+        cv:Text(tx, -y - 4, inner - tx - gwid - SP.s, 12, "text.primary", H.RealmName(g.realm), { name = true })
         y = y + H.GROUP_H
         for _, e in ipairs(list) do y = y + self:DrawRow(cv, e, y, inner, now, guess) end
       else
@@ -860,7 +855,7 @@ function H:DrawRow(cv, e, y, w, now, guess)
   if e.level then bits[#bits + 1] = "Level " .. e.level end
   local rec = e.rec or {}
   if rec.race or rec.class then bits[#bits + 1] = ((rec.race or "") .. " " .. (rec.class or "")):gsub("^%s+", "") end
-  bits[#bits + 1] = e.realm
+  bits[#bits + 1] = H.RealmName(e.realm)
   row.tipBody = table.concat(bits, ", ") .. ". " .. restWords .. (guessed and " (estimated)." or ".")
   return rh
 end
@@ -966,8 +961,8 @@ function H:DrawCharHead(p, cv, e, w, band)
   if rc ~= "" then who[#who + 1] = rc end
   local line = table.concat(who, " ")
   if rec.spec then line = line .. " · " .. rec.spec end
-  if e.realm ~= (Alts:Me()) then line = line .. " · " .. e.realm end
-  local h1 = cv:Text(x, -y, room, 12, "text.muted", line ~= "" and line or e.realm)
+  if e.realm ~= (Alts:Me()) then line = line .. " · " .. H.RealmName(e.realm) end
+  local h1 = cv:Text(x, -y, room, 12, "text.muted", line ~= "" and line or H.RealmName(e.realm))
   y = max(y + h1, SP.xs + 28) + SP.s
   if e.stub then
     local h = cv:Text(2, -y, w - 4, 12, "state.warn", e.me and H.WORDS.meSoon or H.WORDS.stub, { wrap = true })
@@ -1083,7 +1078,7 @@ function H:DrawOverview(p, cv, e, y0, w)
     end
     local L = Panoply.Legacy
     if L and L.Open then
-      -- 0.9.5 phase 17 (spec 02 2.3): the Legacy challenges this character earned by itself (Legacy.lua L:EarnedBy)
+      -- The Legacy challenges this character earned by itself (Legacy.lua L:EarnedBy)
       local earned = {}
       if L.EarnedBy then
         local okE, rows = pcall(L.EarnedBy, L, e.realm, e.name)
@@ -1260,7 +1255,7 @@ function H:DrawMail(p, cv, e, y0, w)
       local rx = w - 4
       local days = l.expires and (l.expires - now) / 86400 or nil
       if days then
-        -- 0.9.5 phase 17: a letter whose time is up (an alt not played for days) went back or was deleted: muted, not "< 1 day" in red
+        -- A letter whose time is up (an alt not played for days) went back or was deleted: muted, not "< 1 day" in red
         local gone = days <= 0
         local dw = gone and H.WORDS.mailRanOut or days < 1 and "< 1 day" or (floor(days) .. " " .. plural(floor(days), "day"))
         local col = (not gone and days < warnDays) and Kit.Color("state.bad") or Kit.Color("text.muted")
@@ -1437,7 +1432,7 @@ function H:DrawProfs(p, cv, e, y0, w)
   return y - y0
 end
 
--- Auctions: what it still has listed (the Auctions history, spec 01 7.3), and what did not sell, waiting in the mail
+-- Auctions: what it still has listed (the Auctions history), and what did not sell, waiting in the mail
 function H:DrawAuctions(p, cv, e, y0, w)
   local y = y0
   local list = Alts:Listings(e)
@@ -1521,7 +1516,7 @@ function H:DrawLockouts(p, cv, e, y0, w)
   return y - y0 + SP.s
 end
 
--- Search results (spec 02 2.3): one row an item, where every copy is, then "Who can craft"
+-- Search results: one row an item, where every copy is, then "Who can craft"
 function H:DrawResults(p, cv, w, band)
   local y = SP.xs
   local cur = self.cur
@@ -1556,7 +1551,7 @@ function H:DrawResults(p, cv, w, band)
       local h1 = cv:Text(x, -y, w - 4 - tw - SP.s - x, 12, "text.primary", nm, { name = true })
       local parts = {}
       for _, pp in ipairs(r.parts) do
-        local who = pp.name .. ((meRealm and pp.realm ~= meRealm) and (" - " .. pp.realm) or "")
+        local who = pp.name .. ((meRealm and pp.realm ~= meRealm) and (" - " .. H.RealmName(pp.realm)) or "")
         parts[#parts + 1] = Alts.ColorCode(Alts.ClassColor(pp.classFile)) .. who .. "|r — " .. Alts.WhereText(pp)
       end
       local h2 = cv:Text(x, -y - h1, w - 4 - x, 11, "text.muted", table.concat(parts, " · "), { wrap = true })
@@ -1671,7 +1666,7 @@ function H:DrawChart(p, cv, w)
     Skin.Solid(sw, ser.classFile and Alts.ClassColor(ser.classFile) or Kit.Color("text.muted"), 0.9)
     local gw = cv:Measure(11, "text.primary", H.Coins(ser.values[n] or 0, true), 120)
     cv:Word(w - 4 - gw, -y, 11, "text.primary", H.Coins(ser.values[n] or 0, true), 120)
-    local th = cv:Text(4 + 8 + SP.s, -y, w - 8 - 8 - SP.s - gw - SP.s, 11, "text.primary", ser.name .. (ser.realm and ser.realm ~= (Alts:Me()) and (" - " .. ser.realm) or ""))
+    local th = cv:Text(4 + 8 + SP.s, -y, w - 8 - 8 - SP.s - gw - SP.s, 11, "text.primary", ser.name .. (ser.realm and ser.realm ~= (Alts:Me()) and (" - " .. H.RealmName(ser.realm)) or ""))
     y = y + max(15, th) + 1
   end
   return y + SP.m
@@ -1722,7 +1717,7 @@ function Alts:Slash(arg)
     self:Toggle()
   end
 end
-_G.SLASH_HEARTHPATHHALL1 = "/hearthhall"
-if _G.SlashCmdList then _G.SlashCmdList.HEARTHPATHHALL = function(msg) Alts:Slash(msg) end end
+_G.SLASH_PANOPLYSUITEHALL1 = "/hearthhall"
+if _G.SlashCmdList then _G.SlashCmdList.PANOPLYSUITEHALL = function(msg) Alts:Slash(msg) end end
 
--- the Help page lists the command: registered with the others in Core/Slash.lua (key "muster", module "alts"; 0.9.5 phase 4A4)
+-- the Help page lists the command: registered with the others in Core/Slash.lua (key "muster", module "alts")

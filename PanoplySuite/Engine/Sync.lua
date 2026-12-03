@@ -1,6 +1,6 @@
--- Panoply Suite group sync (SPEC section 10): two partners share one plan and wait for each other.
+-- Panoply Suite group sync: two partners share one plan and wait for each other.
 -- Addon messages only to the party, own chunking, throttled queue, pauses in dungeons/lockdown.
--- 0.7.3.2 (re-planning in a party made it hard for two partners to get back in step): the route
+-- The route
 -- leader is the party leader (the crown); only the leader's route is adopted; a route mismatch repairs
 -- itself (leader sends, follower asks, both throttled); a follower's re-plan is a request to the leader;
 -- the partner and the shared route are remembered per character so a log-off and log-in rejoins it.
@@ -15,7 +15,7 @@ S.BURST = 10
 S.REFILL = 1          -- messages per second (client allows ~1/s after a 10 burst)
 S.PARTNER_TIMEOUT = 90
 S.REASSEMBLY_TIMEOUT = 30
--- 2 (0.7.3.2): flights/inns/item-started quests and expected levels travel with a plan; hello/state say whether the
+-- 2: flights/inns/item-started quests and expected levels travel with a plan; hello/state say whether the
 -- sender shares routes (sh) and is playing along (pa); route requests (R) are answered (K).
 S.VERSION = 2
 S.MAX_RESENDS = 3          -- a leader sends the same route to the same partner on its own at most this many times
@@ -56,7 +56,7 @@ function S:Receive(sender, msg, now)
   local key = sender .. "|" .. kind .. id
   local box = self.inbox[key]
   if not box then box = { parts = {}, n = 0, total = total, t = now or 0, kind = kind, who = (sender:match("^([^%-]+)") or sender) }; self.inbox[key] = box end
-  box.t = now or box.t   -- 0.7.3.2: a long plan (dozens of chunks at 1 message a second) times out only when chunks stop coming
+  box.t = now or box.t   -- A long plan (dozens of chunks at 1 message a second) times out only when chunks stop coming
   if not box.parts[seq] then box.parts[seq] = chunk; box.n = box.n + 1 end
   if box.n < box.total then return nil end
   self.inbox[key] = nil
@@ -70,7 +70,7 @@ end
 -------------------------------------------------------------------------------
 -- WoW Forever with PanoplyGuide's engine (Engine/PanoplyGuideEngine.lua): the steps are PanoplyGuide's and it moves the guide on itself, so our
 -- step-by-step partner sync (shared route, waiting for each other) has nothing to hold on to. It is off there.
--- 0.9.7 (WoW Forever only): leveling with a partner is the engine's own party sync, drawn and switched by Engine/PanoplyGuideParty.lua.
+-- WoW Forever only: leveling with a partner is the engine's own party sync, drawn and switched by Engine/PanoplyGuideParty.lua.
 -- This file's route sharing is no bridge to it and no second way to level together: with the engine's guide on it sends nothing,
 -- and what it says about the partner (StatusText, FriendlyStatus) is PanoplyGuideParty's words. It only listens for a party member whose
 -- add-on still speaks this old way, so the partner line can say why the two of you cannot share a step (S:OldClients).
@@ -128,15 +128,15 @@ end
 -------------------------------------------------------------------------------
 function S:MyState()
   local E = Panoply.Engine
-  -- 0.5.7: "ready" is whether our current step is finished, not E.waiting. ClearToAdvance sends
+  -- "ready" is whether our current step is finished, not E.waiting. ClearToAdvance sends
   -- this state before the engine sets E.waiting, so the old check told the partner "not ready"
   -- and both players then waited on each other for good.
   local ready = E.waiting or (E.steps[E.index] and E:IsComplete(E.index))
   local st = { v = S.VERSION, lvl = Panoply.State.level, i = E.index, h = Panoply.Planner.hash, r = ready and E.index or nil,
            m = Panoply.State.pos and Panoply.State.pos.map, g = C.Flavor() }
-  if Panoply:NoGuideHere() then st.h, st.r, st.ng = nil, nil, 1 end   -- 0.7.4.1: an area without a guide shares no route (the partner stops sending one)
-  st.sh = self:Shares() and 1 or 0   -- 0.7.3.2: "Share one route" off: the partner must not wait for our routes
-  -- Nov 11 2026: where we are on the route, for the partner who follows to see whether the two of you are in step: the quests of
+  if Panoply:NoGuideHere() then st.h, st.r, st.ng = nil, nil, 1 end   -- an area without a guide shares no route (the partner stops sending one)
+  st.sh = self:Shares() and 1 or 0   -- "Share one route" off: the partner must not wait for our routes
+  -- Where we are on the route, for the partner who follows to see whether the two of you are in step: the quests of
   -- the step we stand on (gq), and on a written guide which guide and which of its steps (gd, gs; Engine/Guides.lua)
   if not st.pa and not st.ng then
     local cur = E.steps[E.index]
@@ -195,7 +195,7 @@ function S:SendPlan()
     compact[i] = { a.t, a.q or a.lvl or 0, a.m or 0, a.x and math.floor(a.x * 10000 + 0.5) or 0, a.y and math.floor(a.y * 10000 + 0.5) or 0,
                    a.n or 0, a.o or 0, a.node or a.bind or 0, a.i or 0, a.lv or 0 }
   end
-  -- k: what kind of route this is. Nov 11 2026: a partner takes on only a Panoply Hub plan this way ("hub"; a plan of ours from Panoply
+  -- k: what kind of route this is. A partner takes on only a Panoply Hub plan this way ("hub"; a plan of ours from Panoply
   -- Hub, or one a leader shared with us); a planner route (an older Panoply Suite's) is not a leveling route any more
   local saved = Panoply.cdb and Panoply.cdb.plan
   local kind = saved and (saved.source == "hub" or saved.sharedKind == "hub") and "hub" or nil
@@ -207,7 +207,7 @@ function S.ExpandActions(compact)
   local out = {}
   for i, c in ipairs(compact or {}) do
     local a = { t = c[1] }
-    -- 0.7.3.2: flight (f) and inn (b) actions carry no quest: 0 means "none", not quest 0. Reading it as quest 0
+    -- flight (f) and inn (b) actions carry no quest: 0 means "none", not quest 0. Reading it as quest 0
     -- gave the follower a different route hash ("f0" for "f"), so a route with a flight or an inn never matched
     -- and was adopted again and again. Their flight-master / inn name (c[8]) is carried too.
     if a.t == "g" then a.lvl = c[2] elseif c[2] ~= 0 then a.q = c[2] end
@@ -215,7 +215,7 @@ function S.ExpandActions(compact)
     if c[3] ~= 0 then a.m = c[3]; a.x = c[4] / 10000; a.y = c[5] / 10000 end
     if c[6] ~= 0 then a.n = c[6] end
     if c[7] ~= 0 then a.o = c[7] end
-    if c[9] ~= nil and c[9] ~= 0 then a.i = c[9] end    -- 0.7.3.2: the quest starts from an item ("Read <item>"), not from a giver
+    if c[9] ~= nil and c[9] ~= 0 then a.i = c[9] end    -- the quest starts from an item ("Read <item>"), not from a giver
     if c[10] ~= nil and c[10] ~= 0 then a.lv = c[10] end -- the level the route expects here (drift check after a crown change)
     out[i] = a
   end
@@ -235,7 +235,7 @@ function S:Accepts(sender, open)
 end
 S.openKinds = S.openKinds or {}
 
--- 0.9.7: a party member whose add-on speaks this file's old messages while the engine's guide is on here: their hello or state is
+-- A party member whose add-on speaks this file's old messages while the engine's guide is on here: their hello or state is
 -- read for one thing only, who they are and which game they say they are on. Nothing is answered and nothing of theirs is taken on.
 S.old = {}
 function S:OnOldClient(msg, channel, sender)
@@ -287,10 +287,10 @@ function S:OnMessage(prefix, msg, channel, sender)
     local oldLevel = st.level
     st.level, st.index, st.hash, st.ready, st.map, st.game, st.playAlong = p.lvl, p.i, p.h, p.r, p.m, p.g, p.pa and true or nil
     st.version, st.shares = tonumber(p.v) or 1, p.sh ~= 0
-    st.guide, st.guideStep = type(p.gd) == "string" and p.gd or nil, tonumber(p.gs)   -- Nov 11 2026: the written guide they are on
+    st.guide, st.guideStep = type(p.gd) == "string" and p.gd or nil, tonumber(p.gs)   -- the written guide they are on
     st.quests = S.ParseQuests(p.gq)
-    st.noGuide = p.ng and true or nil   -- 0.7.4.1: the partner stands where there is no guide: no route is sent or wanted   -- 0.7.3.2: what the partner's Panoply Suite can do (older builds send no sh)
-    -- 0.5.8: the lower partner's level decides what is too hard; their level-up can bring quests back
+    st.noGuide = p.ng and true or nil   -- the partner stands where there is no guide: no route is sent or wanted   -- what the partner's Panoply Suite can do (older builds send no sh)
+    -- The lower partner's level decides what is too hard; their level-up can bring quests back
     if oldLevel and p.lvl and p.lvl > oldLevel and Panoply.ReviewDeferred then
       local okR, err = pcall(Panoply.ReviewDeferred, Panoply, "level up")
       if not okR then Panoply:Debug("review deferred", err) end
@@ -301,23 +301,23 @@ function S:OnMessage(prefix, msg, channel, sender)
   elseif kind == "P" then
     st.hash = p.h
     if self.asked and self.asked.leader == who then self.asked = nil end   -- the leader answered the request for a new route
-    -- 0.5.7: remember which quests the partner's route uses (Replan never drops those)
+    -- Remember which quests the partner's route uses (Replan never drops those)
     st.planHash, st.planSet = p.h, {}
     for _, c in ipairs(p.a or {}) do if c[1] ~= "g" and type(c[2]) == "number" and c[2] > 0 then st.planSet[c[2]] = true end end
     -- Plans hold map coordinates, which differ between Era and Forever for some zones.
     if p.g and p.g ~= C.Flavor() then Panoply:Debug("ignored plan from other game", p.g) return end
-    -- 0.7.3.2: only the route leader's route is taken on, unless we have no route at all
+    -- Only the route leader's route is taken on, unless we have no route at all
     local hasRoute = Panoply.Planner.hash ~= nil and Panoply.Planner.actions and #Panoply.Planner.actions > 0
     local leader = self:LeaderOf(who)
-    -- Nov 11 2026 ("turn planner off."; "the second player in the level together should get the party leaders if they are in
-    -- sync. if not they keep their own."): only a Panoply Hub plan is taken on this way (a written guide travels in the state message,
+    -- Only
+    -- a Panoply Hub plan is taken on this way (a written guide travels in the state message,
     -- S:FollowGuide), only from the party leader, and only while the two of you are in step (or this side has no route at all)
     local plannerOn = Panoply.Guides.PlannerOn()
     local takes = plannerOn or (p.k == "hub" and leader == who and (self:InSync(st) or #Panoply.Engine.steps == 0))
     if not plannerOn and not takes then
       if p.h ~= Panoply.Planner.hash then Panoply:Debug("ignored plan from", who, p.k == "hub" and "(not in step)" or "(not a route to share)") end
     elseif Panoply:NoGuideHere() then
-      -- 0.7.4.1: no route is taken on here. Say nothing (it was "Using the plan shared by..." though nothing was adopted) and do not mark it
+      -- No route is taken on here. Say nothing (it was "Using the plan shared by..." though nothing was adopted) and do not mark it
       -- bad: it is asked for again when we leave the area (NoGuide:Resume)
       Panoply:Debug("ignored plan from", who, "(no guide for this area)")
     elseif p.h ~= Panoply.Planner.hash and self:Shares() and not Panoply:PlayAlong() and (leader == who or not hasRoute) then
@@ -372,7 +372,7 @@ function S:ClearToAdvance(index)
   if self:PausedReason() then return true end
   local _, st = self:ActivePartner()
   if not st then
-    -- 0.7.3.2: just logged in, and the partner we shared a route with is in the group: give their first message a moment
+    -- Just logged in, and the partner we shared a route with is in the group: give their first message a moment
     local waited = self:AwaitedPartner()
     if waited and self.loginAt and C.GetTime() - self.loginAt < S.LOGIN_GRACE and Panoply.cdb.partner.hash == Panoply.Planner.hash then
       if self.lastReady ~= index then self.lastReady = index; self:SendState() end
@@ -390,7 +390,7 @@ end
 
 function S:StatusText()
   local why = self:PausedReason()
-  if why == "panoplyguide" then   -- 0.9.7: partner leveling is the engine's party sync (Engine/PanoplyGuideParty.lua)
+  if why == "panoplyguide" then   -- partner leveling is the engine's party sync (Engine/PanoplyGuideParty.lua)
     local PP = Panoply.PanoplyGuideParty
     return PP and PP.StatusText and PP:StatusText() or "Sync off"
   end
@@ -415,9 +415,9 @@ function S:Tick()
   if self.stateDirty then self:SendState()
   elseif Panoply.Engine and Panoply.Engine.waiting and self:ActivePartner() and now - (self.lastState or 0) >= S.READY_RESEND then self:SendState() end
   for k, box in pairs(self.inbox) do if now - (box.t or 0) > S.REASSEMBLY_TIMEOUT then self.inbox[k] = nil end end
-  -- 0.7.3.2: a partner who left the group is forgotten (nothing of the old pair goes to a new party)
+  -- A partner who left the group is forgotten (nothing of the old pair goes to a new party)
   if next(self.partners) then self:PruneLeft() end
-  -- 0.7.3.2: a lost repair message must not leave two routes apart: look again (the spacing rules keep it quiet)
+  -- A lost repair message must not leave two routes apart: look again (the spacing rules keep it quiet)
   if #self.queue == 0 then
     for who, st in pairs(self.partners) do
       if st.seen and now - st.seen < S.PARTNER_TIMEOUT and st.hash ~= Panoply.Planner.hash then self:CheckRoute(who, st) end
@@ -447,7 +447,7 @@ function S:PruneLeft()
 end
 
 -------------------------------------------------------------------------------
--- 0.7.3.2 route leader and self-repair
+-- Route leader and self-repair
 -------------------------------------------------------------------------------
 -- "Share one route" on: one of you leads, the other follows. Off: nobody follows anybody.
 function S:Shares() return not Panoply.db or Panoply.db.syncAdoptPartnerPlan ~= false end
@@ -553,11 +553,11 @@ end
 -- sends theirs and the follower asks for it (a partner with no route at all gets ours, whoever leads).
 function S:CheckRoute(who, st)
   if Panoply:PlayAlong() or not self:Shares() then return end
-  if not Panoply.Guides.PlannerOn() then return self:CheckShared(who, st) end   -- Nov 11 2026
-  if Panoply:NoGuideHere() then return end   -- 0.7.4.1: we stand where there is no guide: no route is asked for or sent (NoGuide:Resume asks again on leaving)
+  if not Panoply.Guides.PlannerOn() then return self:CheckShared(who, st) end
+  if Panoply:NoGuideHere() then return end   -- we stand where there is no guide: no route is asked for or sent (NoGuide:Resume asks again on leaving)
   if st.game and st.game ~= C.Flavor() then return end   -- plans from the other game are never shared
   if st.playAlong or st.shares == false then return end   -- they are playing along / do not share: no route wanted
-  if st.noGuide then return end   -- 0.7.4.1: they stand in an area without a guide: nothing is sent or asked until they leave it
+  if st.noGuide then return end   -- they stand in an area without a guide: nothing is sent or asked until they leave it
   local mine = Panoply.Planner.hash
   if st.hash == mine then
     if mine then self:NoteShared(who) end
@@ -577,7 +577,7 @@ function S:CheckRoute(who, st)
 end
 
 -------------------------------------------------------------------------------
--- Nov 11 2026: "the second player in the level together should get the party leaders if they are in sync. if not they keep
+-- "the second player in the level together should get the party leaders if they are in sync. if not they keep
 -- their own." With the planner off (Engine/Planner.lua), the party leader's route is a written guide (or a Panoply Hub plan). The leader's
 -- state message says which guide and which of its steps they stand on, and the quests of that step; the partner who follows decides:
 --   in step   = the same step (the same guide, the same guide step), or the same quests (a quest of the leader's step is a quest of
@@ -754,7 +754,7 @@ end
 -- If no answer comes (S.REPLAN_WAIT; longer once the leader said it is on it) the follower plans for herself.
 function S:AskReplan(reason)
   if Panoply:PlayAlong() or not self:IsFollower() then return false end
-  -- Nov 11 2026: the planner is off, so the leader re-plans nothing for a written guide: a Replan picks up your guide (the leader's, when
+  -- The planner is off, so the leader re-plans nothing for a written guide: a Replan picks up your guide (the leader's, when
   -- you are in step) here. Only a Panoply Hub plan the leader shared is asked for again.
   if not Panoply.Guides.PlannerOn() and not self:HoldsSharedRoute() then return false end
   local name = self:ActivePartner()
@@ -774,7 +774,7 @@ end
 function S:OnReplanRequest(who)
   local function answer(ok, why) self:Queue("K", { ok = ok and 1 or 0, why = why }) end
   if Panoply:PlayAlong() then return answer(false, "playalong") end
-  if Panoply:NoGuideHere() then return answer(false, "noguide") end   -- 0.7.4.1
+  if Panoply:NoGuideHere() then return answer(false, "noguide") end
   if not self:Shares() then return answer(false, "off") end
   local _, isMe = self:LeaderOf(who)
   if not isMe then return answer(false, "notleader") end
@@ -828,7 +828,7 @@ function S:PartnerStepText()
     local step = Panoply.Engine.steps[st.index]
     if step then return Panoply.StepText.Headline(step), st.index end
   end
-  -- Nov 11 2026: on the same written guide, the partner's step is found by the guide's own step number (each of you has your own list)
+  -- On the same written guide, the partner's step is found by the guide's own step number (each of you has your own list)
   if st.guide and st.guideStep and self:SameRoute(st) then
     for i, step in ipairs(Panoply.Engine.steps) do
       if step.guideStep == st.guideStep then return Panoply.StepText.Headline(step), i end
@@ -840,8 +840,8 @@ end
 -- Friendly sync status (used by the Partner tab and step window).
 function S:FriendlyStatus()
   local why = self:PausedReason()
-  -- Nov 14 2026 (step 21): the engine is not named in what the player reads
-  -- 0.9.7: partner leveling runs on the guide's own party sync; its words are Engine/PanoplyGuideParty.lua's
+  -- The engine is not named in what the player reads
+  -- Partner leveling runs on the guide's own party sync; its words are Engine/PanoplyGuideParty.lua's
   if why == "panoplyguide" then
     local PP = Panoply.PanoplyGuideParty
     return PP and PP.FriendlyStatus and PP:FriendlyStatus() or "Sync is off."

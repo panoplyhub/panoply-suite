@@ -1,4 +1,4 @@
--- Panoply Suite: the Help page. 0.9.5 phase 4L rebuilds it to docs/specs/page-redesigns-06-help.md section 2 (with 06a and 06b):
+-- Panoply Suite: the Help page:
 --   Search help (tips, commands and settings together), then four sections: Get started, Tips by page, Commands and Problems.
 --   Wide: the four sections are an index on the left (about 220 px) and the chosen one on the right. Medium and Narrow: the index is a
 --   drop-down under the search box.
@@ -7,13 +7,13 @@
 -- Its gear holds the look of Panoply Suite, reports and privacy and Reset (UI/Catalog.lua). Laid out from measured text (scroll page).
 local ADDON, Panoply = ...
 local Menu, Skin, Kit = Panoply.Menu, Panoply.Skin, Panoply.Kit
-local Help = Panoply.Help or {}   -- 0.9.5 phase 4A4: the registries live on the same table (Core/HelpRegistry.lua)
+local Help = Panoply.Help or {}   -- the registries live on the same table (Core/HelpRegistry.lua)
 Panoply.Help = Help
 local SP = Skin.SP
 local floor, ceil, max, min = math.floor, math.ceil, math.max, math.min
 
 -------------------------------------------------------------------------------
--- Icon slots (spec 06 section 9). The theme's drawing first; the game's icon only where the theme has none.
+-- Icon slots. The theme's drawing first; the game's icon only where the theme has none.
 -------------------------------------------------------------------------------
 local I = "Interface\\Icons\\"
 Kit.RegisterIcon("icon.help.setup", { icon = "Settings" })                      -- the theme's cog
@@ -25,7 +25,7 @@ Kit.RegisterIcon("icon.help.noted", { game = { I .. "INV_Misc_Note_01", I .. "IN
 Kit.RegisterIcon("icon.help.sharing", { glyph = "Lock" })
 Kit.RegisterIcon("icon.help.everywhere", { icon = "Logo" })                     -- the Panoply crest
 
--- the four sections, in order (spec 06 section 2)
+-- the four sections, in order
 Help.SECTIONS = {
   { key = "start", label = "Get started" },
   { key = "tips", label = "Tips by page" },
@@ -67,7 +67,7 @@ function Help.Version()
   return tostring(Panoply.version)
 end
 
--- Get started (spec 06 section 2.1): three rows, each an icon, a title, one muted line and one button.
+-- Get started: three rows, each an icon, a title, one muted line and one button.
 function Help.Rows()
   local n = Panoply.Wizard and #Panoply.Wizard:Steps() or 4
   local v = Help.Version():match("^(%d+%.%d+%.%d+)") or Help.Version()
@@ -99,7 +99,7 @@ function Help.NotedCounts(at)
   return week, all
 end
 
--- "3 problems noted this week" (spec 06 section 2.4); "No problems noted this week" when none.
+-- "3 problems noted this week"; "No problems noted this week" when none.
 function Help.NotedLine(at)
   local week, all = Help.NotedCounts(at)
   if week == 0 then
@@ -109,7 +109,7 @@ function Help.NotedLine(at)
   return ("%d problem%s noted this week"):format(week, week == 1 and "" or "s")
 end
 
--- The things Panoply Suite does for you, with each one's state and the page that owns its switch (spec 06 section 2.2).
+-- The things Panoply Suite does for you, with each one's state and the page that owns its switch.
 function Help.Automation()
   local db = Panoply.db or {}
   local list = {
@@ -130,8 +130,8 @@ function Help.Automation()
   return list
 end
 
--- Nov 2026: the About block, at the end of Get started: the version (from the TOC, never typed), the licence, where the source
--- code is, and where the full credits are (0.9.9.5: the credits themselves are in NOTICE.md and on the listing, not here). A game window cannot open a web link, so the address is a
+-- The About block, at the end of Get started: the version (from the TOC, never typed), the licence, where the source
+-- code is, and where the full credits are (the credits themselves are in NOTICE.md and on the listing, not here). A game window cannot open a web link, so the address is a
 -- selectable box (the same read-only copy pattern as UI/ReportCopy.lua): select it, press Ctrl+C (Cmd+C on a Mac).
 Help.SOURCE_URL = "github.com/panoplyhub/panoply-suite"
 function Help.About()
@@ -155,7 +155,7 @@ function Help.AboutText()
 end
 
 -------------------------------------------------------------------------------
--- Search help: tips, commands and settings together (spec 06 section 2)
+-- Search help: tips, commands and settings together
 -------------------------------------------------------------------------------
 local function lower(s) return tostring(s or ""):lower() end
 local function plain(s) return tostring(s or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") end
@@ -246,7 +246,7 @@ function Help.SetSection(key)
   if Menu.current == "help" and Menu.frame and Menu.frame:IsShown() then Menu:RefreshCurrent() end
 end
 
--- "Check for problems" (spec 06 section 2.4): the result inline, not a pop-up. { ok = true } or { issues = { { text, fix } } }
+-- "Check for problems": the result inline, not a pop-up. { ok = true } or { issues = { { text, fix } } }
 function Help.CheckProblems()
   local T = Panoply.SelfTest
   if not T then return { issues = { { text = "The self-test is not loaded." } } } end
@@ -429,7 +429,7 @@ Menu:RegisterTab("Help", function(p)
     r = { sec = sec, tips = {}, auto = {}, entryKey = e.key }
     local body = sec.body
     r.open = Skin.Button(body, "Open page", 110, 26, function(self) if self.pageKey then Menu:Select(self.pageKey) end end, "Open page", "Opens this page.")
-    -- Everywhere's "Things it does for you" (spec 06 section 2.2): a heading, then one line per automatic action
+    -- Everywhere's "Things it does for you": a heading, then one line per automatic action
     r.autoHead = Skin.Name(body, 13, Skin.colors.heading)
     r.autoHead:SetText("Things it does for you")
     r.autoHead:Hide()

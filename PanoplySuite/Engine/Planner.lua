@@ -1,4 +1,4 @@
--- Panoply Suite Planner: "jump in at any level" route generator (own algorithm, SPEC section 8).
+-- Panoply Suite Planner: "jump in at any level" route generator (own algorithm).
 -- Reads quests/NPCs from Panoply Suite Quest Data at runtime (Panoply.QuestData) and builds a greedy,
 -- travel-aware plan: accept nearby quests, do objectives in nearest order, turn in, repeat,
 -- simulating XP/levels, until the horizon (current level + N) is reached.
@@ -9,46 +9,46 @@ local QD, Nav, U, C = Panoply.QuestData, Panoply.Nav, Panoply.Util, Panoply.Comp
 
 P.WORK_SECONDS = { kill = 26, item = 26, object = 18, event = 30 }
 P.DEFAULT_COUNT = { kill = 8, item = 6, object = 5, event = 1 }  -- only when the record has no count
--- 0.7 route fix (ROUTE-FIX-PLAN.md): level band, mob guard, zone stickiness, real counts and drops.
+-- Route fix: level band, mob guard, zone stickiness, real counts and drops.
 P.MAX_ABOVE = 2              -- quests up to yellow (your level + 2); hardcore: + 1
 P.MOB_ABOVE = 2              -- never send you to fight mobs more than 2 levels above you
 P.ACCEPT_MOB_ABOVE = 3       -- pick a quest up when its mobs are at most 3 above (done once you level)
 P.DEFAULT_DROP = 35          -- percent, for a quest item without a known drop chance
 P.MAX_KILLS_PER_ITEM = 8
 P.ZONE_LEAVE_PENALTY = 900   -- scoring: leaving a zone that still has work for you
-P.NEAR_SECONDS = 150          -- 0.7: "work close by" (about 1000 yd on foot)
-P.FAR_SECONDS = 200           -- 0.7: a trip this long inside the zone counts as going to another area
-P.FAR_PENALTY = 300           -- 0.7: scoring: going to another area of the zone while work is close by
-P.DO_WORK_SHARE = 0.1         -- 0.7 (0.7.2: 0.25 -> 0.1, sim): scoring counts only this share of the fighting time (it is not travel)
+P.NEAR_SECONDS = 150          -- "work close by" (about 1000 yd on foot)
+P.FAR_SECONDS = 200           -- a trip this long inside the zone counts as going to another area
+P.FAR_PENALTY = 300           -- scoring: going to another area of the zone while work is close by
+P.DO_WORK_SHARE = 0.1         -- scoring counts only this share of the fighting time (it is not travel)
 P.LEVEL_AHEAD_PENALTY = 120  -- scoring: seconds per quest level above yours (easier quests first)
 P.NOT_OFFERED_LEVELS = 2     -- a quest the game did not offer is skipped for this many levels
 P.DRIFT_LEVELS = 2           -- re-plan when you are this many levels off the plan
 P.GRIND_FOR_QUESTS = 2       -- grind a level in place when that opens this many quests here
-P.MAX_LOCAL_GRIND = 2400     -- ... and takes at most this long (or less than leaving and coming back); 0.7.2: 1200 -> 2400 (routesim, see ZONE_HOP_SECONDS)
-P.MAX_GRIND_STEPS = 10       -- per plan (0.7.2: 3 -> 10, see ZONE_HOP_SECONDS)
+P.MAX_LOCAL_GRIND = 2400     -- ... and takes at most this long (or less than leaving and coming back) (see ZONE_HOP_SECONDS)
+P.MAX_GRIND_STEPS = 10       -- per plan (see ZONE_HOP_SECONDS)
 P.MOVED_SECONDS = 300        -- re-plan when you are this much further from the next step than expected
 P.WEIGHT = { turnin = 1.6, accept = 1.25, ["do"] = 1.0 }
-P.MAX_QUEST_SECONDS = 2700  -- 0.7: real kill counts and drop chances make quests look longer than the old guesses
+P.MAX_QUEST_SECONDS = 2700  -- real kill counts and drop chances make quests look longer than the old guesses
 P.ZONE_SWITCH_PENALTY = 420  -- scoring only: prefer finishing a zone before hopping to the next
 P.MIN_RATE_VS_GRIND = 0.2    -- skip quests worth less than 20% of grinding XP/s (incl. travel)
 P.MIN_RATE_HI = nil          -- planner-final: from level MIN_RATE_FROM the bar is this instead (nil = the same bar at every level)
 P.MIN_RATE_FROM = 30
 function P.MinRate(level) if P.MIN_RATE_HI and level >= P.MIN_RATE_FROM then return P.MIN_RATE_HI end return P.MIN_RATE_VS_GRIND end
 P.CLUSTER_RADIUS = 0.05      -- map units for hotspot detection
--- 0.7.2 speed (SPEC 8, CALIBRATION.md): hand-ins wait while there is work close by, the hearthstone
+-- Speed: hand-ins wait while there is work close by, the hearthstone
 -- takes you home to the hub, and the route sets your hearthstone at the inn of each new questing hub.
--- 0.7.2 zone batching ("go to a zone, do every green and yellow quest there, then a nearby zone of the
--- same levels, then back"): while the zone you are in still has work, only work here (or within NEAR_SECONDS)
+-- Zone batching:
+-- while the zone you are in still has work, only work here (or within NEAR_SECONDS)
 -- is planned; hand-ins and quests elsewhere wait for the next visit there. When the zone is down to orange,
 -- the next zone is the one with the most work per second of travel (its hand-ins included).
 P.LA_STEP_GRIND = 0          -- exp/lookahead: grind one level at a time when nothing is available (1 = on)
-P.ZONE_BATCH = 1              -- shipped: our zone rule (won the routesim A/B); 0 off, 2 XP-weighted variant
+P.ZONE_BATCH = 1              -- shipped: the zone rule (won the routesim A/B); 0 off, 2 XP-weighted variant
 P.BATCH_NEAR = 150            -- s: work in another zone this close counts as "here" (a hub just over the zone line)
 -- a capital and the zone around it count as one place for batching (the capital is the zone's town)
 P.ZONE_GROUP = { [1453] = 1429, [1455] = 1426, [1457] = 1438, [1454] = 1411, [1456] = 1412, [1458] = 1420 }
 P.MIN_BATCH = 3               -- a zone visit should have at least this many things to do
 P.ZONE_HOP_SECONDS = 600      -- scoring only: the fixed cost of a zone change (finding your feet, the zone line)
--- 0.7.2 ("i hate travelling"): 90 -> 600, with MAX_GRIND_STEPS 3 -> 10 and MAX_LOCAL_GRIND 1200 -> 2400 the
+-- 90 -> 600, with MAX_GRIND_STEPS 3 -> 10 and MAX_LOCAL_GRIND 1200 -> 2400 the
 -- route stays in a zone and fights a little for its next quests instead of hopping away and back. routesim:
 -- 1-20 same time (16.3 h Era / 16.6 h Forever) with 12.3 / 12.8 quests per zone visit (was 10.2 / 11.2);
 -- Alliance 20-40 71.2 -> 69.1 h, zone changes 79 -> 55, one-quest visits 22 -> 6 (tests/routesim/AB-RESULTS-0.7.2.md).
@@ -62,7 +62,7 @@ P.BIND_NEAR = 60             -- s: an inn this close to where you take or hand i
 P.BIND_FAR = 240             -- s: ... and binding there is worth it when your current inn is further than this
 P.BIND_MIN_QUESTS = 3        -- quests still to take or hand in around that hub
 P.FP_NEAR = 90               -- s: learn a flight path whose flight master is this close to a hub you visit
--- After 0.8.4 (Boneless, an Undead leaving Deathknell): what lies on the way is done on the way.
+-- An Undead leaving Deathknell: what lies on the way is done on the way.
 P.PATH_PICKUP = 30           -- s: a quest giver this little off the way to the next stop is visited first (Calvin Montague and
                              --    Deathguard Simmer stand on the road out of Deathknell; the route walked past both)
 P.PATH_DETOUR = 30           -- s: a thing to gather this little off the way to its hand-in counts as "on the way"
@@ -134,7 +134,7 @@ function P.Hotspot(spots, ref)
     l[#l + 1] = s
     if #l > bestN then bestN, bestMap = #l, s.map end
   end
-  -- 0.7: the quest giver's zone wins whenever it has a few spots (a common drop is everywhere; the
+  -- the quest giver's zone wins whenever it has a few spots (a common drop is everywhere; the
   -- densest zone was often a far one: Stocking Jetsteam sent Dun Morogh to another zone's bears)
   if ref and byMap[ref.map] and (#byMap[ref.map] >= 3 or #byMap[ref.map] * 3 >= bestN) then bestMap = ref.map end
   local list = byMap[bestMap]
@@ -162,14 +162,14 @@ function P.Hotspot(spots, ref)
   return { map = bestMap, x = sx / n, y = sy / n, n = #list }
 end
 
--- 0.7: travel time a -> b. Inside one zone: the straight walk. Between zones: the router (roads
+-- travel time a -> b. Inside one zone: the straight walk. Between zones: the router (roads
 -- through zone lines, known flights, boats, the tram, see Engine/Route.lua), cached on a coarse grid
 -- for the length of one plan. The old straight line across zones sent Coldridge Valley dwarves to
 -- Goldshire "7 minutes away" over the mountains.
 P.travelCache, P.travelCacheN = {}, 0
 P.STRAIGHT_TRAVEL = false
 
--- 0.7.2 (M2): automatic re-plans run time-sliced, a little every frame. P.Tick() yields the plan's
+-- Automatic re-plans run time-sliced, a little every frame. P.Tick() yields the plan's
 -- coroutine once the slice ran YIELD_MS; SLICE_MS is the cap the tests check. Never called inside
 -- a pcall (Lua 5.1 cannot yield across it).
 P.SLICE_MS = 5
@@ -193,7 +193,7 @@ function P.Travel(a, b)
   local ck = tostring(k)
   local t = P.travelCache[ck]
   if t then return t end
-  -- 0.7.2: the plan models the hearthstone itself (its cooldown), so plan trips never count on it
+  -- The plan models the hearthstone itself (its cooldown), so plan trips never count on it
   local okR, r
   Route.noHearth = true
   if P.slice and coroutine.running() == P.slice.co then
@@ -260,13 +260,13 @@ function P:StateFromGame()
     horizon = (Panoply.db and Panoply.db.plannerHorizon) or 3,
     hardcore = C.IsHardcore(),
     partnerLevel = Panoply.Sync and Panoply.Sync:PartnerLevel() or nil,
-    groupQuests = Panoply.Difficulty.GroupQuests(), -- 0.9.7: the Group quests setting (Difficulty.lua) replaces the levelling style
+    groupQuests = Panoply.Difficulty.GroupQuests(), -- the Group quests setting (Difficulty.lua) replaces the levelling style
     notOffered = Panoply.cdb and Panoply.cdb.notOffered or nil,
     startItem = self:StartItemsInBags(),
   }
 end
 
--- 0.7.2 (M1b): quests started by an item you carry: { [questID] = itemID }. The table of which
+-- Quests started by an item you carry: { [questID] = itemID }. The table of which
 -- items start which quests is built once from the quest data.
 function P:StartItemsInBags()
   if not QD:Available() then return nil end
@@ -296,26 +296,26 @@ local function simEffLevelFwd(sim) return sim.level - (sim.lag or 0) end
 local function questInfo(q, S, inLog)
   local info = { q = q, inLog = inLog }
   info.givers = inLog and {} or QD:GiverSpots(q)
-  -- 0.7.2 (M1b): an item that starts a quest is "accepted" where you stand, once it is in your bags
+  -- An item that starts a quest is "accepted" where you stand, once it is in your bags
   if not inLog and #info.givers == 0 and S.startItem and S.startItem[q.id] and S.pos then
     info.fromItem = S.startItem[q.id]
     info.givers = { { map = S.pos.map, x = S.pos.x, y = S.pos.y, item = info.fromItem } }
   end
-  -- 0.7.2 (M1b): never route a hand-in to an NPC of the other side
+  -- Never route a hand-in to an NPC of the other side
   info.finishers = {}
   for _, f in ipairs(QD:FinisherSpots(q)) do
     if not (f.npc and QD:NpcFriendly(f.npc) == false) then info.finishers[#info.finishers + 1] = f end
   end
   info.areas = {}
   info.work = 0
-  -- 0.5.8 difficulty guard inputs: the quest's level (the game's own when it is in the log and
+  -- Difficulty guard inputs: the quest's level (the game's own when it is in the log and
   -- higher) and whether it is elite / group content
   local Dif = Panoply.Difficulty
   info.level = Dif and Dif.QuestLevel(q.id, q) or q.level
   info.group = Dif and Dif.IsGroup(q.id, q) or false
   local counts = P.ObjectiveCounts(q)
   info.kills, info.mobLevel = {}, 0
-  -- After 0.8.4: an item the quest needs in your bags before its objective can be done (Data/Fixes.lua `need`: Samuel's Remains
+  -- An item the quest needs in your bags before its objective can be done (Data/Fixes.lua `need`: Samuel's Remains
   -- before Marla's Grave) is fetched first: its place goes in front of the objective areas and routeAreas keeps it there.
   for _, nd in ipairs(QD:QuestNeeds(q)) do
     local spot = P.Hotspot(nd.spots, info.givers[1] or S.pos)
@@ -346,13 +346,13 @@ local function questInfo(q, S, inLog)
     info.areas[#info.areas + 1] = area
     if not spot then
       info.work = info.work + 120  -- unknown location penalty
-      -- 0.7.2 (M1b): an objective with no known place (not an item the quest hands you)
+      -- An objective with no known place (not an item the quest hands you)
       local given = a.kind == "item" and (a.id == q.sourceItem or (function()
         local npcs, objs = QD:ItemDroppers(a.id)
         return #(npcs or {}) == 0 and #(objs or {}) == 0 end)())
       if not given then info.noPlace = true end
     end
-    -- After 0.8.4: an item the quest itself hands you (a letter to deliver) is in your bags when you accept: the work counted for
+    -- An item the quest itself hands you (a letter to deliver) is in your bags when you accept: the work counted for
     -- it above is not real. The plan's own sums keep it (so no route changes by it), but a giver you walk past is judged without it
     -- (the pickups on the way in P:Generate): that is what left Calvin Montague's letter (quest 8) out on the road past him.
     if a.kind == "item" and a.id == q.sourceItem and not spot then info.handedWork = info.handedWork + (info.work - before) end
@@ -401,13 +401,13 @@ function P.KillXP(info, level)
 end
 
 -- Mobs a quest sends you to are at most MOB_ABOVE levels above you (above= override for picking up).
--- 0.7.3: the levelling style can lower both (Safe: never above your level).
+-- The levelling style can lower both (Safe: never above your level).
 function P.MobsOK(info, sim, above)
   local ml = info.mobLevel or 0
   return ml <= simEffLevelFwd(sim) + (above or sim.mobAbove or P.MOB_ABOVE)
 end
 
--- The rules a planning state plays by (0.9.7: one set, moved only by the Group quests setting; see Difficulty.lua D.Rules).
+-- The rules a planning state plays by (one set, moved only by the Group quests setting; see Difficulty.lua D.Rules).
 -- One place, so every filter below reads the same four numbers/flags: maxAbove, mobAbove, elite, dungeons.
 function P.Rules(S)
   return Panoply.Difficulty.Rules()
@@ -416,7 +416,7 @@ end
 -- a couple levelling together may skip dungeons: unless Group quests is "Always include them", leave out quests
 -- that happen inside instances, raid-flagged quests, quests whose targets are elites/bosses,
 -- and pure lead-in quests (talk/deliver, breadcrumbs) whose follow-ups are all left out.
--- Ultimate (2026-11-02) still leaves out raid quests and the lead-ins that only lead into them.
+-- Ultimate still leaves out raid quests and the lead-ins that only lead into them.
 -- Quests that follow a left-out quest can never become available, so whole chains stop there.
 P.LOG_TAG_EXCLUDE = { dungeon = true, raid = true, group = true, elite = true }
 
@@ -507,7 +507,7 @@ function P:Candidates(S, goalLevel)
     if ok and not inLog then
       if hidden[id] then ok = false
       elseif q.races ~= 0 and raceMask and not U.HasBitValue(q.races, raceMask) then ok = false
-      elseif QD:ForeignStart(q.zone, S.raceID) then ok = false      -- 0.7.4.1: another race's starting valley
+      elseif QD:ForeignStart(q.zone, S.raceID) then ok = false      -- another race's starting valley
       elseif q.classes ~= 0 and classMask and not U.HasBitValue(q.classes, classMask) then ok = false
       elseif q.specialFlags % 2 == 1 then ok = false                 -- repeatable
       elseif q.reqSkill or q.reqSpell ~= 0 or q.reqMinRep then ok = false
@@ -523,7 +523,7 @@ function P:Candidates(S, goalLevel)
     if ok then
       local info = questInfo(q, S, inLog)
       if info.noPlace and not inLog then
-        -- 0.7.2 (M1b): we could not tell you where to go: leave it out
+        -- We could not tell you where to go: leave it out
       elseif (inLog or #info.givers > 0) and #info.finishers > 0 then
         list[#list + 1] = info
       elseif inLog then
@@ -552,7 +552,7 @@ end
 -------------------------------------------------------------------------------
 local function isDone(sim, id) return sim.baseDone[id] or sim.done[id] end
 
--- 0.5.8: the level the difficulty rules use during the simulation (the lower partner's level
+-- The level the difficulty rules use during the simulation (the lower partner's level
 -- when partnered: the gap between you is assumed to stay the same).
 local function simEffLevel(sim) return sim.level - (sim.lag or 0) end
 P.SimEffLevel = simEffLevel
@@ -643,7 +643,7 @@ local function routeAreas(info, pos)
 end
 P.routeAreas = routeAreas
 
--- After 0.8.4 (Boneless: sent to farm Gloom Weed, away from Brill, with the weed growing all along the road into Brill): a quest
+-- A character was sent to farm Gloom Weed, away from Brill, with the weed growing all along the road into Brill: a quest
 -- whose one located objective is gathered off the ground, with enough of it lying on the way from `pos` to the hand-in, is done on
 -- the way. Returns { order = { area at the first such place }, t = seconds to it, endSpot = the last such place before the hand-in },
 -- or nil (then the densest place is used, as before).
@@ -679,7 +679,7 @@ function P.AlongWay(info, pos)
            endSpot = { map = last.map, x = last.x, y = last.y } }
 end
 
--- 0.7.2: the closest friendly innkeeper on the same map within BIND_NEAR seconds on foot:
+-- The closest friendly innkeeper on the same map within BIND_NEAR seconds on foot:
 -- { name = bind location, npc, map, x, y } (Panoply Suite's own route data: RD.inns / RD.bind).
 P.innsByMap = nil
 function P.NearInn(pos, faction)
@@ -708,7 +708,7 @@ function P.NearInn(pos, faction)
   return best
 end
 
--- 0.7.2: an unknown flight master of your side (or neutral) on the same map within FP_NEAR seconds.
+-- An unknown flight master of your side (or neutral) on the same map within FP_NEAR seconds.
 function P.NearFlightMaster(pos, planned)
   local Route = Panoply.Route
   local RD = Route and Route.Data and Route:Data()
@@ -727,7 +727,7 @@ function P.NearFlightMaster(pos, planned)
 end
 
 -------------------------------------------------------------------------------
--- 0.7.2 zone visits (WORKLIST 2, "plan whole zone visits"): the plan is built one choice at a time,
+-- Zone visits: the plan is built one choice at a time,
 -- so inside a zone it walks out for one quest, back to the hub to hand it in, out again past the
 -- same place, back again. After the plan is made, each zone visit (a run of take / do / hand-in
 -- actions on one map) is tidied: any take, do or hand-in may move to where it costs the least
@@ -900,7 +900,7 @@ function P.TidyVisit(actions, meta, byId, i, j, logSize)
 end
 
 -------------------------------------------------------------------------------
--- exp/lookahead: the look-ahead zone chooser (prototype for LOOKAHEAD-PLAN.md; off unless P.LOOKAHEAD = 1)
+-- exp/lookahead: the look-ahead zone chooser (a prototype; off unless P.LOOKAHEAD = 1)
 -- When the route has to leave a zone, it no longer takes the zone with the most work per second of walking.
 -- It plays out short visit sequences ("rollouts") over the quests that are in reach 2-3 levels ahead:
 --   visit a zone -> do everything that is available there at that level (and what that opens) -> next zone ...
@@ -910,10 +910,10 @@ end
 -- usual greedy plan still builds the visit, so every rule of the planner (levels, prerequisites, friendly
 -- hand-in NPCs, roads) holds as before.
 -------------------------------------------------------------------------------
--- 0.7.3.4 (match the shape of a typical levelling route): ON from level 20, the settings measured in docs/route/PLANNER-FINAL-PLAN.md.
--- The kill switch is one line: P.LOOKAHEAD = 0 gives the planner of 0.7.3.3 (P.LA_CHAIN = 0 as well for the chain value).
-P.LOOKAHEAD = 0             -- 0.7.3.4 ships OFF (Code Reviewer, Nov 3: un-sliced re-plans freeze 5-15 s with it on; partner wait too short). Off = the 0.7.3.3 planner.
-P.LA_FROM_LEVEL = 20        -- the chooser runs from this level (our zone rule alone below it; at 1-19 it costs Safe 1-20 hours, measured)
+-- It matches the shape of a typical levelling route: ON from level 20, with measured settings.
+-- The kill switch is one line: P.LOOKAHEAD = 0 gives the plain planner (P.LA_CHAIN = 0 as well for the chain value).
+P.LOOKAHEAD = 0             -- ships OFF (un-sliced re-plans freeze 5-15 s with it on; the partner wait is too short). Off = the plain planner.
+P.LA_FROM_LEVEL = 20        -- the chooser runs from this level (the zone rule alone below it; at 1-19 it costs Safe 1-20 hours, measured)
 P.LA_LEVELS = 4            -- levels to gain in a rollout
 P.LA_DEPTH = 5             -- zone visits per sequence
 P.LA_BRANCH = 2            -- zones tried per step after the first (best by a quick key)
@@ -931,7 +931,7 @@ P.LA_STATS = { decisions = 0, rollouts = 0, visits = 0, cpu = 0 }
 
 -- exp/lookahead: what a quest leads to. succ[id] = quests that need it done first (candidates only); chain XP and seconds
 -- of everything downstream (each quest once, at most LA_CHAIN_MAX quests), valued at the level they open at.
-P.LA_CHAIN = 0             -- 0.7.3.4 ships OFF with the look-ahead. 1 = a lead-in quest counts with the quests it unlocks (accept filter and rollouts); 0.7.3.4: on from LA_CHAIN_FROM
+P.LA_CHAIN = 0             -- ships OFF with the look-ahead. 1 = a lead-in quest counts with the quests it unlocks (accept filter and rollouts); on from LA_CHAIN_FROM
 P.LA_CHAIN_MAX = 12
 P.LA_CHAIN_FROM = 20       -- planner-final: chain value counts from this level (measured: below 20 it costs Safe 1-20 about 7%)
 local function laBuildSucc(cands)
@@ -1336,14 +1336,14 @@ function P:Generate(S, opts)
   -- how far above you a quest and its enemies may be (Difficulty.lua D.Rules)
   local rules = P.Rules(S)
   sim.maxAbove, sim.mobAbove = rules.maxAbove, rules.mobAbove
-  sim.ownLevelUntil = rules.ownLevelUntil   -- (nil since 0.9.7: only the old Safe style had it)
+  sim.ownLevelUntil = rules.ownLevelUntil   -- (nil now: only the old Safe style had it)
   -- picking a quest up allows enemies ACCEPT_MOB_ABOVE levels above you (done once you level); rules that keep enemies lower keep that too
   sim.acceptMobAbove = (rules.mobAbove < P.MOB_ABOVE) and rules.mobAbove or P.ACCEPT_MOB_ABOVE
   for id, e in pairs(S.log or {}) do
     local info = byId[id]
     if info then sim.log[id] = { info = info, ready = e.ready or #info.areas == 0 }; sim.logCount = sim.logCount + 1 end
   end
-  -- 0.7.2: the hearthstone. Where it is bound and when it is ready (seconds on the plan clock).
+  -- The hearthstone. Where it is bound and when it is ready (seconds on the plan clock).
   local Route = Panoply.Route
   if Route and Route.Data and Route:Data() and not opts.noHearth then
     local okB, b = pcall(Route.BindSpot, Route)
@@ -1356,7 +1356,7 @@ function P:Generate(S, opts)
   end
   local maxActions = opts.maxActions or 260
   local actions = {}
-  local meta = {}   -- 0.7.2: level and XP before each action (for P.TidyVisits)
+  local meta = {}   -- level and XP before each action (for P.TidyVisits)
   local wrapUp = false
 
   local function push(a) actions[#actions + 1] = a meta[#actions] = { level = sim.level, xp = sim.xp, log = sim.logCount } end
@@ -1366,7 +1366,7 @@ function P:Generate(S, opts)
     if sim.level >= goalLevel then wrapUp = true end
     local stop = false
     repeat   -- exp/lookahead: "break" below leaves this one-pass block (skips the rest of the pass), `stop` leaves the plan
-    -- 0.7: gather every possible next action with its trip time, then score them together so the
+    -- gather every possible next action with its trip time, then score them together so the
     -- route stays in a zone while that zone still has work for you.
     local opts = {}
     local here = sim.pos and sim.pos.map
@@ -1446,7 +1446,7 @@ function P:Generate(S, opts)
     for _, o in ipairs(opts) do if o.t <= P.NEAR_SECONDS then nearWork = true break end end
     local nearDo = false
     for _, o in ipairs(opts) do if o.kind ~= "turnin" and o.t <= P.NEAR_SECONDS then nearDo = true break end end
-    -- After 0.8.4 (Boneless at Solliden Farmstead with the Scarlet Warriors of quest 427 next door, told to hearth to Brill): the
+    -- A character at Solliden Farmstead, with the Scarlet Warriors of quest 427 next door, was told to hearth to Brill: the
     -- hearthstone is a shortcut home once the work around you is done. While a quest in your log has its work close by, a hand-in
     -- counts the walk it really is (and waits, P.TURNIN_DEFER), so the stone is not spent carrying you away from that work.
     local nearLogWork = false
@@ -1459,7 +1459,7 @@ function P:Generate(S, opts)
       for _, o in ipairs(opts) do if o.t <= P.NEAR_SECONDS then nearWork = true break end end
     end
     local allOpts = opts   -- every choice, before the zone batching narrows it (for the pickups on the way, below)
-    -- 0.7.2 zone batching: work here first; leave only for the zone with the best batch
+    -- Zone batching: work here first; leave only for the zone with the best batch
     local leaving
     if P.ZONE_BATCH and P.ZONE_BATCH ~= 0 and here then
       local loc, zones = {}, {}
@@ -1499,7 +1499,7 @@ function P:Generate(S, opts)
         end
         if not bz then
         for _, z in pairs(zones) do
-          -- 1 = our zone batch as stated: the zone with the most things to do per second of travel
+          -- 1 = the zone batch as stated: the zone with the most things to do per second of travel
           -- 2 = combined: seconds per XP of the whole visit (the trip, the zone change and the work there)
           local sc
           if P.ZONE_BATCH == 1 then sc = (z.t + P.ZONE_HOP_SECONDS) / math.min(z.n, P.BATCH_CAP)
@@ -1525,7 +1525,7 @@ function P:Generate(S, opts)
       else score = (o.t + 3 + hop + o.ahead * P.LEVEL_AHEAD_PENALTY) / P.WEIGHT.accept end
       if not bestScore or score < bestScore then best, bestScore = o, score end
     end
-    -- 0.7 zone lookahead: about to leave a zone only because its next quests need one more level?
+    -- Zone lookahead: about to leave a zone only because its next quests need one more level?
     -- Then fight a little here (a grind step) instead of walking away and coming back later.
     if not zoneHasWork and best.kind ~= "turnin" and here and best.spot and best.spot.map ~= here
         and sim.level < goalLevel and (sim.grindHere or 0) < P.MAX_GRIND_STEPS then
@@ -1548,7 +1548,7 @@ function P:Generate(S, opts)
         best = nil
       end
     end
-    -- After 0.8.4: a quest giver on the way to the stop just chosen is visited first (P.PATH_PICKUP). The stop itself is chosen
+    -- A quest giver on the way to the stop just chosen is visited first (P.PATH_PICKUP). The stop itself is chosen
     -- again on the next pass, from the giver, so several givers along one road are taken in the order you pass them.
     if best and best.spot and best.spot.map and sim.pos and sim.pos.map == best.spot.map and not best.hearth then
       local via
@@ -1605,7 +1605,7 @@ function P:Generate(S, opts)
       sim.done[q.id] = true
       if bestSpot then sim.pos = bestSpot end
     end
-    -- 0.7.2: an unknown flight master close to the hub: learn the flight path while you are here
+    -- An unknown flight master close to the hub: learn the flight path while you are here
     if (best.kind == "accept" or best.kind == "turnin") and sim.pos then
       local fm = P.NearFlightMaster(sim.pos, sim.taxi)
       if fm then
@@ -1615,7 +1615,7 @@ function P:Generate(S, opts)
         sim.time = sim.time + 10 + 2 * Nav.TravelSeconds(sim.pos, fm)
       end
     end
-    -- 0.7.2: a questing hub with an inn, far from where the hearthstone is bound: set it here
+    -- A questing hub with an inn, far from where the hearthstone is bound: set it here
     if sim.stone and (best.kind == "accept" or best.kind == "turnin") and sim.pos then
       local inn = P.NearInn(sim.pos, S.faction)
       if inn and inn.name ~= (sim.bind and sim.bind.name) and (not sim.bind or P.Travel(sim.bind, sim.pos) > P.BIND_FAR) then
@@ -1649,7 +1649,7 @@ function P:Generate(S, opts)
   local tidySaved, tidyMoved = 0, 0
   if P.VISIT_TIDY and P.VISIT_TIDY ~= 0 then tidySaved, tidyMoved = P.TidyVisits(actions, meta, byId, S.logSize or 20) end
 
-  -- 0.5.8: quests in the log the route had to leave for later (too hard even at the end level)
+  -- Quests in the log the route had to leave for later (too hard even at the end level)
   local deferred, dset = {}, {}
   for id, e in pairs(sim.log) do
     local why = not e.ready and P.TooHard(e.info, sim)
@@ -1748,7 +1748,7 @@ function P:StepFromAction(a, steps)
     local q = a.q and QD:GetQuest(a.q)
     local qname = (q and q.name) or "this quest"
     if a.t == "a" and a.i then
-      -- 0.7.2 (M1b): the quest starts from an item in your bags
+      -- The quest starts from an item in your bags
       local iname = QD:ItemName(a.i) or "the quest item"
       steps[#steps + 1] = { kind = "talk", title = "Read " .. iname .. " in your bags", item = a.i, mapID = a.m, x = a.x, y = a.y, zone = zoneName(a.m),
         goals = { { type = "accept", questID = a.q, text = "Open " .. iname .. " and accept " .. quoted(qname) } }, accepts = { qname }, turnins = {} }
@@ -1778,7 +1778,7 @@ function P:StepFromAction(a, steps)
       local head
       if parts[1] and parts[1][1] then head = parts[1][1] .. " " .. parts[1][2] .. (parts[2] and " and more" or "")
       else head = "Work on " .. quoted(qname) end
-      -- After 0.8.4: an item the objective needs first (QD:QuestNeeds: Samuel's Remains before Marla's Grave) gets its own step in
+      -- An item the objective needs first (QD:QuestNeeds: Samuel's Remains before Marla's Grave) gets its own step in
       -- front, at the creature that drops it; the objective's own step then points at the objective, not at that creature.
       local m, x, y = a.m, a.x, a.y
       local needed = false
@@ -1814,14 +1814,14 @@ function P:StepFromAction(a, steps)
       if a.m then step.goals[2] = { type = "goto", hint = true, mapID = a.m, x = a.x, y = a.y, radius = 40, text = "Head to the objective area" } end
       steps[#steps + 1] = step
     elseif a.t == "f" then
-      -- 0.7.2: learn the flight path here (later trips can fly)
+      -- Learn the flight path here (later trips can fly)
       local who = a.n and QD:NpcName(a.n)
       steps[#steps + 1] = { kind = "talk", npc = a.n, mapID = a.m, x = a.x, y = a.y, who = who, zone = zoneName(a.m),
         title = "Learn the flight path at " .. (a.node or "the flight master") .. inZone(a.m), accepts = {}, turnins = {},
         goals = { { type = "goto", hint = true, mapID = a.m, x = a.x, y = a.y, radius = 15, text = "Go to " .. (who or "the flight master") },
                   { type = "fpath", node = a.node, text = "Talk to " .. (who or "the flight master") .. " to learn the flight path" } } }
     elseif a.t == "b" then
-      -- 0.7.2: set the hearthstone at this hub's innkeeper
+      -- Set the hearthstone at this hub's innkeeper
       local who = a.n and QD:NpcName(a.n)
       steps[#steps + 1] = { kind = "talk", npc = a.n, mapID = a.m, x = a.x, y = a.y, who = who, zone = zoneName(a.m),
         title = "Make " .. (a.bind or "this inn") .. " your home" .. inZone(a.m), accepts = {}, turnins = {},
@@ -1868,7 +1868,7 @@ end
 -------------------------------------------------------------------------------
 -- Plan lifecycle
 -------------------------------------------------------------------------------
--- 0.7.3.2: the hash covers everything a partner's copy of the route is built from (it used to be only the
+-- The hash covers everything a partner's copy of the route is built from (it used to be only the
 -- action type and quest), so two routes that differ in a place, an NPC, an item or an expected level no longer
 -- look the same. Coordinates are counted as the sync wire carries them (to 1/10000).
 function P.ActionsHash(actions)
@@ -1889,8 +1889,9 @@ end
 
 -- Adopt an action list (from our generator, saved vars, or a partner) into the step engine.
 function P:Adopt(actions, title, source, keepIndex)
-  if Panoply:PlayAlong() then return end   -- 0.7.1: playing along: no route is taken on (not even a partner's)
-  if Panoply:NoGuideHere() then return end   -- 0.7.4.1: an area without a guide takes on no route (not even a partner's)
+  if Panoply:PlayAlong() then return end   -- playing along: no route is taken on (not even a partner's)
+  if Panoply:GuideMode() ~= "leveling" then return end   -- Off or From my quests: no other route is taken on
+  if Panoply:NoGuideHere() then return end   -- an area without a guide takes on no route (not even a partner's)
   self.actions = actions
   self.hash = P.ActionsHash(actions)
   self.planSet = self:PlanQuestSet()
@@ -1900,7 +1901,7 @@ function P:Adopt(actions, title, source, keepIndex)
 end
 
 -------------------------------------------------------------------------------
--- 0.7 re-planning: does what just happened need a new plan? (ROUTE-FIX-PLAN.md, "Re-planning")
+-- Re-planning: does what just happened need a new plan?
 -- ctx = { events = {...}, plan = actions, index = next action, level, pos, log, completed }
 -- Returns a short reason or nil. Cheap: called on quest log, level, zone and gossip events.
 -------------------------------------------------------------------------------
@@ -1968,14 +1969,14 @@ end
 
 -- Called by Core/Bootstrap.lua on quest-log, level, zone and gossip events (throttled there).
 function P:CheckReplan(event)
-  if Panoply:NoGuideHere() then return nil end   -- 0.7.4.1
+  if Panoply:NoGuideHere() then return nil end
   if not QD:Available() or not self.actions or #self.actions == 0 then return nil end
   local ctx = self:GameContext(event and { event } or nil)
   if not ctx then return nil end
   return self:ReplanReason(ctx)
 end
 
--- Nov 11 2026: "turn planner off. use panoplyguide. when a user reports an issue on a missing quest then we incorporate it." The
+-- "turn planner off. use panoplyguide. when a user reports an issue on a missing quest then we incorporate it." The
 -- written leveling guides (Engine/Guides.lua) are the only leveling route, on WoW Forever and on Classic Era: this planner never builds
 -- one, by itself, after a setting or after a slash command, and an old saved routeSource = "planner" changes nothing. Where no written
 -- guide has a step for the character the guide says so (Guides:NoStep) and the player can report the missing quest (/panoply report).
@@ -1986,15 +1987,16 @@ P.levelingOff = true
 function P:BuildsLevelingRoute() return not self.levelingOff end
 
 function P:Replan(reason)
-  if Panoply:PlayAlong() then return false, "playing along" end   -- 0.7.1: the planner does not run
-  -- 0.9.7 (Nov 18 2026): the guide engine cannot run: no converted guide, no quest-log route and no planner take its place
+  if Panoply:PlayAlong() then return false, "playing along" end   -- the planner does not run
+  if Panoply:GuideOff() then return false, "guide off" end          -- Off: quests on the map: nothing is planned
+  -- The guide engine cannot run: no converted guide, no quest-log route and no planner take its place
   if Panoply:GuideUnavailable() then return Panoply:ShowGuideUnavailable() end
-  -- 0.8.0: a written leveling guide takes this character now (Engine/Guides.lua); nil = none applies, plan as before
+  -- A written leveling guide takes this character now (Engine/Guides.lua); nil = none applies, plan as before
   if Panoply.Guides and Panoply.Guides:UseHere() then
     local okG, info = Panoply.Guides:Start(reason)
     if okG ~= nil then return okG, info end
   end
-  if Panoply:NoGuideHere() then return false, "no guide for this area" end   -- 0.7.4.1
+  if Panoply:NoGuideHere() then return false, "no guide for this area" end
   Panoply.State:RefreshAll()
   if not QD:Available() then QD:Init() end
   if not QD:Available() then
@@ -2002,7 +2004,7 @@ function P:Replan(reason)
     self.actions, self.hash, self.planSet = {}, nil, {}
     return false, QD.status
   end
-  if not self:BuildsLevelingRoute() then return Panoply.Guides:NoStep(reason) end   -- Nov 11 2026: no planner fallback
+  if not self:BuildsLevelingRoute() then return Panoply.Guides:NoStep(reason) end   -- no planner fallback
   local S = self:StateFromGame()
   local okG, actions, stats = pcall(self.Generate, self, S)
   return self:FinishReplan(S, okG, actions, stats, reason)
@@ -2018,33 +2020,34 @@ function P:FinishReplan(S, okG, actions, stats, reason)
   local title = ("Levels %d to %d"):format(S.level, stats.goalLevel)
   self.lastStats = stats
   self:Adopt(actions, title, "local")
-  if Panoply.Sync then Panoply.Sync:SharePlan() end   -- 0.7.3.2: a following partner does not push their route over the leader's
+  if Panoply.Sync then Panoply.Sync:SharePlan() end   -- A following partner does not push their route over the leader's
   Panoply:Debug("replan", reason or "", "actions", stats.actions, "end level", stats.endLevel, "cpu", stats.cpu)
   return true, stats
 end
 
 -------------------------------------------------------------------------------
--- 0.7.2 (M2): the automatic re-plan, time-sliced. Same plan as P:Replan, built a few ms per frame
+-- The automatic re-plan, time-sliced. Same plan as P:Replan, built a few ms per frame
 -- (P.SLICE_MS), paused while you are in combat, dropped when the play-along questing mode is turned on.
 -- cb(ok, info) runs when the plan is adopted (or failed). One re-plan at a time.
 -------------------------------------------------------------------------------
 P.sliceStats = { slices = 0, max = 0, last = 0 }
 function P:ReplanAsync(reason, cb)
   if Panoply:PlayAlong() then if cb then cb(false, "playing along") end return nil end
-  if Panoply:GuideUnavailable() then   -- 0.9.7 (Nov 18 2026): nothing takes the guide engine's place (P:Replan says so)
+  if Panoply:GuideOff() then if cb then cb(false, "guide off") end return nil end   -- Off: nothing is planned
+  if Panoply:GuideUnavailable() then   -- nothing takes the guide engine's place (P:Replan says so)
     local ok, info = self:Replan(reason)
     if cb then cb(ok, info) end
     return nil
   end
-  if Panoply.Guides and Panoply.Guides:UseHere() then   -- 0.8.0: the written guide (Engine/Guides.lua) needs no planning
+  if Panoply.Guides and Panoply.Guides:UseHere() then   -- the written guide (Engine/Guides.lua) needs no planning
     local okG, info = Panoply.Guides:Start(reason)
     if okG ~= nil then if cb then cb(okG, info) end return nil end
   end
-  if Panoply:NoGuideHere() then if cb then cb(false, "no guide for this area") end return nil end   -- 0.7.4.1
+  if Panoply:NoGuideHere() then if cb then cb(false, "no guide for this area") end return nil end
   if self.job then self.job.reason = reason; return self.job end
   Panoply.State:RefreshAll()
   if not QD:Available() then QD:Init() end
-  if not QD:Available() or not self:BuildsLevelingRoute() then   -- Nov 11 2026: no planner fallback (P:Replan says so)
+  if not QD:Available() or not self:BuildsLevelingRoute() then   -- no planner fallback (P:Replan says so)
     local ok, info = self:Replan(reason)
     if cb then cb(ok, info) end
     return nil
@@ -2073,7 +2076,7 @@ function P:Step()
     if job.cb then pcall(job.cb, false, "playing along") end
     return true
   end
-  if Panoply:NoGuideHere() then   -- 0.7.4.1: walked into an area without a guide while the plan was being built
+  if Panoply:NoGuideHere() then   -- walked into an area without a guide while the plan was being built
     self.job = nil
     if self.driver then self.driver:Hide() end
     if job.cb then pcall(job.cb, false, "no guide for this area") end

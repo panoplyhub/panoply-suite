@@ -1,4 +1,4 @@
--- Map module, MAP EXTRAS (0.8.4): the places the NPC table does not hold. Mailboxes, anvils, forges and camp sites (cooking fires) are game
+-- Map module, MAP EXTRAS: the places the NPC table does not hold. Mailboxes, anvils, forges and camp sites (cooking fires) are game
 -- objects; guild masters and rare creatures are creatures the service flags do not find. All of them are read from
 -- PanoplySuite_QuestData/Maps/Extras.lua (tools/build_mapextras.py: the same world database as every other spot in Panoply Suite, GPL-2.0-or-later) and
 -- handed to Places.lua as more kinds of place, so they get the same switches (the Places menu on the map and the Map page), the same Look
@@ -10,7 +10,7 @@
 --
 -- A rare creature the data does not hold (WoW Forever's new ones) appears once the player has seen it: at the place it was seen from
 -- (Rares.lua keeps the sightings), and the tooltip says so.
--- Information only (hub rule 2 of CLAUDE.md): this file draws nothing and moves nothing; it lists places.
+-- Information only: this file draws nothing and moves nothing; it lists places.
 local ADDON, Panoply = ...
 local C, M = Panoply.Compat, Panoply.Map
 

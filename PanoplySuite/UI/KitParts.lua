@@ -1,4 +1,4 @@
--- Panoply Suite 0.9.5, phase 4A: the shared visual system (docs/specs/page-redesigns-v1.md section 1). It is defined once here, on
+-- The shared visual system. It is defined once here, on
 -- top of UI/Kit.lua, and every redesigned page reads from it; no page hand-styles a colour, a border or a bar.
 --
 --   Tokens (1.1)       Kit.Color("surface.1") / Kit.Accent("gathering") / Kit.ClassColor("MAGE") / Kit.Space(1..4)
@@ -12,7 +12,7 @@
 --                      Kit.StatusChip, Kit.Shine + Kit.Toast
 --   Bands (1.3)        Kit.Band(width): "wide" (over 820), "medium" (560 to 820), "narrow" (under 560)
 --
--- No glow anywhere (CLAUDE.md rule 3 and the skin): the spec's "small glow at the fill end" is a flat bright tip, and its "shine" is a
+-- No glow anywhere (rule 3 and the skin): the spec's "small glow at the fill end" is a flat bright tip, and its "shine" is a
 -- flat highlight that fades in and out. Nothing here is a protected frame, and nothing here creates one.
 local ADDON, Panoply = ...
 local Skin, Kit, C = Panoply.Skin, Panoply.Kit, Panoply.Compat
@@ -115,11 +115,11 @@ function Kit.PageBand(p) return Kit.Band(p and p.width or (Panoply.Menu and Pano
 -------------------------------------------------------------------------------
 local I, B = "Interface\\Icons\\", "Interface\\Buttons\\"
 Kit.ICONS = {
-  -- (0.9.5 phase 4C: not `own`: in the WoW icon style the ? is the game's own question mark, like every icon outside the menu's list)
+  -- (not `own`: in the WoW icon style the ? is the game's own question mark, like every icon outside the menu's list)
   ["icon.ui.help"] = { icon = "Help" },
   ["icon.ui.gear"] = { glyph = "Gear" },
   ["icon.ui.map"] = { glyph = "Map" },
-  ["icon.ui.arrow"] = { glyph = "Arrow" },   -- 0.9.5 phase 4K: the same Route drawing (J_GLYPHS.Arrow), with the game's Pathfinding in WoW icons
+  ["icon.ui.arrow"] = { glyph = "Arrow" },   -- the same Route drawing (J_GLYPHS.Arrow), with the game's Pathfinding in WoW icons
   ["icon.ui.back"] = { file = "ScrollArrowRight", coords = { 1, 0, 0, 1 } },      -- the skin's own arrow, mirrored
   ["icon.ui.forward"] = { file = "ScrollArrowRight" },
   ["icon.trend.up"] = { file = "ScrollArrow" },
@@ -129,7 +129,7 @@ Kit.ICONS = {
   ["icon.guide"] = { icon = "Leveling", own = true },
   ["icon.ui.edit"] = { game = { B .. "UI-GuildButton-PublicNote-Up", I .. "INV_Misc_Note_01" } },
   ["icon.ui.popout"] = { game = { B .. "UI-Panel-ExpandButton-Up", I .. "INV_Misc_Spyglass_02" } },
-  -- (0.9.5 phase 4F: a cog, which the spec allows for the row menus: the same picture as the page header's settings button, the
+  -- (a cog, which the spec allows for the row menus: the same picture as the page header's settings button, the
   -- theme's in Panoply icons and the game's in WoW icons. The theme has no three-dot drawing, and the game file UI-OptionsButton is not
   -- certain on either game.)
   ["icon.ui.more"] = { icon = "Settings" },
@@ -137,7 +137,7 @@ Kit.ICONS = {
   ["icon.coin.silver"] = { game = { "Interface\\MoneyFrame\\UI-SilverIcon", I .. "INV_Misc_Coin_03" }, raw = true },
   ["icon.coin.copper"] = { game = { "Interface\\MoneyFrame\\UI-CopperIcon", I .. "INV_Misc_Coin_05" }, raw = true },
 }
--- 0.9.5 phase 4K (spec 05 sections 4.4 and 7, spec 06a section 4): the step types (Panoply.StepText.TYPES; the same skin keys
+-- Spec 05 sections 4.4 and 7: the step types (Panoply.StepText.TYPES; the same skin keys
 -- Panoply.UI.StepIconName gives, so a slot and a step's icon never differ), the trip legs and the Guide page's On your screen toggles
 for _, t in ipairs({ "accept", "turnin", "kill", "collect", "use", "travel", "train", "group" }) do
   local key = ({ accept = "Accept", turnin = "TurnIn", kill = "Kill", collect = "Collect", use = "Use", travel = "Travel", train = "Train", group = "Group" })[t]
@@ -156,7 +156,7 @@ Kit.ICONS["icon.toggle.together"] = { icon = "Partner" }
 function Kit.RegisterIcon(slot, def) Kit.ICONS[slot] = def end
 
 -- how a slot resolves now: "theme" | "game" | "missing", and what it resolves to
--- 0.9.5 phase 4K: a slot drawn with our own art in both styles (own = true) may name `wow`, the game icon (a Skin.GAME_ICONS key)
+-- A slot drawn with our own art in both styles (own = true) may name `wow`, the game icon (a Skin.GAME_ICONS key)
 -- it shows in WoW icons, so "in WoW icons every icon is the game's" holds for it too (Home's tiles)
 local function slotDef(slot)
   local d = Kit.ICONS[slot or ""]
@@ -782,7 +782,7 @@ function Kit.StatusChip(parent, kind, text)
     self.label:SetText(self.text)
     self.label:SetTextColor(c[1], c[2], c[3], 1)
     tint(self.fill, c, 0.16)
-    -- (0.9.5 phase 4E: the height is measured at the new width; measured first, a chip whose words grew read as wrapped)
+    -- (the height is measured at the new width; measured first, a chip whose words grew read as wrapped)
     local tw = ceil(TW(self.label)) + 2
     self.label:SetWidth(tw)
     local th = ceil(TH(self.label, tw))
@@ -796,32 +796,19 @@ function Kit.StatusChip(parent, kind, text)
 end
 
 -------------------------------------------------------------------------------
--- Coins: money drawn with the game's coin icons (spec 02 section 1, theme pass: "money shown with coin icons")
+-- Coins: money drawn with the game's coin icons (theme pass: "money shown with coin icons")
 -------------------------------------------------------------------------------
 -- Kit.Coins(copper, short): "1,204[g] 3[s] 5[c]" as inline textures; short = gold only (rounded down) once there is a gold.
 -- Muster (Modules/Alts/Hall.lua H.Coins) and Field Kit (UI/Misc.lua Misc.Coins) keep their own copies from 4F/4I; the pop-outs of
--- the theme pass (phase 4J) use this one.
+-- the theme pass use this one.
 Kit.COIN = { g = "Interface\\MoneyFrame\\UI-GoldIcon", s = "Interface\\MoneyFrame\\UI-SilverIcon", c = "Interface\\MoneyFrame\\UI-CopperIcon" }
-local function commas(n)
-  local s = tostring(n)
-  local k
-  repeat s, k = s:gsub("^(%d+)(%d%d%d)", "%1,%2") until k == 0
-  return s
-end
+-- The one money text (Core/Util.lua U.FormatMoney), drawn with the coin icons (the sign is the caller's)
 function Kit.Coins(copper, short)
-  copper = floor(math.abs(tonumber(copper) or 0) + 0.5)
-  local g, s, c = floor(copper / 10000), floor(copper / 100) % 100, copper % 100
-  local out = {}
-  local function add(v, k) out[#out + 1] = (k == "g" and commas(v) or tostring(v)) .. "|T" .. Kit.COIN[k] .. ":0:0:2:0|t" end
-  if short and g > 0 then add(g, "g") return table.concat(out, " ") end
-  if g > 0 then add(g, "g") end
-  if s > 0 or (g > 0 and c > 0) then add(s, "s") end
-  if c > 0 or #out == 0 then add(c, "c") end
-  return table.concat(out, " ")
+  return Panoply.Util.FormatMoney(floor(math.abs(tonumber(copper) or 0) + 0.5), short and "gold" or nil, Kit.COIN)
 end
 
 -------------------------------------------------------------------------------
--- More (⋯) and Ask: destructive actions live in a ⋯ menu and ask first (spec 02 section 1, theme pass)
+-- More (⋯) and Ask: destructive actions live in a ⋯ menu and ask first (theme pass)
 -------------------------------------------------------------------------------
 -- Kit.More(parent, items, tipBody, size): the ⋯ button (slot icon.ui.more, as Muster's). items: a list or a function giving one,
 -- in Skin.Menu's form (a row's tip is the explanation under its name). Kit.Ask(owner, question, yes, fn, keep): the same menu, now a question: the question as its heading, a red

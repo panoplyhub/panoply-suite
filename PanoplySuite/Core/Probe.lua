@@ -1,8 +1,8 @@
--- Panoply Suite 0.9.5, phase 4A: the probe. Nobody at Panoply can play the game, so the game is asked: /panoply probe runs every
+-- The probe. Nobody at Panoply can play the game, so the game is asked: /panoply probe runs every
 -- check below on the character that types it and writes the answers into saved data; after a /reload the file can be read and turned
--- into docs/probes/<game>-api.md (tools/probe_report.lua). The later 0.9.5 pages are built on those answers.
+-- into a report (tools/probe_report.lua). The redesigned pages are built on those answers.
 --
--- What it asks (docs/specs/page-redesigns-v1.md section 0, and spec 03a for the next-ability display):
+-- What it asks:
 --   legacy.*       is Forever Legacy data readable: Legacy-named globals and C_ functions, achievements that award trait currency,
 --                  the trait system behind the Legacy window (config, trees, node ranks), and which events fire (watched for the
 --                  rest of the session after the command: spend a perk or finish a challenge, then /reload)
@@ -350,7 +350,7 @@ add({ id = "skills.global", group = "skills", title = "Is the old global GetNumS
     return "ok", table.concat(parts, ", "), parts
   end })
 
--- 0.9.5 phase 4A2: what the gear engine's class rules (Data/GearRules.lua) need checked on the live game. Every rule there is
+-- What the gear engine's class rules (Data/GearRules.lua) need checked on the live game. Every rule there is
 -- the Classic rule; this records what THIS character really has, so a Forever difference shows in the report.
 add({ id = "skills.gear", group = "skills", title = "Gear training: the weapon skills trained, armor and shield training, holding two weapons",
   run = function()
@@ -562,7 +562,7 @@ add({ id = "camp.items", group = "camp", forever = true, title = "Camp objects a
     return "readable", value, capList(out)
   end })
 
--- 6. The next-ability display's inputs (spec 03a): readable or secret, out of combat and in combat -------------------------------
+-- 6. The next-ability display's inputs: readable or secret, out of combat and in combat -------------------------------
 local function firstSpell()
   -- a spell of the character to ask about: the first of the spellbook that has a name
   if has("C_SpellBook.GetSpellBookItemName") then
@@ -687,7 +687,7 @@ add({ id = "icons.fallbacks", group = "icons", title = "The game's own textures 
     return "ok", ("%d fallback files asked about, %d not in this game"):format(#out, miss), capList(out)
   end })
 
--- 7b. 0.9.5 phase 4G: the map favorites' icons (Modules/Map/Favorites.lua types and professions, the picker's named list) -----------
+-- 7b. The map favorites' icons (Modules/Map/Favorites.lua types and professions, the picker's named list) -----------
 add({ id = "icons.favorites", group = "icons", title = "The game's own textures the map favorites use",
   run = function()
     local Fv, FW = Panoply.Map and Panoply.Map.Favorites, Panoply.Map and Panoply.Map.FavWindow
@@ -892,7 +892,7 @@ function Probe:Slash(arg)
     for _, l in ipairs(self:Lines(rec)) do Panoply:Print(l) end
     return
   elseif arg:find("^questarea") then
-    -- Nov 28 2026: one quest's area on WoW Forever (Engine/QuestAreaProbe.lua); asks and prints, keeps nothing
+    -- One quest's area on WoW Forever (Engine/QuestAreaProbe.lua); asks and prints, keeps nothing
     if Panoply.QuestArea and Panoply.QuestArea.Probe then Panoply.QuestArea:Probe(arg:match("^questarea%s*(.*)$")) end
     return
   elseif arg == "clear" or arg == "forget" then

@@ -1,4 +1,4 @@
--- Panoply Suite 0.9.5, phase 4D: the slot grid (docs/specs/page-redesigns-v1.md 4.3), a shared component of the visual system
+-- The slot grid, a shared component of the visual system
 -- (UI/KitParts.lua). At Your Level builds it first; Auctions (Upgrades), Muster (Gear) and the Class page's Gear tab reuse it.
 -- It draws what it is given and ranks nothing: the pages hand it the gear engine's answer (Panoply.Gear) as cells.
 --
@@ -8,7 +8,7 @@
 --                          label        "Head"
 --                          icon         the worn item's picture (a path or a file id); nil with empty = true: the empty-slot picture
 --                                       (icon slot icon.slot.<key>)
---                          item         (0.9.7 hotfix) the worn item's id or link: with it the picture comes through Panoply.Icons
+--                          item the worn item's id or link: with it the picture comes through Panoply.Icons
 --                                       (Core/CompatModules.lua), so the game's "?" is painted over when the game sends the item.
 --                                       over.item is the same for the upgrade's small picture.
 --                          quality      the worn item's quality (the icon's border colour when there is no upgrade)

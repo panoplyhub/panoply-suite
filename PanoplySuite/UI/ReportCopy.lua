@@ -1,4 +1,4 @@
--- Panoply Suite 0.8.4: copy a report out as text. The report window (UI/Report.lua) and the list of noted problems each
+-- Copy a report out as text. The report window (UI/Report.lua) and the list of noted problems each
 -- have a "Copy as text" button; it opens this small window with the very lines that would be sent, already selected,
 -- so the player can press Ctrl+C (Cmd+C on a Mac) and paste them wherever they like: an e-mail, a chat, a note.
 -- Nothing is sent from here and nothing is saved: an add-on cannot reach the clipboard or the network, so the copy is the
@@ -79,7 +79,7 @@ function RC:Layout()
 end
 
 -- lines: the text to copy, a line each (Core/Reports.lua R:Lines or R:ErrorLines). Returns the window.
--- opts (0.9.5 phase 4G, map favorites' Share): { title, subtitle, intro } for a copy of something other than a report
+-- opts (map favorites' Share): { title, subtitle, intro } for a copy of something other than a report
 function RC:Open(lines, opts)
   local f = self:Create()
   opts = opts or {}

@@ -1116,12 +1116,7 @@ L["When the step sets your home and you talk to its innkeeper, binds your Hearth
 L["Riding reminder"] = "騎術提醒"
 L["At level 40 and 60, if you have not learned riding yet, says the cost in chat (with any Honored discount) and points the arrow at your race's riding trainer when you can afford it. Warlocks and Alliance Paladins are sent to their free-mount quest NPC instead. Once per tier per character."] = "在等級 40 和 60 時，若你尚未學習騎術，會在聊天視窗顯示費用（含尊敬折扣），並在你負擔得起時將箭頭指向你種族的騎術訓練師。術士與聯盟聖騎士則會改為指向其免費坐騎任務的 NPC。每個角色每個階段提醒一次。"
 L["Hide the game's quest tracker"] = "隱藏遊戲的任務追蹤器"
-L["Hides the game's tracker on the right of the screen, with its quests, achievements and professions, as Questie can. Not with the gamepad interface."] = "隱藏畫面右側的遊戲追蹤器，包括其中的任務、成就和專業，與 Questie 的功能相同。使用控制器介面時無效。"
--- PANOPLY CHANGE BEGIN (0.9.7 hotfix: no Questie text)
--- The text no longer names another add-on: the old line above is cleared and the reworded one used.
-L["Hides the game's tracker on the right of the screen, with its quests, achievements and professions, as Questie can. Not with the gamepad interface."] = nil
-L["Hides the game's tracker on the right of the screen, with its quests, achievements and professions, as some quest add-ons can. Not with the gamepad interface."] = "隱藏畫面右側的遊戲追蹤器，包括其中的任務、成就和專業，與某些任務插件的功能相同。使用控制器介面時無效。"
--- PANOPLY CHANGE END
+L["Hides the game's tracker on the right of the screen, with its quests, achievements and professions, as some quest add-ons can. Not with the gamepad interface."] = "隱藏畫面右側的遊戲追蹤器，包括其中的任務、成就和專業，與某些任務插件的功能相同。使用控制器介面時無效。" -- (PANOPLY SWAP zhtw-a)
 L["Reset"] = "重置"
 L["The item the current step uses, or a quest item it collects, glows in your bags (and in Baganator). An item a later step needs gets a lock, so you don't sell it."] = "目前步驟使用的物品，或它要收集的任務物品，會在你的背包中發光（Baganator 中也是）。之後步驟需要的物品會加上鎖頭，讓你不會賣掉它。"
 L["Offer gear upgrades"] = "提示裝備提升"
@@ -2929,18 +2924,13 @@ L["No turn-in in this route"] = "此路線中沒有繳交"
 L["Select a guide to see its turn-in plan"] = "選擇一個指南以查看其繳交計畫"
 L["%s (optional)"] = "%s（可選）"
 
--- UI/QuestieTurnIns.lua
+-- UI/TrackerTurnIns.lua
 L["PanoplyGuide: %s"] = "PanoplyGuide：%s"
-L["Show planned turn-ins in Questie"] = "在 Questie 中顯示計畫的繳交"
-L["Completed quests in Questie's tracker show their PanoplyGuide turn-in step. Earlier, skipped and unplanned hand-ins are flagged."] = "Questie 追蹤器中已完成的任務會顯示其 PanoplyGuide 繳交步驟。提前、跳過和計畫外的繳交會被標記。"
--- PANOPLY CHANGE BEGIN (0.9.7 hotfix: no Questie text)
--- The settings section no longer names the other add-on: the two old lines above are cleared and the reworded
--- section title, label and help used.
-L["Show planned turn-ins in Questie"] = nil
-L["Completed quests in Questie's tracker show their PanoplyGuide turn-in step. Earlier, skipped and unplanned hand-ins are flagged."] = nil
+L["Show planned turn-ins in its tracker"] = "在其追蹤器中顯示計畫的繳交" -- (PANOPLY SWAP zhtw-b)
+L["Completed quests in that add-on's tracker show their PanoplyGuide turn-in step. Earlier, skipped and unplanned hand-ins are flagged."] = "該插件追蹤器中已完成的任務會顯示其 PanoplyGuide 繳交步驟。提前、跳過和計畫外的繳交會被標記。" -- (PANOPLY SWAP zhtw-c)
+-- PANOPLY CHANGE BEGIN (0.9.7 hotfix: no other add-on named)
+-- The title of the settings section for that add-on's tracker (PanoplyGuide's own title named the add-on).
 L["Quest tracker add-on"] = "任務追蹤插件"
-L["Show planned turn-ins in its tracker"] = "在其追蹤器中顯示計畫的繳交"
-L["Completed quests in that add-on's tracker show their PanoplyGuide turn-in step. Earlier, skipped and unplanned hand-ins are flagged."] = "該插件追蹤器中已完成的任務會顯示其 PanoplyGuide 繳交步驟。提前、跳過和計畫外的繳交會被標記。"
 -- PANOPLY CHANGE END
 
 -- Talents/Builds.lua

@@ -1,5 +1,5 @@
--- Spec & Trainer: the talent planner (SPEC 22.4). It plans, checks and shares talent orders. It never learns a talent; you click
--- talents in the game's talent window yourself. 0.9.5 phase 4H (docs/specs/page-redesigns-03-class.md section 4): it is the Class
+-- Spec & Trainer: the talent planner. It plans, checks and shares talent orders. It never learns a talent; you click
+-- talents in the game's talent window yourself. It is the Class
 -- page's Talents tab, the only talent UI. The window, the plan tabs, "Use this plan", Save and the "*" are gone: the plan is chosen
 -- in the page's header and every edit is kept as it is made (Modules/SpecTrainer/PlanModel.lua).
 local ADDON, Panoply = ...
@@ -76,7 +76,7 @@ function ST:RemovePoint(id)
   return true
 end
 
--- An empty plan to fill in. 0.9.5 phase 4H: there is no save step, so it is a plan of your own at once, followed (ST:NewEmptyPlan,
+-- An empty plan to fill in. There is no save step, so it is a plan of your own at once, followed (ST:NewEmptyPlan,
 -- PlanModel.lua; the Class page's plan ... menu, New plan).
 function ST:StartNewPlan()
   self:NewEmptyPlan()
@@ -107,7 +107,7 @@ function ST:SaveEdit()
   for i, v in ipairs(e.points) do pts[i] = v end
   plan.points = pts
   plan = self:SavePlan(plan)
-  -- Nov 2026: a saved plan is brought in step with the talents the character really has
+  -- A saved plan is brought in step with the talents the character really has
   local state, cmp = self:SyncPlan(plan)
   self.edit = copyPlan(plan)
   local said = ("Saved \"%s\" for this character (%d of 51 points)."):format(self:ShownName(plan.name), #plan.points)
@@ -151,7 +151,7 @@ function ST:UseEdit()
 end
 
 -------------------------------------------------------------------------------
--- The Talents tab (0.7.4.1 layout, our approved mockup A, kept): the level slider on top, the "Next point" card, three 4x7 tree
+-- The Talents tab: the level slider on top, the "Next point" card, three 4x7 tree
 -- grids, the "Level by level" timeline and the footer. The widgets are made once; LayoutPlanner measures the text, sizes the talent
 -- tiles to the room there is and refreshes them.
 -------------------------------------------------------------------------------
@@ -184,10 +184,12 @@ end
 
 function ST:TalentIcon(tal, class)
   local live = (class == nil or class == self:ClassFile()) and self:LiveTalent(tal) or nil
-  -- (0.9.7 hotfix: the game's own "?" for a talent is not an answer; our data's picture is used then)
+  -- (the game's own "?" for a talent is not an answer; our data's picture is used then)
   local I = Panoply.Icons
   local ic = live and live.icon
-  -- WoW Forever (0.9.9.4 hotfix): the game's icon for the talent's spell, for any class; offline, the icon in our data
+  -- (the game's place for the talent is kept, for its own tooltip on a hover without asking the game again)
+  if live and live.index then self.liveIndex = self.liveIndex or {}; self.liveIndex[tal.id] = live.index end
+  -- WoW Forever: the game's icon for the talent's spell, for any class; offline, the icon in our data
   if I.IsUnknown(ic) and tal.spell and C.IsForever and C.IsForever() and C.SpellIcon then ic = C.SpellIcon(tal.spell) end
   if I.IsUnknown(ic) then ic = tal.icon end
   if I.IsUnknown(ic) then ic = ICON_UNKNOWN end
@@ -232,7 +234,7 @@ local function makeTile(P, t)
   b:SetScript("OnClick", function(self, button)
     local tal = self.panoplyTalent
     if not tal then return end
-    -- 0.9.5 phase 4H: no save step: the edit is kept at once (a ready-made plan becomes your own copy, with Undo)
+    -- No save step: the edit is kept at once (a ready-made plan becomes your own copy, with Undo)
     if button == "RightButton" then ST:RemoveAndKeep(tal.id) else ST:AddAndKeep(tal.id) end
     ST:AfterEdit()
   end)
@@ -363,7 +365,7 @@ local function bindClass(P, T, class)
       c.tal = nil
     end
     t.pos = {}
-    -- 0.9.9.4 hotfix: as many rows as the class's trees have (WoW Forever's go to 8)
+    -- As many rows as the class's trees have (WoW Forever's go to 8)
     t.rows = T.rows or ST.GRID_ROWS
     for _, tal in ipairs(tab and tab.talents or {}) do t.pos[tal.tier * 4 + tal.col + 1] = tal end
     for k = 1, 4 * t.rows do
@@ -417,12 +419,12 @@ local function buildSkeleton(f)
   nx.why = U.Text(nx.card, 11, Skin.colors.inkSoft)
   nx.due = U.Text(nx.card, 12, Skin.colors.heading, "semi"); nx.due:SetJustifyH("RIGHT")
   P.next = nx
-  -- "2 points don't match your plan" (spec 03 section 4) and Match my talents beside it
+  -- "2 points don't match your plan" and Match my talents beside it
   P.mismatch = U.Text(f, 12, Skin.colors.warn, "semi")
   P.mismatch:Hide()
   P.source = U.Text(f, 11, Skin.colors.inkSoft)
   P.source:Hide()
-  -- 0.9.9.4: the build card above the trees (BuildCard.lua ST:TalentsCard): the build shown, its kind and source, and what to do
+  -- The build card above the trees (BuildCard.lua ST:TalentsCard): the build shown, its kind and source, and what to do
   P.build = ST:BuildCard(f, { mode = "line",
     onFollow = function(facts) ST:FollowBuild(facts.key) ST:AfterEdit() end,
     onBack = function() ST:EndPreview() ST:AfterEdit() end })
@@ -461,7 +463,7 @@ local function buildSkeleton(f)
     i = math.max(1, math.min(#tl.tops, i - (delta or 0) * 3))
     ST:TimelineView(tl.tops[i])
   end)
-  -- 0.9.0: the shared bar (drag, track, arrows) moves it by whole rows too: a drag or a page stops on a row's top, an arrow is one row
+  -- The shared bar (drag, track, arrows) moves it by whole rows too: a drag or a page stops on a row's top, an arrow is one row
   tl.area.panoplyScrollTo = function(_, v) if tl.tops then ST:TimelineView(v) end end
   tl.area.panoplyStep = function(_, dir)
     if not tl.tops then return end
@@ -476,7 +478,7 @@ local function buildSkeleton(f)
   tl.hl:Hide()
   tl.note = U.Text(tl.area.content, 11, Skin.colors.inkSoft)
   tl.sample = U.Text(tl.card, 11, Skin.colors.ink); tl.sample:Hide()
-  -- the help on the timeline's heading: the Legacy Talented note lives here (spec 03 section 3.2: it moved to the Talents tab)
+  -- the help on the timeline's heading: the Legacy Talented note lives here (it moved to the Talents tab)
   tl.help = Kit.HelpIcon(tl.card, "Level by level", ST:TimelineHelp())
   -- the footer: ... (Export, Import, Reset), the status line and the note
   P.rule = f:CreateTexture(nil, "ARTWORK"); Skin.Solid(P.rule, Skin.colors.hairline, 1); P.rule:SetHeight(1)
@@ -508,7 +510,7 @@ local function buildSkeleton(f)
   return P
 end
 
--- 0.9.5 phase 4H (spec 03 section 4): the talent planner is the Class page's Talents tab, the only talent UI; its window is gone. The
+-- The talent planner is the Class page's Talents tab, the only talent UI; its window is gone. The
 -- host is one frame, made once and handed to the tab (ST:PlannerHost); LayoutPlanner lays it out for the size and band it is given.
 function ST:PlannerHost(parent)
   local f = self.planner
@@ -546,7 +548,7 @@ for _, ev in ipairs(ST.TALENT_EVENTS) do
 end
 
 -- The talent planner: the Class page's Talents tab (the old window's door: the trainer card, the gear, the next-talent card).
--- key: ignored since 0.9.5 (the plan is chosen in the page's header only).
+-- key: ignored (the plan is chosen in the page's header only).
 function ST:OpenPlanner(key)
   self.plannerLive = nil
   pcall(self.RefreshLiveTree, self)
@@ -572,7 +574,7 @@ function ST:OpenPlannerMenu(owner)
 end
 
 -------------------------------------------------------------------------------
--- Legacy's Talented perk (WoW Forever): talent points start earlier than level 10 (spec 03 section 4, Level by level)
+-- Legacy's Talented perk (WoW Forever): talent points start earlier than level 10 (Level by level)
 -------------------------------------------------------------------------------
 ST.TALENTED_PERK = 1225474
 -- the level of the first talent point with the perk the character owns, or nil (no perk, Classic Era, Legacy not read)
@@ -600,7 +602,7 @@ function ST:TimelineHelp()
 end
 
 -------------------------------------------------------------------------------
--- WoW Forever's new talents (spec 03 section 4): a "New in Forever" badge and the note the Class Guide had, in the talent's tooltip
+-- WoW Forever's new talents: a "New in Forever" badge and the note the Class Guide had, in the talent's tooltip
 -------------------------------------------------------------------------------
 -- a talent WoW Forever added in place of an Era one: its Forever name is in the class's list (Modules/ClassPages/Data/ForeverTalents.lua)
 function ST:ForeverNew(tal, class)
@@ -635,7 +637,7 @@ function ST:PlannerView()
   return { show = show, nShown = nShown, ranks = ranks, spent = spent, nextId = e.points[nShown + 1], T = self:Trees(e.class) }
 end
 
--- 0.9.9.4: the line under the Next point card that says a public build's source: "Source: a public guide." (for the build and the
+-- The line under the Next point card that says a public build's source: "Source: a public guide." (for the build and the
 -- untouched copy that stands for it; no site or web address is named); nil for any other plan
 function ST:BuildSourceLine(e)
   if type(e) ~= "table" then return nil end
@@ -667,7 +669,7 @@ function ST:DueLevel(id, nShown)
   end
 end
 
--- "Level 45: 36 of 51 points (31 / 5 / 0)" (spec 03 section 4)
+-- "Level 45: 36 of 51 points (31 / 5 / 0)"
 function ST:LevelLine(v)
   -- the first point comes at level 10, so an empty plan reads level 10 too
   return ("Level %d: %s%d of %d points|r (%d / %d / %d)"):format(math.max(v.show, self.FIRST_LEVEL), Skin.Code(Skin.colors.goldBright), v.nShown, self.POINTS,
@@ -689,12 +691,37 @@ function ST:TreeGoal(class, points)
 end
 
 -- tooltip text for a talent (a plain table, so tests can read it)
+-- The tip shows with no plan open too (the plan being edited is let go when a plan is chosen, a preview ends or the
+-- game's tree is read again, while the tiles stay on screen): the shown tree then, the character's own ranks, no plan-only lines
 function ST:TalentTipText(tal)
-  local e, v = self.edit, self:PlannerView()
-  local T = v.T
-  local r = v.ranks[tal.id] or 0
-  local due = self:DueLevel(tal.id, v.nShown)
+  local e = self.edit
+  local v = e and self:PlannerView()
+  local P = self.pl
+  local class = (e and e.class) or (P and P.class) or self:ClassFile()
+  local T = (v and v.T) or (P and P.T) or self:Trees(class)
+  local ranks = v and v.ranks
+  if not ranks and class == self:ClassFile() then local ok, lr = pcall(self.LiveRanks, self, class) ranks = ok and lr or nil end
+  ranks = ranks or {}
+  local r = ranks[tal.id] or 0
+  local due = v and self:DueLevel(tal.id, v.nShown)
   local rank = ("Rank %d/%d"):format(r, tal.ranks) .. (due and (" " .. DOT .. " due at level " .. due) or "")
+  -- what the talent does: WoW Forever, the character's own class, the game's own words for the rank held and the next one (follow-up:
+  -- first, as the game's numbers are the rank's own); else one line per rank from Data/ForeverTalentText.lua when the add-on has it
+  local own = class == self:ClassFile()
+  local forever = C.IsForever and C.IsForever()
+  local game = forever and own and self:GameTalentText(tal, r) or nil
+  local FT = Panoply.ForeverTalentText
+  local list = (not game) and type(FT) == "table" and type(FT.classes) == "table" and type(FT.classes[class]) == "table" and FT.classes[class][tal.id]
+  local effect
+  if type(list) == "table" and #list > 0 then
+    local function at(i) local s = list[i] return type(s) == "string" and s ~= "" and s or nil end
+    if r <= 0 then effect = at(1) and ("Rank 1: " .. at(1))
+    elseif r >= tal.ranks then effect = at(r) or at(#list)
+    else
+      local now, nxt = at(r), at(r + 1)
+      effect = (now and nxt and (now .. "\n\nNext rank: " .. nxt)) or now or (nxt and ("Next rank: " .. nxt))
+    end
+  end
   local meta = {}
   local gate = self:GatePoints(T, tal)
   if gate > 0 then meta[#meta + 1] = ("Requires %d points in %s."):format(gate, T.tabs[tal.tab].name) end
@@ -704,14 +731,69 @@ function ST:TalentTipText(tal)
     if pre then pres[#pres + 1] = ("%s %d/%d"):format(pre.name, self:NeedRank(T, pre, tal), pre.ranks) end
   end
   if #pres > 0 then meta[#meta + 1] = ("Requires %s."):format(table.concat(pres, " or ")) end
-  if tal.id == v.nextId then meta[#meta + 1] = ("Next in your %s plan."):format(self:ShownName(e.name) or "talent") end
-  -- 0.9.5 phase 4H: points your character has here that the plan never takes, and WoW Forever's own talents with their note
-  if self.offPlan and self.offPlan[tal.id] then meta[#meta + 1] = "You have more points here than your plan: Match my talents starts the plan from your talents." end
-  local new = self:ForeverNew(tal, e.class)
-  local forever
-  if new ~= nil then forever = "New in Forever" .. (new ~= "" and (": " .. new) or ".") end
-  return { name = tal.name, rank = rank, why = self:WhyLine(tal), meta = table.concat(meta, "\n"), forever = forever,
-           action = "Left-click adds this point " .. DOT .. " right-click takes one back" }
+  if v and tal.id == v.nextId then meta[#meta + 1] = ("Next in your %s plan."):format(self:ShownName(e.name) or "talent") end
+  -- Points your character has here that the plan never takes, and WoW Forever's own talents with their note
+  if e and self.offPlan and self.offPlan[tal.id] then meta[#meta + 1] = "You have more points here than your plan: Match my talents starts the plan from your talents." end
+  local new = self:ForeverNew(tal, class)
+  local note
+  if new ~= nil then note = "New in Forever" .. (new ~= "" and (": " .. new) or ".") end
+  -- Classic: the game's own words for the talent, for the character's own class, when our data has none
+  if not forever and not effect and own then game = self:GameTalentText(tal, r) end
+  return { name = tal.name, rank = rank, why = e and self:WhyLine(tal) or nil, meta = table.concat(meta, "\n"), forever = note,
+           effect = effect, game = game, action = "Left-click adds this point " .. DOT .. " right-click takes one back" }
+end
+
+-- The text of the game's own tooltip for a talent, read line by line and the game's tooltip hidden again; nil when the
+-- game says nothing. WoW Forever: the talent's trait entry at the rank held and at the next rank (GameTooltip:SetTraitEntry, the way the
+-- game's talent window shows them, so the numbers are the rank's own; a spell tooltip would show rank 1's). Classic: the talent.
+-- Every call is guarded: an error, a missing method or a secret value gives nil.
+local function readGameTip(GT, tal, set)
+  local lines = {}
+  local ok = pcall(function()
+    GT:SetOwner(_G.UIParent, "ANCHOR_NONE")
+    set()
+    local n = GT.NumLines and C.Readable(GT:NumLines()) or 0
+    for i = 2, (type(n) == "number" and n or 0) do
+      local fs = _G["GameTooltipTextLeft" .. i]
+      local s = fs and fs.GetText and C.Readable(fs:GetText())
+      if type(s) == "string" and s ~= "" and s ~= tal.name and not s:match("^Rank %d+") then lines[#lines + 1] = s end
+    end
+  end)
+  pcall(GT.Hide, GT)
+  if not ok or #lines == 0 then return nil end
+  return table.concat(lines, "\n")
+end
+
+-- the talent's trait entry in this game: the live node's (C.TalentNode), else the one in the add-on's tree
+function ST:TalentEntry(tal)
+  local ok, entry = pcall(function()
+    local config = C.TalentConfig and C.TalentConfig()
+    local lid = config and self:LiveMap(self:ClassFile(), config)[tal.id]
+    local n = lid and C.TalentNode(config, lid)
+    return n and n.entry
+  end)
+  entry = ok and tonumber(entry) or nil
+  if entry and entry ~= 0 then return entry end
+  return (tonumber(tal.entry) or 0) ~= 0 and tal.entry or nil
+end
+
+function ST:GameTalentText(tal, r)
+  local GT = _G.GameTooltip
+  if type(GT) ~= "table" or not GT.SetOwner then return nil end
+  if C.IsForever and C.IsForever() then
+    local entry = self:TalentEntry(tal)
+    if not (entry and type(GT.SetTraitEntry) == "function") then return nil end
+    local function at(rank) return readGameTip(GT, tal, function() GT:SetTraitEntry(entry, rank) end) end
+    r = r or 0
+    if r <= 0 then local s = at(1) return s and ("Rank 1: " .. s) end
+    local now = at(math.min(r, tal.ranks))
+    local nxt = r < tal.ranks and at(r + 1) or nil
+    return (now and nxt and (now .. "\n\nNext rank: " .. nxt)) or now or (nxt and ("Next rank: " .. nxt))
+  end
+  -- Classic: the talent's place in the game's talent window, kept when its tile was drawn (ST:TalentIcon)
+  local index = self.liveIndex and self.liveIndex[tal.id]
+  if not (index and GT.SetTalent) then return nil end
+  return readGameTip(GT, tal, function() GT:SetTalent(tal.tab, index) end)
 end
 
 -------------------------------------------------------------------------------
@@ -730,6 +812,8 @@ function ST:TalentTip()
   m.title = Skin.Heading(m, 14, "")
   m.rank = U.Text(m, 12, Skin.colors.goldBright)
   m.why = U.Text(m, 12, Skin.colors.ink)
+  m.effect = U.Text(m, 12, Skin.colors.ink)
+  m.game = U.Text(m, 12, Skin.colors.ink)
   m.meta = U.Text(m, 11, Skin.colors.inkSoft)
   m.forever = U.Text(m, 11, Skin.colors.accent)
   m.action = U.Text(m, 11, Skin.colors.accent)
@@ -740,7 +824,7 @@ end
 
 function ST:ShowTalentTip(owner)
   local tal = owner and owner.panoplyTalent
-  if not (tal and self.edit) then return end
+  if not tal then return end
   local m = self:TalentTip()
   local L = self:TalentTipText(tal)
   self.tipOwner = owner
@@ -763,6 +847,8 @@ function ST:ShowTalentTip(owner)
     local h = Skin.TextHeight(fs, fw); fs:SetHeight(h)
     y = y + h + gap
   end
+  block(m.effect, L.effect, 8)
+  block(m.game, L.game, 8)
   block(m.why, L.why, 8)
   block(m.forever, L.forever, 8)
   block(m.meta, L.meta, 8)
@@ -773,8 +859,16 @@ function ST:ShowTalentTip(owner)
   -- right of the tile, or left of it when the screen ends there
   local ui = _G.UIParent
   local sw = ui and ui.GetWidth and ui:GetWidth() or 1024
-  local l, r = ST.BoxOf(owner)
-  if l and r and r + TIP_W + 14 > sw then m:SetPoint("RIGHT", owner, "LEFT", -10, 0) else m:SetPoint("LEFT", owner, "RIGHT", 10, 0) end
+  local l, r, b, t = ST.BoxOf(owner)
+  -- (a tall tip is moved up or down so it stays on the screen)
+  local dy, H = 0, y + py
+  local sh = ui and ui.GetHeight and ui:GetHeight() or 668
+  if b and t then
+    local cy = (b + t) / 2
+    if cy + H / 2 > sh - 4 then dy = (sh - 4) - (cy + H / 2) end
+    if cy - H / 2 + dy < 4 then dy = 4 - (cy - H / 2) end
+  end
+  if l and r and r + TIP_W + 14 > sw then m:SetPoint("RIGHT", owner, "LEFT", -10, dy) else m:SetPoint("LEFT", owner, "RIGHT", 10, dy) end
   if m.SetClampedToScreen then m:SetClampedToScreen(true) end
   m:Show()
 end
@@ -787,7 +881,7 @@ end
 -------------------------------------------------------------------------------
 -- Layout: measure, size the tiles to the room, refresh every widget
 -------------------------------------------------------------------------------
--- Layout: measure, size the tiles to the room, refresh every widget (0.9.5 phase 4H: inside the Talents tab, in three bands)
+-- Layout: measure, size the tiles to the room, refresh every widget (inside the Talents tab, in three bands)
 --   Wide     the three trees and the Level by level list side by side, filling the tab's height
 --   Medium   the three trees across the whole width, the Level by level list below them
 --   Narrow   one tree at a time (a switcher that says the points in each), Next point at the top, the list below
@@ -829,7 +923,7 @@ local function layoutNext(self, P, v, e, x0, dn, cw)
     mw = cw - 12 - metaX - 12
   end
   nx.name:SetText(name); nx.why:SetText(why or "")
-  -- 0.9.9.4 hotfix: a build's notes can be longer than the old one-line reasons and wrap onto several lines: measured at the width they
+  -- A build's notes can be longer than the old one-line reasons and wrap onto several lines: measured at the width they
   -- are drawn at, by the real wrapped line count too
   nx.name:SetWidth(mw); nx.why:SetWidth(mw)
   local function textH(fs)
@@ -872,7 +966,7 @@ local function styleTile(b, tal, v, t, T, nextId, off, class)
   local legal = picked or (ST:CanAdd(T, v.ranks, v.spent, tal)) and true or false
   local look = picked and LOOK_PICKED or (legal and LOOK_OPEN or LOCKED)
   b:SetLook(look[1], look[2])
-  -- a talent your character has more points in than the plan: outlined in amber (spec 03 section 4, Live vs plan)
+  -- a talent your character has more points in than the plan: outlined in amber (Live vs plan)
   local border = (off and off[tal.id]) and Skin.colors.warn or (isNext and Skin.colors.accent or (picked and Skin.colors.gold or Skin.colors.slotLine))
   b:SetBorder(border)
   b.tileState, b.tileNext, b.tileRank, b.tileOff = picked and "picked" or (legal and "open" or "locked"), isNext, r, (off and off[tal.id]) and true or nil
@@ -994,7 +1088,7 @@ function ST:LayoutPlanner()
     sl:Show(); sl.label:Hide()
   else sl:Hide(); sl.label:Hide() end
   dn = dn + math.max(16, lvh) + SEC_GAP
-  -- the build card (0.9.9.4)
+  -- the build card
   do
     local bf, bo = self:TalentsCard()
     self.buildCardShown = bf
@@ -1034,7 +1128,7 @@ function ST:LayoutPlanner()
       self.mismatchText = P.mismatch:GetText()
       dn = dn + rowH + SEC_GAP
     elseif self:OldPlanLine() or (e.class == self:ClassFile() and self:NoBuildLine(e.class)) then
-      -- 0.9.9.4 hotfix: the plan this character followed was made for the old talent trees (it is not used, never mapped: a warning);
+      -- The plan this character followed was made for the old talent trees (it is not used, never mapped: a warning);
       -- or the class has no suggested build yet and no plan is followed (plain words: plan by hand)
       P.match:Hide()
       local old = self:OldPlanLine()
@@ -1051,8 +1145,8 @@ function ST:LayoutPlanner()
       colorText(P.mismatch, Skin.colors.warn)
       self.mismatchText = nil
     end
-    -- 0.9.9.4: a public build names its source and its page (P.source, information only)
-    -- (0.9.9.4: the build card above names the source; its tooltip has the web address. The words stay readable for the tests.)
+    -- A public build names its source and its page (P.source, information only)
+    -- (the build card above names the source; its tooltip has the web address. The words stay readable for the tests.)
     self.sourceText = self:BuildSourceLine(e)
     P.source:Hide()
   end

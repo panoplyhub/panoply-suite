@@ -1,4 +1,4 @@
--- Talents and trainer settings: the rows of the Class page's gear (UI/Catalog.lua, page "class"; Class & Spec's until 0.9.5), built with
+-- Talents and trainer settings: the rows of the Class page's gear (UI/Catalog.lua, page "class"), built with
 -- the gear's own row builder. All options are account settings (module defaults in Panoply.db); the plan
 -- you follow is per character (Panoply.cdb.specTracked).
 local ADDON, Panoply = ...
@@ -27,7 +27,7 @@ ST.SETTINGS_ROWS = {
 }
 
 -- The plan choices for this character: the ready-made plans, then your own (not copies).
--- 0.9.5 phase 4H: an edited copy of a ready-made plan ("... (mine)") is one of your own and is listed as one; a copy that is still the
+-- An edited copy of a ready-made plan ("... (mine)") is one of your own and is listed as one; a copy that is still the
 -- ready-made plan stands for it (ST:IsMirror)
 function ST:PlanChoices()
   local own, ready = self:Plans()
@@ -101,7 +101,7 @@ function ST:SettingsSourceText()
 end
 
 -- custom rows for the gear sheet: build(parent, x, y, width) -> widget, y below it
--- 0.9.9.4 (builds shown everywhere they are needed): "Plan I follow" is the shared build card (BuildCard.lua), as on the Talents tab:
+-- Builds shown everywhere they are needed: "Plan I follow" is the shared build card (BuildCard.lua), as on the Talents tab:
 -- the build followed, its kind and source, and Change build (the Class page's Builds tab). The cycling
 -- button of older versions (planButton above) is no longer drawn; ST:PlanChoices / ST:SetPlanChoice stay.
 ST.PlanRow = function(parent, x, y, width)

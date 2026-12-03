@@ -1,4 +1,4 @@
--- Panoply Suite 0.9.7: the class-quest hold (the guide waits while a partner does a quest only their class can do) and the
+-- The class-quest hold (the guide waits while a partner does a quest only their class can do) and the
 -- help-your-partner step. Own code; it calls the engine's public calls, it does not copy them, and it draws nothing (the guide window
 -- draws the card it is handed).
 --   PartnerHold:Holding() -> true and the quest id while the guide is held, else false
@@ -7,7 +7,7 @@
 -- Also here, for the card's buttons: PartnerHold:Help() (the arrow points at the partner), PartnerHold:StopHelp() (the arrow is back on
 -- the guide) and PartnerHold:Update() (looks again; "PARTNER_HOLD_CHANGED" is fired when what the card says changed).
 --
--- How it works (Nov 18 2026). The engine tells us each party member's step. A step that is no step of
+-- How it works. The engine tells us each party member's step. A step that is no step of
 -- its own for me, and is one for them (Engine.StepHiddenFor with their class, race and faction), is a quest only they can do. When my
 -- own live step is the next step we both have, the guide holds: this card shows and Panoply's automatic accept and hand-in pause (they
 -- ask Holding()). The engine's own wait does not cover a quest only one player has, so the hold is ours: nothing stops the player

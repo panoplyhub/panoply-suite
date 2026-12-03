@@ -10,7 +10,7 @@ local SP = Skin.SP
 -------------------------------------------------------------------------------
 -- A small card: a brass label, a big line, some lines, an optional bar, buttons
 -------------------------------------------------------------------------------
--- Step 20 (0.9.4): a card made with opts = { page, id, title, summary, open, guard } is a Kit.Section: its header has the chevron
+-- A card made with opts = { page, id, title, summary, open, guard } is a Kit.Section: its header has the chevron
 -- (UI/Kit.lua), its content sits in the section's body, and open or closed is remembered for the page. A card made with no opts is
 -- the plain card it always was.
 local function newCard(parent, opts)
@@ -62,7 +62,7 @@ local function newCard(parent, opts)
       y = y - Skin.TextHeight(self.label, inner) - SP.xs
     end
     if (self.big:GetText() or "") ~= "" then
-      -- a button at the right of the big line (Step 2 F: View Auction House beside the age of the last scan)
+      -- a button at the right of the big line (View Auction House beside the age of the last scan)
       local bigW, cornerH = inner, 0
       if self.corner then
         local cw = Skin.FitButton(self.corner, 120, math.floor(inner * 0.5))
@@ -151,7 +151,7 @@ end
 local function money(c) return Panoply.Alts and Panoply.Alts.MoneyFull and Panoply.Alts.MoneyFull(c) or C.FormatMoney(c) end
 
 -------------------------------------------------------------------------------
--- Auctions (0.9.5 phase 4E, docs/specs/page-redesigns-v1.md section 7): the page IS the data. The strip, the tabs Prices · Upgrades ·
+-- Auctions: the page IS the data. The strip, the tabs Prices · Upgrades ·
 -- History and everything in them are drawn by the Auctions view (Modules/Auctions/View.lua), which the pop-out window draws too.
 -------------------------------------------------------------------------------
 Menu:RegisterTab("Auctions", function(p)
@@ -172,5 +172,5 @@ end, function(p)
 end)
 
 -------------------------------------------------------------------------------
--- Map: 0.9.5 phase 4K moved the Map page to Modules/Map/Page.lua (spec 05b section 1)
+-- Map: the Map page is Modules/Map/Page.lua
 -------------------------------------------------------------------------------

@@ -1,4 +1,4 @@
--- Disenchant helper, the tooltip lines (0.9.9.7). On green, blue and purple armor and weapons only:
+-- Disenchant helper, the tooltip lines. On green, blue and purple armor and weapons only:
 --   If disenchanted
 --   Strange Dust x1-2                      80%
 --   Lesser Magic Essence x1-2              20%

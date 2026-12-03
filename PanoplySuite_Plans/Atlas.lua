@@ -1,0 +1,2 @@
+-- Panoply Suite farm atlas. Empty until you choose to get the shared farm counts in the companion app.
+-- It is written outside the game; the game only reads it.

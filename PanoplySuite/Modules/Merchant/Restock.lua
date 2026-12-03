@@ -1,4 +1,4 @@
--- Merchant module, 0.8.4: restock and fast loot. Both are OFF until the player turns them on (Miscellaneous page gear).
+-- Merchant module: restock and fast loot. Both are OFF until the player turns them on (Miscellaneous page gear).
 --
 -- RESTOCK. The player keeps a short list of things to carry and how many of each (PanoplySuiteCharDB.restock, a new key:
 -- { [itemID] = count }). At a vendor that sells one of them, Panoply Suite buys what is missing, up to that number and never
@@ -173,7 +173,7 @@ function Re:Report(s)
   for id, had in pairs(s.before) do
     local n = (C.ItemCount(id) or 0) - had
     if n > 0 then
-      parts[#parts + 1] = ("%d %s"):format(n, itemName(id))
+      parts[#parts + 1] = C.ItemListText({ { id = id, n = n } }, { links = true })
       spent = spent + n * (s.each[id] or 0)
       bought = bought + n
     end

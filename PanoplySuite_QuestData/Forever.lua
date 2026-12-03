@@ -40,7 +40,7 @@ F.notes = {
 -- Name-only public quest facts, researched 2026-11-08. No NPCs, objectives, access rules or pins.
 -- Primary: https://warcraftmaps.com/quest/<id> (public Forever quest records, checked 7 Nov 2026).
 -- 91736: https://foreverchanges.pro/quest/91736/applejack-still
--- Full per-ID provenance: logs/forever-quest-names.tsv; database chain labels are not quest titles.
+-- Full per-ID provenance:; database chain labels are not quest titles.
 -- Separate from DB.Q / QuestIds so title-only records cannot enter the planner index.
 F.questTitles = {
   [65602] = "What Is Love?",

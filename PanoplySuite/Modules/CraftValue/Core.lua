@@ -1,4 +1,4 @@
--- Craft value helper (0.9.9.7; Nov 2026: "yes, but still do the enchanting thing"): what a recipe's materials cost
+-- Craft value helper: what a recipe's materials cost
 -- against what the made item sells for, at auction and to a vendor, and the profit or loss of each. For an enchant, which
 -- makes no item, only the cost of its materials, so the enchant can be priced.
 -- This file works the numbers out; Window.lua writes them into the profession window and Tooltip.lua into the item tooltip.
@@ -158,13 +158,13 @@ function CV.Evaluate(row, opts)
     if price then
       o.total = price * need
       total = total + o.total
-      if source == "vendor" then res.vendorMats[#res.vendorMats + 1] = name
+      if source == "vendor" then res.vendorMats[#res.vendorMats + 1] = { id = id, name = name }
       else
         own = own + 1
         if not seen[label] then seen[label] = true res.labels[#res.labels + 1] = label end
       end
     else
-      res.missing[#res.missing + 1] = name
+      res.missing[#res.missing + 1] = { id = id, name = name }
     end
     res.reagents[#res.reagents + 1] = o
   end
@@ -187,8 +187,9 @@ function CV.Evaluate(row, opts)
   if ii and ii.bindType == 1 then
     res.auction = { state = "bound" }
   else
-    local net, gross
-    if market ~= false or P.Yours(item, ii and ii.name) then net, gross = P.Profit(item, link, n, 0) end
+    local net, gross, cut
+    if market ~= false or P.Yours(item, ii and ii.name) then net, gross, cut = P.Profit(item, link, n, 0) end
+    if cut then res.cut = cut end   -- the cut of the house the price came from
     res.auction = net and { state = "ok", value = net, gross = gross } or { state = "unknown" }
   end
   local sell = ii and tonumber(ii.sellPrice)
@@ -237,11 +238,21 @@ function CV.ForItem(id)
   return best, bestE
 end
 
--- Names for a line: "Silk Thread, Blue Dye", at most three and then "and 2 more".
+-- Names for a line: icon + quality-coloured link, at most three and then "and 2 more".
 function CV.Names(list)
   local n = #list
-  if n <= 3 then return table.concat(list, ", ") end
-  return table.concat(list, ", ", 1, 3) .. (" and %d more"):format(n - 3)
+  local function one(v)
+    if type(v) == "table" then return C.ItemListText({ { id = v.id, name = v.name } }) end
+    return v
+  end
+  if n <= 3 then
+    local parts = {}
+    for i = 1, n do parts[i] = one(list[i]) end
+    return table.concat(parts, ", ")
+  end
+  local parts = {}
+  for i = 1, 3 do parts[i] = one(list[i]) end
+  return table.concat(parts, ", ") .. (" and %d more"):format(n - 3)
 end
 -- The sources of a materials total, for the brackets: "scan", "scan, your prices", "scan; vendor: Coarse Thread".
 function CV.Sources(ev)

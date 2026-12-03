@@ -1,5 +1,5 @@
 -- Panoply Suite guide window: the one window you follow while playing.
--- Step card (headline, why it matters, live progress, arrow + distance), waiting banner, the partner line and partner card (0.9.7),
+-- Step card (headline, why it matters, live progress, arrow + distance), waiting banner, the partner line and partner card,
 -- "What now?" and "Turn on quest data" states, up-next list, level bar and clear footer buttons.
 local ADDON, Panoply = ...
 local UI = {}
@@ -16,7 +16,7 @@ local SWITCH_H = 24                 -- the Leveling | Professions | Both row und
 local CARD_TOP = -44 - SWITCH_H - 4
 
 -- Segmented "Leveling | Professions | Both" switch plus a cycle button for the detected
--- professions. 0.9.5 phase 4K: the guide window uses the Follows control instead (UI/GuideParts.lua); this stays for the pages that
+-- professions. The guide window uses the Follows control instead (UI/GuideParts.lua); this stays for the pages that
 -- still draw it.
 function UI.GuideSwitch(parent, compact)
   local G = Panoply.ProfGuide
@@ -52,7 +52,7 @@ function UI.GuideSwitch(parent, compact)
   sw.prof:SetPoint("TOPLEFT", frame, "TOPLEFT", x + 6, -1)
   sw.width = x + 6 + (compact and 104 or 130)
   frame:SetWidth(sw.width)
-  -- 0.5.5: tabs sized to their labels; the profession button drops to a second row when the
+  -- Tabs sized to their labels; the profession button drops to a second row when the
   -- three tabs and it do not fit in maxW. Returns the height the switch takes.
   function sw:Layout(maxW)
     local cx = 0
@@ -65,7 +65,7 @@ function UI.GuideSwitch(parent, compact)
     end
     local tabsW = cx - 3
     local h = SWITCH_H
-    -- 0.6.0: with no profession on this character the button is hidden (no orphaned pill)
+    -- With no profession on this character the button is hidden (no orphaned pill)
     if self.prof.panoplyNone then
       self.prof:Hide()
       self.width = tabsW
@@ -115,14 +115,14 @@ function UI.GuideSwitch(parent, compact)
   return sw
 end
 
--- Icon for a step: 0.9.5 phase 4K (spec 05 section 4.4): one icon per step type, the same everywhere a step shows (the guide window,
+-- Icon for a step: one icon per step type, the same everywhere a step shows (the guide window,
 -- the Guide page, Home, the tracker, the trip panel, the report window). The type is Panoply.StepText.Type (Engine/StepText.lua).
 function UI.StepIconName(step)
   return Panoply.StepText.TypeIcon(step)
 end
 
 -------------------------------------------------------------------------------
--- 0.9.7 (WoW Forever only): levelling with a partner, in this window. Everything it draws comes from Engine/PanoplyGuideParty.lua
+-- WoW Forever only: levelling with a partner, in this window. Everything it draws comes from Engine/PanoplyGuideParty.lua
 -- (PanoplyGuideParty:Enabled, :PartnerLine, :Card, :Waiting) and, through its card, Engine/PartnerHold.lua; nothing is worked out here.
 --   the partner line   one line about the partner above the step card, with "Sync to my step" beside it
 --   the partner card   the sync question, the class-quest hold or the help-your-partner step, with its buttons
@@ -265,15 +265,15 @@ UI.FIXED_LEVEL = 20          -- frame levels the header and footer buttons sit a
 UI.BODY_MIN = 56             -- at least this much of the scrolling body shows, however short the window is made
 function UI:BodyParts()
   local out = { self.partnerRow, self.partnerCard, self.card, self.waitBanner, self.tripLine, self.paceText, self.profLine, self.profSub, self.profGo, self.profLater, self.profMore,
-                self.cleanBox }
+                self.cleanBox, self.farmBox }
   for _, key in ipairs(UI.SECTIONS) do out[#out + 1] = self.heads and self.heads[key] end
   for _, o in ipairs(self.upRows or {}) do out[#out + 1] = o end
   return out
 end
 
--- 0.9.5 phase 4K (spec 06a section 3.3): the docked sections, in their order, and what is open (NEW key Panoply.cdb.guideSections; open
+-- The docked sections, in their order, and what is open (NEW key Panoply.cdb.guideSections; open
 -- until the player closes one)
--- 0.9.9.7: Clean up, the leftover quests and quest items (Engine/GuideCleanup.lua, UI/GuideCleanup.lua). It is there only while there is
+-- Clean up, the leftover quests and quest items (Engine/GuideCleanup.lua, UI/GuideCleanup.lua). It is there only while there is
 -- something to clean, and it starts folded (UI.SECTION_FOLDED): one line that says how much.
 UI.SECTIONS = { "trip", "upnext", "prof", "cleanup" }
 UI.SECTION_TITLE = { trip = "Trip", upnext = "Up next", prof = "Profession", cleanup = "Clean up" }
@@ -295,11 +295,11 @@ function UI:ToggleSection(key)
   if not Panoply.cdb then return end
   if type(Panoply.cdb.guideSections) ~= "table" then Panoply.cdb.guideSections = {} end
   Panoply.cdb.guideSections[key] = not self:SectionOpen(key)
-  -- 0.9.9.7: Clean up is the last section: opened in a window that then scrolls, its button is brought into view
+  -- Clean up is the last section: opened in a window that then scrolls, its button is brought into view
   if key == "cleanup" and Panoply.cdb.guideSections[key] then self.scrollToEnd = true end
   self:Refresh()
 end
--- spec 06a section 3.4: Compact (step card, trip line and actions; Up next and Profession one line each) below this width, Full above;
+-- Compact (step card, trip line and actions; Up next and Profession one line each) below this width, Full above;
 -- the NEW setting guideWindowSize forces either ("auto", "compact", "full")
 UI.COMPACT_W = 340
 Panoply.defaults.account.guideWindowSize = "auto"
@@ -334,7 +334,7 @@ function UI:ProfSection()
   end
   return { name = name, line = head .. " \194\183 " .. what, sub = sub, step = st, inGuide = inGuide, multi = #G:Chosen() > 1 }
 end
--- the profession card hides while this window shows it docked (and comes back when this window is hidden). 0.9.5 phase 4K review:
+-- the profession card hides while this window shows it docked (and comes back when this window is hidden).
 -- not while the window asks a question (its "ask" card draws no Profession section), so the profession shows in one of the two
 function UI:DocksProfession()
   return self.frame ~= nil and self.frame:IsShown() and not Panoply:PlayAlong() and self.mode ~= "ask" and self:ProfSection() ~= nil
@@ -355,7 +355,7 @@ function UI:OpenProfMenu(owner)
     func = function() if Panoply.Menu then Panoply.Menu:Open("professions") end end }
   return Skin.Menu(owner, items)
 end
--- The actions menu (spec 06a section 3.3): Replan, Report a problem, Open the Guide page
+-- The actions menu: Replan, Report a problem, Open the Guide page
 function UI:ActionsMenuItems()
   local items = {
     { text = "Replan", tip = "Build a fresh route from where you are right now.", func = function() Panoply:Replan("button") end },
@@ -378,7 +378,7 @@ function UI:Scroll(dy)
   self:Refresh()
   return true
 end
--- 0.7.3.6 (profiles): put the window where the saved place says (or the standard place) and at the saved size
+-- Profiles: put the window where the saved place says (or the standard place) and at the saved size
 function UI:ApplySavedPlace()
   local f = self.frame
   if not f then return end
@@ -436,7 +436,7 @@ function UI:ApplyFade()
   end
 end
 
--- 0.5.6 "Hide in combat": the guide window and the profession tracker fade out when a fight
+-- "Hide in combat": the guide window and the profession tracker fade out when a fight
 -- starts and fade back in when it ends. Alpha only (no Show/Hide), so nothing can be blocked by
 -- combat lockdown; the mouse is switched off while faded so clicks reach the world.
 UI.COMBAT_FADE = 0.3
@@ -463,7 +463,7 @@ function UI:OnCombat(inCombat)
   self.inCombat = inCombat and true or false
   local on = Panoply.db and Panoply.db.hideInCombat
   for _, f in ipairs(UI.CombatFrames()) do self:FadeForCombat(f, inCombat and on) end
-  -- 0.5.7: the guide window's own drop-down menu closes too (our own plain frame, not secure,
+  -- The guide window's own drop-down menu closes too (our own plain frame, not secure,
   -- so Hide() is allowed in combat). The arrow is a separate frame with its own setting.
   local m = Skin.menu
   if inCombat and on and m and m:IsShown() and (m.panoplyOwner == self.menuBtn or m.panoplyOwner == self.frame) then m:Hide() end
@@ -485,7 +485,7 @@ local function estLines(text, size, width)
 end
 UI.EstLines = estLines
 
--- After 0.8.4: a step's tip that would push the guide window off the screen is cut to what fits (the written guides' longest tips are
+-- A step's tip that would push the guide window off the screen is cut to what fits (the written guides' longest tips are
 -- five sentences; at 1.3x text the window was taller than a 1024x668 screen). The cut ends at a sentence when one ends in its
 -- second half, else at a word with an ellipsis. The "Whole tip" button under it shows all of it.
 UI.WHY_MIN = 120   -- characters of a tip that are always kept
@@ -509,13 +509,13 @@ function UI:Create()
   f:SetFrameStrata("MEDIUM")
   f:SetClampedToScreen(true)
   f:SetMovable(true); f:EnableMouse(true); f:RegisterForDrag("LeftButton")
-  f:SetScript("OnDragStart", function() if not Panoply.db.windowLocked then f:StartMoving() end end)
-  f:SetScript("OnDragStop", function() f:StopMovingOrSizing(); savePos(f) end)
-  -- Window size (0.7.3.7): the guide window is one of the windows the setting reaches; a place it saved is saved again after a rescale.
+  f:SetScript("OnDragStart", function() if not Panoply.db.windowLocked then f.panoplyDragging = true f:StartMoving() end end)
+  f:SetScript("OnDragStop", function() f:StopMovingOrSizing(); f.panoplyDragging = nil; savePos(f) end)
+  -- Window size: the guide window is one of the windows the setting reaches; a place it saved is saved again after a rescale.
   -- It is taken in before it is placed, so a saved place is put on at the scale the window has now (Windows:Offsets), not at the one
   -- it will have once its real height is known (it may then shrink to fit the screen, keeping the same spot).
   Panoply.Windows:Register(f, { save = function(fr) if Panoply.cdb and Panoply.cdb.window then savePos(fr) end end })
-  -- 0.9.5 (item 3): shown or clicked while the main window is open, it comes in front of it; its place stays its own (saved above)
+  -- Shown or clicked while the main window is open, it comes in front of it; its place stays its own (saved above)
   Panoply.Windows:OwnPlace(f)
   local w = Panoply.cdb and Panoply.cdb.window
   if w and w.p then
@@ -531,8 +531,8 @@ function UI:Create()
   local bar = f:CreateTexture(nil, "ARTWORK"); Skin.Solid(bar, Skin.colors.hairline, 1)
   bar:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -41); bar:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, -41); bar:SetHeight(1)
   self.headerBar = bar
-  -- 0.9.5 phase 4K (spec 06a section 3.3): the header line is where you are, "Level 15 · Sentinel Hill, Westfall" (the crest says whose
-  -- window it is). self.where keeps the same words for what reads them (the mockup text dump) and is not drawn.
+  -- The header line is where you are, "Level 15 · Sentinel Hill, Westfall" (the crest says whose
+  -- window it is). self.where keeps the same words for what reads them (a text dump) and is not drawn.
   self.title = Skin.Heading(f, 13, "")
   self.title:SetPoint("TOPLEFT", f, "TOPLEFT", 46, -10)
   self.where = Skin.Text(f, 10, Skin.colors.inkSoft)
@@ -546,10 +546,15 @@ function UI:Create()
   -- Right-click the header: window options (lock, steps shown, opacity, fade, reset size).
   f:SetScript("OnMouseUp", function(_, button) if button == "RightButton" then UI:OpenWindowMenu() end end)
 
-  -- 0.9.5 phase 4K (spec 06a section 3.3): what the guide follows is the Guide page's own Follows control (UI/GuideParts.lua), in place of
+  -- What the guide follows is the Guide page's own Follows control (UI/GuideParts.lua), in place of
   -- the Leveling | Professions | Both tabs and the profession button
   self.follows = Panoply.GuideParts.Follows(f, { page = "guide", width = 220, height = 22 })
   self.follows:SetPoint("TOPLEFT", f, "TOPLEFT", CARD_INSET, -44)
+  -- "Guide: ▾" (Leveling guide / From my quests / Off) beside Follows, and "Your quests" while From my
+  -- quests is chosen (UI/GuideParts.lua), on the same row
+  self.modeDD = Panoply.GuideParts.Mode(f, { page = "guide", width = 200, height = 22 })
+  self.questsBtn = Panoply.GuideParts.QuestsButton(f, { width = 110, height = 22 })
+  self.questsBtn:Hide()
   self.closeBtn = close
 
   -- Step card (skin v3: inset slate card, hairline, no parchment)
@@ -572,7 +577,7 @@ function UI:Create()
   self.stepTitle:SetWidth(WIDTH - CARD_INSET * 2 - 96)
   self.why = Skin.Ink(card, 11, Skin.colors.inkSoft)
   self.why:SetWidth(WIDTH - CARD_INSET * 2 - 96)
-  -- 0.5.8: "[34] Quest Name" in the game's quest difficulty colour
+  -- "[34] Quest Name" in the game's quest difficulty colour
   self.questLine = Skin.Text(card, 12, Skin.colors.text)
   self.questLine:SetWidth(WIDTH - CARD_INSET * 2 - 96)
   if self.questLine.SetJustifyH then self.questLine:SetJustifyH("LEFT") end
@@ -589,7 +594,7 @@ function UI:Create()
 
   -- Arrow + distance on the card
   local arrowBox = card:CreateTexture(nil, "ARTWORK")
-  arrowBox:SetSize(70, 70)   -- 0.6.0 (no glow anywhere): an empty anchor box now, no soft glow texture
+  arrowBox:SetSize(70, 70)   -- no glow anywhere: an empty anchor box now, no soft glow texture
   arrowBox:SetPoint("TOPRIGHT", card, "TOPRIGHT", -4, -4)
   self.arrowGlow = arrowBox
   self.arrow = Skin.NavArrow(card, "OVERLAY", 44)
@@ -605,7 +610,7 @@ function UI:Create()
     local fs = Skin.Ink(card, 12)
     fs:SetPoint("LEFT", icon, "RIGHT", 5, 0)
     fs:SetWidth(WIDTH - CARD_INSET * 2 - 50)
-    -- 0.9.5 phase 4K (spec 06a section 3.3): an objective with a count ("3/8 Kobold Vermin") gets a thin count bar under its words
+    -- An objective with a count ("3/8 Kobold Vermin") gets a thin count bar under its words
     local track = card:CreateTexture(nil, "ARTWORK"); Skin.Solid(track, Skin.colors.slotBottom or Skin.colors.hairline, 1); track:SetHeight(3)
     track.panoplyBarTrack = true
     local fill = card:CreateTexture(nil, "OVERLAY"); Skin.Solid(fill, Skin.colors.accent, 0.95); fill:SetHeight(3)
@@ -621,9 +626,35 @@ function UI:Create()
   self.altButton = Skin.Button(card, "Auction House instead", 150, 22, function() UI:AltAction() end, "Buy it instead",
     "Points the arrow at the nearest Auction House, if you would rather buy than gather.")
   self.altButton:Hide()
-  -- After 0.8.4: under a tip that was cut to fit the screen: all of it on hover, and in the chat window on a click
+  -- Farm Finder: a step that names an item opens the Farm page for it (Modules/FarmFinder)
+  self.farmButton = Skin.Button(card, "Farm it", 96, 22, function() UI:FarmAction() end, "Where to farm it",
+    "Opens the Farm page: every place this item comes from, how long each takes, and a farm guide.")
+  self.farmButton:Hide()
+  -- Under a tip that was cut to fit the screen: all of it on hover, and in the chat window on a click
   self.whyMore = Skin.Button(card, "Whole tip", 90, 20, function() UI:WholeTip() end, "The whole tip", "")
   self.whyMore:Hide()
+  -- farming (a farm guide on screen): the four numbers, Getting there and the target note in the card; under it the
+  -- next stop, Next stop and Stop farming, and the line that names the kept leveling step (UI:DrawFarm, Planner.lua PL.Card)
+  self.farmNums = {}
+  for i = 1, 4 do
+    local v = Skin.Ink(card, 14, Skin.colors.ink)
+    local l = Skin.Ink(card, 9, Skin.colors.inkSoft)
+    for _, fs in ipairs({ v, l }) do if fs.SetWordWrap then fs:SetWordWrap(false) end fs:Hide() end
+    self.farmNums[i] = { value = v, label = l }
+  end
+  self.farmThere = Skin.Ink(card, 11, Skin.colors.inkSoft)
+  self.farmTarget = Skin.Ink(card, 11, Skin.colors.done)
+  self.farmThere:Hide(); self.farmTarget:Hide()
+  local fbox = CreateFrame("Frame", nil, f)
+  fbox:SetHeight(60)
+  self.farmBox = fbox
+  self.farmNext = Skin.Ink(fbox, 11, Skin.colors.inkSoft)
+  self.farmKept = Skin.Ink(fbox, 10, Skin.colors.inkSoft)
+  -- (no Next stop button: the stops are numbered marks, not a forced order; the arrow follows the loop)
+  self.farmStopBtn = Skin.Button(fbox, "Stop farming", 110, 24, function() UI:FarmStop() end, "Stop farming",
+    "Farming stops, it is kept under Recent farm sessions on the Farm page, and the guide goes back to the leveling step you left.")
+  self.farmStopBtn:SetSelected(true)
+  fbox:Hide()
   -- Profession badge on profession steps
   self.profBadge = Skin.Ink(card, 10, Skin.colors.inkTitle)
   self.profBadge:SetPoint("TOPRIGHT", card, "TOPRIGHT", -92, -10)
@@ -639,7 +670,7 @@ function UI:Create()
   self.waitBanner = wait
   wait:Hide()
 
-  -- 0.9.7: levelling with a partner (see UI:PartnerParts above). Every row is made here, with the window, and only shown or hidden
+  -- Levelling with a partner (see UI:PartnerParts above). Every row is made here, with the window, and only shown or hidden
   -- later: the partner line with "Sync to my step", and the partner card (small line, title, words, more lines, buttons).
   local prow = CreateFrame("Frame", nil, f)
   prow:SetHeight(18)
@@ -668,7 +699,7 @@ function UI:Create()
   self.partnerCard = pcard
   pcard:Hide()
 
-  -- 0.9.5 phase 4K (spec 06a section 3.3): docked sections under the step card, each with a header that opens and closes it (what is
+  -- Docked sections under the step card, each with a header that opens and closes it (what is
   -- open is remembered, Panoply.cdb.guideSections): Trip, Up next, Profession. The trip strip and the profession card were windows of their
   -- own under and beside this one.
   self.heads = {}
@@ -702,9 +733,11 @@ function UI:Create()
   self.tripLine = Panoply.Trip.LineWidget(f, { size = 14, font = 11 })
   self.tripLine:SetScript("OnMouseUp", function() Panoply.Trip:TogglePanel() end)
   self.paceText = Skin.Ink(f, 11, Skin.colors.inkSoft)
-  -- Up next: two lines a row (the step, then the quests and where), never cut short; a row that bundles several quests ("+6 more")
-  -- lists them all on a click
-  self.upLines, self.upIcons, self.upSubs, self.upRows = {}, {}, {}, {}
+  -- Up next: a row is the step, then its quests, then where, each on lines of its own, never cut short; a row that bundles several
+  -- quests ("+6 more") lists them all on a click
+  -- (the quests and the step were one line, "[21] An Old
+  -- Colleague +1 more  Learn new spells from Bilban Tosslespanner", and the click hint ran on under it)
+  self.upLines, self.upIcons, self.upSubs, self.upRows, self.upTags = {}, {}, {}, {}, {}
   self.upOpen = {}
   for i = 1, MAX_UPCOMING do
     local row = CreateFrame("Button", nil, f)
@@ -713,6 +746,8 @@ function UI:Create()
     local fs = Skin.Text(row, 12, Skin.colors.text)
     fs:SetWidth(WIDTH - 60)
     if fs.SetJustifyH then fs:SetJustifyH("LEFT") end
+    local tags = Skin.Ink(row, 11, Skin.colors.text)
+    if tags.SetJustifyH then tags:SetJustifyH("LEFT") end
     local sub = Skin.Ink(row, 11, Skin.colors.inkSoft)
     if sub.SetJustifyH then sub:SetJustifyH("LEFT") end
     row.tip, row.tipBody = "Every quest of this step", "Click to list every quest this step bundles, and click again to fold them."
@@ -727,7 +762,7 @@ function UI:Create()
     end)
     row:SetScript("OnLeave", function() if _G.GameTooltip then GameTooltip:Hide() end end)
     row:Hide()
-    self.upLines[i], self.upIcons[i], self.upSubs[i], self.upRows[i] = fs, ic, sub, row
+    self.upLines[i], self.upIcons[i], self.upSubs[i], self.upRows[i], self.upTags[i] = fs, ic, sub, row, tags
   end
   -- Profession: the profession followed or the one the card shows (Profession card setting), its skill and next step
   self.profLine = Skin.Text(f, 12, Skin.colors.text)
@@ -740,7 +775,7 @@ function UI:Create()
     "Hide this step for 15 minutes and carry on levelling.")
   self.profMore = Skin.IconButton(f, "Settings", 22, function(b) UI:OpenProfMenu(b) end, "More", "Switch profession, or open the profession plan.")
   self.profMore.panoplyKitIcon = "icon.ui.more"
-  -- 0.9.9.7 Clean up: the leftover quests and quest items, each with a checkbox, and the Clean Up button (UI/GuideCleanup.lua)
+  -- Clean up: the leftover quests and quest items, each with a checkbox, and the Clean Up button (UI/GuideCleanup.lua)
   self.cleanBox = Panoply.GuideCleanupUI and Panoply.GuideCleanupUI:Create(f) or nil
 
   -- Level bar, at the bottom edge of the window (never scrolls): the rested part shaded, and the pace mark (UI/PaceMark.lua)
@@ -780,7 +815,7 @@ function UI:Create()
     if f.panoplySizing then UI.sizingWidth = f:GetWidth(); UI:Refresh() end
   end)
   if Panoply.db.windowLocked and f.panoplyGrip then f.panoplyGrip:Hide() end
-  -- Nov 2026 ("shrinking the guide vertically"): the window may be made shorter than what it shows. The part between the header
+  -- The window may be made shorter than what it shows. The part between the header
   -- and the buttons (the step card, Up next, the level bar) then scrolls: those parts are children of a frame that clips, so they
   -- are cut cleanly at its edges; the mouse wheel moves them, and a thin mark at the right shows where you are. The header, the
   -- guide switch and the buttons at the bottom never scroll.
@@ -796,7 +831,8 @@ function UI:Create()
   if clip.SetFrameLevel then clip:SetFrameLevel(base + 1) end
   local fixed = { self.menuBtn, self.closeBtn, self.follows, f.panoplyGrip, self.xpBar, self.moreBtn }
   for _, b in ipairs(self.buttons) do fixed[#fixed + 1] = b end
-  for i = 1, #self.buttons + 6 do
+  fixed[#self.buttons + 7], fixed[#self.buttons + 8] = self.modeDD, self.questsBtn
+  for i = 1, #self.buttons + 8 do
     local o = fixed[i]
     if o and o.SetFrameLevel then o:SetFrameLevel(base + UI.FIXED_LEVEL) end
   end
@@ -809,22 +845,28 @@ function UI:Create()
   f:SetScript("OnMouseWheel", function(_, delta) UI:Scroll(-(delta or 0) * UI.SCROLL_STEP) end)
   Panoply:Listen("STEP_CHANGED", function() UI.scrollY = 0 end)      -- a new step starts at its top
   -- the profession card is docked in this window while it shows: hidden, it comes back on its own (and goes again when this shows)
-  f:SetScript("OnHide", function() f:SetAlpha(1) if Panoply.ProfTracker and Panoply.ProfTracker.frame then Panoply.ProfTracker:Refresh() end end)
+  -- While farming the farm bar stands in for this window: hidden while it shows, in its place when it is closed
+  local function farmBar()
+    local S = Panoply.FarmFinder and Panoply.FarmFinder.Session
+    if S and S.on and S.Show then S:Show() end
+  end
+  f:SetScript("OnHide", function() f:SetAlpha(1) if Panoply.ProfTracker and Panoply.ProfTracker.frame then Panoply.ProfTracker:Refresh() end farmBar() end)
   f:SetScript("OnShow", function()
+    farmBar()
     if Panoply.ProfTracker and Panoply.ProfTracker.frame then Panoply.ProfTracker:Refresh() end
-    UI:SettleSoon()   -- 0.9.7: shown, it is laid out again once the game draws it (UI:Settle)
-    -- Nov 18 2026: the one-time "Right-click the guide..." tip (UI/Report.lua); nothing is added to this window
+    UI:SettleSoon()   -- shown, it is laid out again once the game draws it (UI:Settle)
+    -- The one-time "Right-click the guide..." tip (UI/Report.lua); nothing is added to this window
     if Panoply.ReportWindow and Panoply.ReportWindow.GuideOpened then Panoply.ReportWindow:GuideOpened() end
   end)
   Panoply:Listen("PROF_UPDATED", function() UI:Refresh() end)
   self:ApplyAlpha()
   self:ApplyFade()
   Skin.Animate(f, -10)
-  -- PARTNER_CHANGED (0.9.7): the partner line, the partner card or the waiting line has something new to say
+  -- PARTNER_CHANGED: the partner line, the partner card or the waiting line has something new to say
   for _, ev in ipairs({ "STEP_CHANGED", "STEP_UPDATED", "STEPS_CHANGED", "SYNC_STATUS", "PLAN_FINISHED", "OPTION_CHANGED", "GUIDE_SWITCHED", "LEVEL_CHANGED", "NOGUIDE_CHANGED", "PARTNER_CHANGED" }) do
     Panoply:Listen(ev, function() UI:Refresh() end)
   end
-  -- 0.9.9.7: the clean-up list changed. After a click in it ("action") its note and buttons stay in view in a window that scrolls.
+  -- The clean-up list changed. After a click in it ("action") its note and buttons stay in view in a window that scrolls.
   Panoply:Listen("CLEANUP_CHANGED", function(why)
     if why == "action" and UI.cleanupOpen then UI.scrollToEnd = true end
     UI:Refresh()
@@ -841,28 +883,82 @@ function UI:AltAction()
   if a and a.map then Panoply.Arrow:PointAt(a.map, a.x, a.y, a.name or "Auction House") end
 end
 
+-- Stop farming (back to the kept leveling step). The Next stop button is gone.
+function UI:FarmStop()
+  local PL = Panoply.FarmFinder and Panoply.FarmFinder.Planner
+  if PL and PL.StopFarming then PL:StopFarming() end
+  self:Refresh()
+end
+
+-- Farm Finder: the step's item on the Farm page
+function UI:FarmAction()
+  local FFi = Panoply.FarmFinder
+  if not (FFi and self.farmStep) then return end
+  local item, count, from = FFi.StepItem(self.farmStep)
+  if item then FFi:Open(item, count, from) end
+end
+
+UI.HEAD_LINES = 2   -- (the header is never more than two lines)
+UI.TRIP_MIN_LEGS = 2   -- (a trip is shown when it has this many legs or more; one leg is what the arrow already says)
+UI.OFF_KICKER = "Off: quests on the map"
+UI.GUIDE_ON = "Turn the guide back on"
+UI.GUIDE_ON_TIP = "Back to the leveling guide, at the step you left."
 function UI:CardAction()
   local a = self.cardActionKind
-  if a == "ask" then if self.psAsk then self.psAsk.a.fn(self.cardButton) end
+  if a == "guideon" then
+    local UR = Panoply.UserRoute
+    local ok, why = UR and UR:SetMode("leveling")
+    if not ok and why then Panoply:Print(why) end
+  elseif a == "ask" then if self.psAsk then self.psAsk.a.fn(self.cardButton) end
   elseif a == "setup" then Panoply.Wizard:Start()
   else Panoply:Replan("button") end
 end
 
-local function setIcon(icon, done)
-  Skin.SetMark(icon, done and "Ready" or "Waiting")
+-- Byo-guide fix pass: a goal still to do shows its own kind's icon (a quest picture: the game's icon, as for any item or
+-- quest picture), never the game's ready-check "waiting" mark: that mark is a question mark, which read as "unknown" beside every
+-- goal. A goal that is done keeps the green tick. kind comes from ST.Progress; anything not listed has the waypoint icon. A hand-in
+-- has the quest scroll: the game's and our own turn-in pictures are question marks too.
+UI.GOAL_ICON = { accept = "Accept", turnin = "Leveling", kill = "Kill", item = "Collect", collect = "Collect", loot = "Collect",
+  ["goto"] = "Travel", travel = "Travel", talk = "Character", hearth = "Hearth", fly = "Fly", train = "Train", buy = "Vendor",
+  vendor = "Vendor", craft = "Craft", gather = "Gather", level = "Star" }
+UI.GOAL_ICON_OTHER = "Waypoints"
+local function setIcon(icon, done, kind)
+  if done then Skin.SetMark(icon, "Ready")
+  else Skin.SetIcon(icon, UI.GOAL_ICON[kind or ""] or UI.GOAL_ICON_OTHER, { item = true, small = true }) end
   icon:SetVertexColor(1, 1, 1, (done or icon.panoplyGameIcon) and 1 or 0.8)
 end
 
--- 0.9.5 phase 4K: the one test for a step the game can't see done (Engine/StepText.lua ST.Undetectable; spec 05b section 2.2)
+-- The one test for a step the game can't see done (Engine/StepText.lua ST.Undetectable)
 local function needsConfirm(step) return Panoply.StepText.Undetectable(step) end
 
+-- Does the step card show its own small arrow (only while the arrow on the screen is hidden)? The card's
+-- text keeps the arrow's column clear only then; with the screen arrow up it uses the card's whole width (the tip wrapped narrow
+-- beside an empty column)
+function UI:CardArrowWanted()
+  local A = Panoply.Arrow
+  local info = A and A.last
+  if not (info and info.target) or self.mode == "ask" or self.mode == "farm" then return false end
+  return not (A.frame and A.frame:IsShown())
+end
 -- Arrow on the card follows the big arrow's numbers.
 function UI:UpdateArrow()
   if not self.frame then return end
+  -- (the screen arrow shown or hidden since the card was laid out: lay it out again, its text clear of the arrow or not)
+  if self.mode == "step" and not self.arrowRelayout and (self:CardArrowWanted() and true or false) ~= (self.cardArrowRoom and true or false) then
+    self.arrowRelayout = true
+    local ok, err = pcall(self.Refresh, self)
+    self.arrowRelayout = nil
+    if not ok then error(err, 0) end
+    return
+  end
   local A = Panoply.Arrow
   local info = A and A.last
-  -- 0.9.6 phase I: a question card (a route choice at the start of a guide has a target) uses the card's whole width: no card arrow
-  if not info or not info.target or self.mode == "ask" then
+  -- A question card (a route choice at the start of a guide has a target) uses the card's whole width: no card arrow
+  -- The farming card has no arrow of its own (the arrow at the top of the screen walks the loop)
+  -- One arrow on screen: while the arrow on the screen is shown the card has no arrow of its own (it was two
+  -- arrows pointing the same way); with the screen arrow hidden the card's arrow and its distance come back
+  local screenArrow = A.frame and A.frame:IsShown()
+  if not info or not info.target or self.mode == "ask" or self.mode == "farm" or screenArrow then
     self.arrow:Hide(); self.arrowGlow:Hide(); self.dist:SetText("")
     return
   end
@@ -878,22 +974,122 @@ function UI:UpdateArrow()
   else
     self.arrow:Hide()
   end
-  -- 0.9.5 phase 4K (spec 06a section 3.2): the distance only; the trip time is the docked Trip section's (it was said twice)
+  -- The distance only; the trip time is the docked Trip section's (it was said twice)
+  -- The distance once: the screen arrow's (the card's arrow shows only while that one is hidden)
   self.dist:SetText(Panoply.StepText.Distance(info.yards, info.otherZone))
 end
 
--- 0.5.5: every height in the window comes from the measured text (Skin.TextHeight), so long
+-- Every height in the window comes from the measured text (Skin.TextHeight), so long
 -- titles, reasons and objectives push what is below them down instead of running under it.
 local TH = function(fs, w) return Skin.TextHeight(fs, w) end
+-- The step card's wrapping lines (headline, notes, tip, goals). A line that fits its width by a pixel or two by the font's
+-- metrics may still wrap when the game draws it (fonts are drawn at a whole pixel size), and the quick estimate above counts letters,
+-- not the room a word break leaves at a line's end: "Boss 3 of 7. Number 3 on the floor plan in the Dungeons window." was given two
+-- lines and drew three, over the first goal. The words are laid out one by one (Skin.WrapMeasure) 5% narrower than the line, and the
+-- taller answer is kept, so a near-full line is given its next line and nothing below runs into it.
+UI.WRAP_SLACK = 0.95
+local WTH = function(fs, w)
+  local h = TH(fs, w)
+  if not Skin.WrapMeasure then return h end
+  local n, lh = Skin.WrapMeasure(fs, math.floor((w or 0) * UI.WRAP_SLACK))
+  if n and lh and lh > 0 then h = math.max(h, n * lh) end
+  return h
+end
 -- The "Whole tip" button: the tip that was cut to fit the screen, in the chat window
 function UI:WholeTip()
   if self.whyFull and self.whyFull ~= "" then Panoply:Print(self.whyFull) end
 end
 
+-- the farming card (Planner.lua PL.Card) in the step card: the line on top, the item, what to do, the four numbers (two to a row), Getting
+-- there and the target note. -> y (the card's bottom, negative)
+function UI:DrawFarm(fc, cardW)
+  local SP = Skin.SP
+  local tw = cardW - 24
+  Skin.SetIcon(self.stepIcon, "Collect")
+  self.stepNum:SetText(fc.head or "")
+  self.stepNum:SetWidth(tw - 26)
+  local y = -(math.max(20, TH(self.stepNum, tw - 26)) + 8 + SP.xs)
+  Skin.SetWrapped(self.stepTitle, fc.title or "", tw)
+  self.stepTitle:ClearAllPoints(); self.stepTitle:SetPoint("TOPLEFT", self.card, "TOPLEFT", 12, y)
+  y = y - WTH(self.stepTitle, tw) - SP.xs
+  Skin.SetWrapped(self.why, fc.what or "", tw)
+  self.why:ClearAllPoints(); self.why:SetPoint("TOPLEFT", self.card, "TOPLEFT", 12, y)
+  y = y - WTH(self.why, tw) - SP.m
+  self.whyFull = nil
+  -- the four numbers, two to a row: the number, its name under it
+  local colW = math.floor((tw - SP.m) / 2)
+  for row = 0, 1 do
+    local rowH = 0
+    for col = 0, 1 do
+      local i = row * 2 + col + 1
+      local n, d = self.farmNums[i], fc.nums and fc.nums[i]
+      local x = 12 + col * (colW + SP.m)
+      n.value:SetText(d and d[1] or "")
+      n.value:SetWidth(colW)
+      -- Pace: a measured "N an hour" is the done green; "shows at 5 min" (not enough data yet, time still 0:00) is muted grey, not green.
+      local c = (i == 4 and fc.paceGood) and Skin.colors.done or (i == 4 and Skin.colors.inkSoft) or Skin.colors.ink
+      n.value:SetTextColor(c[1], c[2], c[3], 1)
+      n.value:ClearAllPoints(); n.value:SetPoint("TOPLEFT", self.card, "TOPLEFT", x, y)
+      local vh = TH(n.value, colW)
+      n.label:SetText(d and d[2] or "")
+      n.label:SetWidth(colW)
+      n.label:ClearAllPoints(); n.label:SetPoint("TOPLEFT", self.card, "TOPLEFT", x, y - vh - 1)
+      n.value:Show(); n.label:Show()
+      rowH = math.max(rowH, vh + 1 + TH(n.label, colW))
+    end
+    y = y - rowH - SP.s
+  end
+  if fc.getThere then
+    Skin.SetWrapped(self.farmThere, fc.getThere, tw)   -- ("Menethil Harbor" never split across two lines)
+    self.farmThere:ClearAllPoints(); self.farmThere:SetPoint("TOPLEFT", self.card, "TOPLEFT", 12, y)
+    self.farmThere:Show()
+    y = y - WTH(self.farmThere, tw) - SP.xs
+  end
+  if fc.target then
+    Skin.SetWrapped(self.farmTarget, fc.target, tw)
+    self.farmTarget:ClearAllPoints(); self.farmTarget:SetPoint("TOPLEFT", self.card, "TOPLEFT", 12, y)
+    self.farmTarget:Show()
+    y = y - WTH(self.farmTarget, tw) - SP.xs
+  end
+  return y
+end
+
+-- under the card: the lap line ("Second lap · the loop is 1,240 yd round, 6 stops."), Stop farming, and the kept leveling
+-- step. -> its height
+function UI:LayoutFarmBox(fc, inner, fy)
+  local SP = Skin.SP
+  local box = self.farmBox
+  box:ClearAllPoints(); box:SetPoint("TOPLEFT", self.frame, "TOPLEFT", CARD_INSET, fy); box:SetWidth(inner)
+  local y = 0
+  if fc.nextLine then
+    Skin.SetWrapped(self.farmNext, fc.nextLine, inner - 4)
+    self.farmNext:ClearAllPoints(); self.farmNext:SetPoint("TOPLEFT", box, "TOPLEFT", 2, -y)
+    self.farmNext:Show()
+    y = y + WTH(self.farmNext, inner - 4) + SP.s
+  else
+    self.farmNext:SetText(""); self.farmNext:Hide()
+  end
+  local btns = {}
+  self.farmStopBtn:Show()
+  btns[#btns + 1] = self.farmStopBtn
+  for _, b in ipairs(btns) do Skin.FitButton(b, 80, inner) end
+  local bh = Skin.FlowButtons(box, btns, 0, -y, inner, 6, 60)
+  y = y + bh + SP.xs
+  -- ("step 50 of 59 (kept)." stays together: "(kept)." never sits alone on the last line)
+  Skin.SetWrapped(self.farmKept, fc.kept or "", inner - 4, { (fc.kept or ""):match("step %d+ of %d+ %(kept%)%.") })
+  self.farmKept:ClearAllPoints(); self.farmKept:SetPoint("TOPLEFT", box, "TOPLEFT", 2, -y)
+  self.farmKept:Show()
+  y = y + WTH(self.farmKept, inner - 4) + 2
+  box:SetHeight(math.max(1, y))
+  box:Show()
+  return y
+end
+
+
 function UI:Refresh()
   local f = self.frame
   if not f then return end
-  if Panoply:PlayAlong() then f:Hide() return end   -- 0.7.1: no guide window while playing along
+  if Panoply:PlayAlong() then f:Hide() return end   -- no guide window while playing along
   local E, S, ST, QD = Panoply.Engine, Panoply.State, Panoply.StepText, Panoply.QuestData
   local SP = Skin.SP
   local W = (f.panoplySizing and self.sizingWidth) or self:Width()
@@ -912,19 +1108,68 @@ function UI:Refresh()
   self.title:SetText(whereText)
   -- header: where you are sits left of the Menu and close buttons; what the guide follows on the row under it
   local headW = W - 46 - (Skin.FitButton(self.menuBtn, 56) + 20 + 6 + 10) - 8
-  self.title:SetWidth(headW)
+  -- ("Menethil Harbor" never split across the header's two lines)
+  -- The whole of where you are when it fits two lines. Never cut with "…".
+  -- Else
+  -- the place in full without the level (the level bar at the window's foot says it: "Level 26 - 0%"); only a place too long for two
+  -- lines on its own falls back to the place without its zone, then the level alone.
+  local cands = { whereText }
+  if where ~= "" then cands[#cands + 1] = where end
+  if S.subzone and S.subzone ~= "" and S.subzone ~= S.zone then cands[#cands + 1] = ("Level %d \194\183 %s"):format(S.level or 1, S.subzone) end
+  cands[#cands + 1] = ("Level %d"):format(S.level or 1)
+  for _, t in ipairs(cands) do
+    Skin.SetWrapped(self.title, t, headW, { S.subzone, S.zone })
+    local n = Skin.WrapMeasure(self.title, headW)
+    if not n or n <= UI.HEAD_LINES then break end
+  end
   local headH = math.max(36, 10 + TH(self.title, headW) + SP.s)
-  self.follows:Fit(140, cardW)
-  self.follows:ClearAllPoints(); self.follows:SetPoint("TOPLEFT", f, "TOPLEFT", CARD_INSET, -(headH + 2))
-  local fh = self.follows:GetHeight() or 22
-  headH = headH + 2 + fh + SP.s
+  -- Guide, Follows (and Your quests) stay on one row: each may use an equal share, and a long
+  -- label is cut with an ellipsis. Wrapping would raise the shortest height the window can be
+  -- dragged to above 260, and the body would no longer be able to scroll in a short window.
+  -- A farm guide on screen: the window is the farming card (Planner.lua PL.Card), the dropdown says "Guide: Farming"
+  -- and Follows is not shown (it said "Follows: Leveling…" while farming)
+  local FFp = Panoply.FarmFinder and Panoply.FarmFinder.Planner
+  local farmCard = FFp and FFp.Card and FFp.Card() or nil
+  self.farmCard = farmCard
+  local row = farmCard and { self.modeDD } or { self.modeDD, self.follows }
+  if farmCard then self.follows:Hide() end
+  if Panoply:GuideMode() == "quests" and not farmCard then row[#row + 1] = self.questsBtn
+  else self.questsBtn:Hide() end
+  -- Each control at its whole width ("Guide: Leveling…" and "Follows:
+  -- Leveli…" were cut to equal shares); when they do not all fit on one row, each has a row of its own
+  local gap, n = SP.s, #row
+  local function fit(o, maxW)
+    if o == self.modeDD and not farmCard then o:Fit(60, maxW) o:Refresh()
+    elseif o == self.follows then o:Fit(60, maxW)
+    elseif o == self.questsBtn then Skin.FitButton(o, 60, maxW) end
+  end
+  if farmCard then
+    self.modeDD:SetWidth(cardW)
+    local room = math.max(20, cardW - 10 - 10 - 12 - SP.s)
+    self.modeDD.label:SetWidth(room)
+    self.modeDD.label:SetText("Guide: " .. FFp.CARD_WORDS.mode)
+    self.modeDD.panoplyText = "Guide: " .. FFp.CARD_WORDS.mode
+  end
+  local total = gap * (n - 1)
+  for _, o in ipairs(row) do fit(o, cardW) total = total + (o:GetWidth() or 60) end
+  local oneRow = total <= cardW
+  self.headStacked = not oneRow
+  for _, o in ipairs(row) do o:Show() end
+  local x, y, fh = CARD_INSET, headH + 2, 0
+  for i, o in ipairs(row) do
+    local w, h = o:GetWidth() or 60, o:GetHeight() or 22
+    if not oneRow and i > 1 then x, y = CARD_INSET, y + fh + SP.xs end
+    o:ClearAllPoints(); o:SetPoint("TOPLEFT", f, "TOPLEFT", x, -y)
+    if oneRow then x, fh = x + w + gap, math.max(fh, h) else fh = h end
+  end
+  headH = y + fh + SP.s
   self.headerBar:ClearAllPoints()
   self.headerBar:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -(headH - 1)); self.headerBar:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, -(headH - 1))
   local bodyTop = headH + SP.s
   local sy = (self.canScroll and self.scrollY) or 0             -- how far the body is scrolled (0 = at its top)
   local cardTop = -bodyTop + sy
   self.bodyTop = bodyTop
-  -- 0.9.7: levelling with a partner: the partner line, then the partner card, above the step card (they scroll with it)
+  -- Levelling with a partner: the partner line, then the partner card, above the step card (they scroll with it)
   do
     local pLine, pSync, pCard = self:PartnerParts()
     local row = self.partnerRow
@@ -1024,12 +1269,13 @@ function UI:Refresh()
   self.psAsk = ask
   -- Without quest data we can still follow the quest log; the install help shows when there is nothing else.
   local install = not QD:Available() and QD.status ~= nil and (not step or finished)
-  self.noGuide = false   -- 0.7.4.1: set below when the idle card is the "no guide for this area" card
-  self.noEngine = false  -- 0.9.7: set below when the idle card is the one line "Guide not available"
+  self.noGuide = false   -- set below when the idle card is the "no guide for this area" card
+  self.noEngine = false  -- set below when the idle card is the one line "Guide not available"
   local y = -10
   Skin.SetIcon(self.stepIcon, UI.StepIconName(step))
   self.cardButton:Hide()
   self.altButton:Hide()
+  if self.farmButton then self.farmButton:Hide() end
   self.whyMore:Hide()
   if not self.fitting then self.whyKeep, self.whyFull, self.progKeep, self.progressCount, self.fitFold = nil, nil, nil, nil, nil end
   self.locNote:SetText(""); self.locNote:Hide()
@@ -1037,6 +1283,8 @@ function UI:Refresh()
   self.profBadge:SetText("")
   self.questLine:SetText(""); self.questLine:Hide()
   for _, l in ipairs(self.progress) do l.icon:Hide(); l.text:Hide(); l.track:Hide(); l.fill:Hide() end
+  for _, n in ipairs(self.farmNums) do n.value:Hide(); n.label:Hide() end
+  self.farmThere:Hide(); self.farmTarget:Hide(); self.farmBox:Hide()
   self.cardActionKind = nil
   -- the step number row: icon, number and (on profession steps) the skill badge
   local function numRow(textW)
@@ -1044,7 +1292,11 @@ function UI:Refresh()
     return math.max(20, TH(self.stepNum, textW)) + 8 + SP.s
   end
 
-  if ask or install or not step or finished then
+  if farmCard then
+    self.mode = "farm"
+    self.psAsk = nil
+    y = self:DrawFarm(farmCard, cardW)
+  elseif ask or install or not step or finished then
     local t, body
     if ask then
       self.stepNum:SetText(ask.kicker or "Your guide asks")
@@ -1059,10 +1311,10 @@ function UI:Refresh()
     else
       t, body = ST.WhatNow()
       self.noGuide = Panoply.NoGuide and Panoply:NoGuideHere() and #E.steps == 0 or false
-      self.noStep = Panoply.Guides and Panoply.Guides.NoStepShown and Panoply.Guides:NoStepShown() or false   -- Nov 11 2026 (Engine/Guides.lua NoStep)
-      self.stepNum:SetText(psOn and (PE.guideID and "Guide finished" or "No guide here yet") or self.noGuide and "No guide here" or self.noStep and "Nothing to follow here" or finished and "Plan complete" or "Nothing to follow yet")
+      self.noStep = Panoply.Guides and Panoply.Guides.NoStepShown and Panoply.Guides:NoStepShown() or false   -- (Engine/Guides.lua NoStep)
+      self.stepNum:SetText(Panoply:GuideOff() and UI.OFF_KICKER or psOn and (PE.guideID and "Guide finished" or "No guide here yet") or self.noGuide and "No guide here" or self.noStep and "Nothing to follow here" or finished and "Plan complete" or "Nothing to follow yet")
       self.mode = "idle"
-      -- 0.9.7: the guide engine cannot run on WoW Forever: one line, no button (a character still in setup keeps "Start setup").
+      -- The guide engine cannot run on WoW Forever: one line, no button (a character still in setup keeps "Start setup").
       -- When the engine says so itself the line also takes the place of "No guide here"; else only of "Nothing to follow yet".
       local none, said = false, false
       if not step and not psOn and not (Panoply.cdb and not Panoply.cdb.setupDone) then none, said = self:NoEngine() end
@@ -1073,14 +1325,12 @@ function UI:Refresh()
       end
     end
     y = -numRow(cardW - 50)
-    self.stepTitle:SetWidth(cardW - 24)
-    self.stepTitle:SetText(t)
+    Skin.SetWrapped(self.stepTitle, t, cardW - 24)
     self.stepTitle:ClearAllPoints(); self.stepTitle:SetPoint("TOPLEFT", self.card, "TOPLEFT", 12, y)
-    if not self.noEngine then y = y - TH(self.stepTitle, cardW - 24) - SP.s end
-    self.why:SetText(body)
-    self.why:SetWidth(cardW - 24)
+    if not self.noEngine then y = y - WTH(self.stepTitle, cardW - 24) - SP.s end
+    Skin.SetWrapped(self.why, body, cardW - 24)
     self.why:ClearAllPoints(); self.why:SetPoint("TOPLEFT", self.card, "TOPLEFT", 12, y)
-    if not self.noEngine then y = y - TH(self.why, cardW - 24) - SP.m end
+    if not self.noEngine then y = y - WTH(self.why, cardW - 24) - SP.m end
     local zn = self.mode == "idle" and not self.noEngine and ST.NewZoneNote(nil)
     if zn then
       self.zoneNote:SetText(zn)
@@ -1106,6 +1356,15 @@ function UI:Refresh()
         self.altButton:Show()
         y = y - self.altButton:GetHeight() - SP.s
       end
+    elseif self.mode == "idle" and Panoply:GuideOff() then
+      -- The "Guide is off" card's one way back on
+      self.cardActionKind = "guideon"
+      self.cardButton.label:SetText(UI.GUIDE_ON)
+      self.cardButton.tip, self.cardButton.tipBody = UI.GUIDE_ON, UI.GUIDE_ON_TIP
+      Skin.FitButton(self.cardButton, 150, cardW - 24)
+      self.cardButton:ClearAllPoints(); self.cardButton:SetPoint("TOPLEFT", self.card, "TOPLEFT", 12, y)
+      self.cardButton:Show()
+      y = y - self.cardButton:GetHeight() - SP.s
     elseif self.mode == "idle" and not self.noEngine and not self.noGuide and not self.noStep and not (psOn and PE.guideID) then
       local setup = Panoply.cdb and not Panoply.cdb.setupDone
       self.cardActionKind = setup and "setup" or "replan"
@@ -1118,7 +1377,8 @@ function UI:Refresh()
     end
   else
     self.mode = "step"
-    local textW = cardW - 96   -- clear of the arrow on the right
+    self.cardArrowRoom = self:CardArrowWanted()
+    local textW = self.cardArrowRoom and (cardW - 96) or (cardW - 24)   -- clear of the card's arrow on the right, while it shows
     if prof then
       local r, mx = Panoply.Professions:CurrentSkill(step.prof)
       local G = Panoply.ProfGuide
@@ -1130,7 +1390,7 @@ function UI:Refresh()
     elseif DG then
       self.stepNum:SetText(("Dungeon step %d of %d"):format(DG:StepNumber()))
     else
-      -- 0.9.5 phase 4K (spec 06a section 3.2): one meaning everywhere, "Step 5 of 27 · Westfall" (Engine/StepText.lua)
+      -- One meaning everywhere, "Step 5 of 27 · Westfall" (Engine/StepText.lua)
       local num = ST.NumberText(step)
       self.stepNum:SetText(num ~= "" and num or step.numText or ("Step %d of %d"):format(E.index, #E.steps))
     end
@@ -1143,7 +1403,7 @@ function UI:Refresh()
       if self.profBadge.SetJustifyH then self.profBadge:SetJustifyH("LEFT") end
       y = y - TH(self.profBadge, textW - 26) - SP.xs
     end
-    local ql = ST.QuestLine(step, 3)
+    local ql = ST.HeadlineQuestLine(step, 3)   -- no quest headline above a step that is not a quest's
     if ql ~= "" then
       -- skin v3: one line; a long quest name is measured and cut with an ellipsis
       self.questLine:SetWidth(textW)
@@ -1153,25 +1413,22 @@ function UI:Refresh()
       y = y - TH(self.questLine, textW) - SP.xs
     end
     local head = ST.Headline(step)
-    self.stepTitle:SetText(head)
-    self.stepTitle:SetWidth(textW)
+    Skin.SetWrapped(self.stepTitle, head, textW)
     self.stepTitle:ClearAllPoints(); self.stepTitle:SetPoint("TOPLEFT", self.card, "TOPLEFT", 12, y)
-    y = y - TH(self.stepTitle, textW) - SP.xs
+    y = y - WTH(self.stepTitle, textW) - SP.xs
     local zn = ST.NewZoneNote(step)
     if zn then
-      self.zoneNote:SetText(zn)
-      self.zoneNote:SetWidth(textW)
+      Skin.SetWrapped(self.zoneNote, zn, textW)
       self.zoneNote:ClearAllPoints(); self.zoneNote:SetPoint("TOPLEFT", self.card, "TOPLEFT", 12, y)
       self.zoneNote:Show()
-      y = y - TH(self.zoneNote, textW) - SP.xs
+      y = y - WTH(self.zoneNote, textW) - SP.xs
     end
     local note = ST.LocationNote(step)
     if note then
-      self.locNote:SetText(note)
-      self.locNote:SetWidth(textW)
+      Skin.SetWrapped(self.locNote, note, textW)
       self.locNote:ClearAllPoints(); self.locNote:SetPoint("TOPLEFT", self.card, "TOPLEFT", 12, y)
       self.locNote:Show()
-      y = y - TH(self.locNote, textW) - SP.xs
+      y = y - WTH(self.locNote, textW) - SP.xs
     else
       self.locNote:SetText(""); self.locNote:Hide()
     end
@@ -1179,10 +1436,9 @@ function UI:Refresh()
     self.whyFull, self.whyWidth = why, textW
     local cut = self.whyKeep and #why > self.whyKeep
     if cut then why = clipTip(why, self.whyKeep) end
-    self.why:SetText(why)
-    self.why:SetWidth(textW)
+    Skin.SetWrapped(self.why, why, textW)
     self.why:ClearAllPoints(); self.why:SetPoint("TOPLEFT", self.card, "TOPLEFT", 12, y)
-    y = y - TH(self.why, textW) - (cut and SP.xs or SP.m)
+    y = y - WTH(self.why, textW) - (cut and SP.xs or SP.m)
     if cut then
       self.whyMore.tipBody = self.whyFull
       Skin.FitButton(self.whyMore, 90, textW)
@@ -1191,9 +1447,11 @@ function UI:Refresh()
       y = y - self.whyMore:GetHeight() - SP.m
     end
     -- keep clear of the arrow and its distance line
-    self:UpdateArrow()   -- 0.6.0: the distance line may carry the trip time on a second line
-    local arrowBottom = -(70 + TH(self.dist, 78) + SP.s)
-    y = math.min(y, arrowBottom)
+    self:UpdateArrow()   -- the distance line may carry the trip time on a second line
+    if self.cardArrowRoom then
+      local arrowBottom = -(70 + TH(self.dist, 78) + SP.s)
+      y = math.min(y, arrowBottom)
+    end
     local shown = 0
     local lines = ST.Progress(step)
     self.progressCount = #lines
@@ -1205,19 +1463,24 @@ function UI:Refresh()
       lines = open
       for _, p in ipairs(done) do lines[#lines + 1] = p end
     end
+
+    -- a goal line that says just what the headline says is not listed under it
+    local listed = {}
+    for _, p in ipairs(lines) do if tostring(p.text or "") ~= tostring(head or "") then listed[#listed + 1] = p end end
+    lines = listed
     for _, p in ipairs(lines) do
       if shown < maxLines then
         shown = shown + 1
         local l = self.progress[shown]
         l.icon:ClearAllPoints(); l.icon:SetPoint("TOPLEFT", self.card, "TOPLEFT", 14, y - 2)
-        setIcon(l.icon, p.done)
+        setIcon(l.icon, p.done, p.kind)
         l.icon:Show()
         l.text:SetText(p.text)
         l.text:ClearAllPoints(); l.text:SetPoint("TOPLEFT", self.card, "TOPLEFT", 32, y)
         local c = p.done and Skin.colors.inkSoft or Skin.colors.ink
         l.text:SetTextColor(c[1], c[2], c[3], 1)
         l.text:Show()
-        y = y - math.max(16, TH(l.text, cardW - 50)) - 3
+        y = y - math.max(16, WTH(l.text, cardW - 50)) - 3
         -- the count bar under an objective that has one ("3/8 Kobold Vermin"), not under one that is done
         local have, need = tostring(p.text or ""):match("(%d+)%s*/%s*(%d+)")
         have, need = tonumber(have), tonumber(need)
@@ -1239,11 +1502,21 @@ function UI:Refresh()
       y = y - 4 - self.altButton:GetHeight() - SP.xs
     end
   end
+  -- Farm Finder: "Farm it" under a step that names an item (a profession farm step, a quest or attunement item)
+  local FFi = Panoply.FarmFinder
+  local farmItem = self.mode == "step" and FFi and FFi.StepItem and FFi.StepItem(step) or nil
+  self.farmStep = farmItem and step or nil
+  if farmItem and self.farmButton then
+    Skin.FitButton(self.farmButton, 96, cardW - 24)
+    self.farmButton:ClearAllPoints(); self.farmButton:SetPoint("TOPLEFT", self.card, "TOPLEFT", 12, y - 4)
+    self.farmButton:Show()
+    y = y - 4 - self.farmButton:GetHeight() - SP.xs
+  end
   local cardH = -y + 8
   self.card:SetHeight(cardH)
   local fy = self.cardTop - cardH - 8
 
-  -- Waiting banner. 0.9.7: also the waiting line of levelling with a partner (a hand-in the partner still needs, UI:PartnerWaiting)
+  -- Waiting banner. Also the waiting line of levelling with a partner (a hand-in the partner still needs, UI:PartnerWaiting)
   local waitLine = self.mode == "step" and not E.waiting and not prof and not DG and self:PartnerWaiting(step) or nil
   self.partnerWaitLine = waitLine
   if (E.waiting or waitLine) and self.mode == "step" then
@@ -1260,8 +1533,12 @@ function UI:Refresh()
     self.waitBanner:Hide()
   end
 
-  -- 0.9.5 phase 4K (spec 06a section 3.3): the docked sections, each under a header that folds it (Compact: one line each, no fold)
+  -- The docked sections, each under a header that folds it (Compact: one line each, no fold)
   local inner = W - 2 * CARD_INSET
+  -- Farming: under the card the next stop, Next stop and Stop farming, and the kept step (no Trip, Up next or Profession)
+  if self.mode == "farm" then
+    fy = fy - self:LayoutFarmBox(farmCard, inner, fy) - SP.s
+  end
   local TW = Skin.TextWidth
   for _, h in pairs(self.heads) do h:Hide() end
   self.tripLine:Hide(); self.paceText:Hide()
@@ -1300,6 +1577,9 @@ function UI:Refresh()
   -- Trip: to this step, leg by leg, then when you reach the next level
   if self.mode == "step" then
     local data = Panoply.Trip:Legs()
+    -- A trip
+    -- of one leg says nothing the arrow does not (its total is that leg): it is not shown; a trip of more legs (walk, fly, ...) is
+    if data and not data.working and #(data.legs or {}) < UI.TRIP_MIN_LEGS then data = nil end
     local paceLine = ST.PaceLine()
     if data or paceLine then
       -- the header's tooltip says the trip in words ("To this step: 3 min. Walk 40 s · Flight to Sentinel Hill 2 min")
@@ -1346,7 +1626,7 @@ function UI:Refresh()
     if lv then upcoming[#upcoming + 1] = { title = "Back to your route: " .. ST.Headline(lv) } end
   end
   local list = {}
-  if self.mode ~= "idle" and self.mode ~= "ask" then
+  if self.mode ~= "idle" and self.mode ~= "ask" and self.mode ~= "farm" then
     for i = 1, nUp do
       local idx = (self.mode == "step" and E.index or 0) + i
       if self.mode == "install" or (step and step.isTravel) then idx = E.index + i - 1 end   -- travel: the guide's step comes next
@@ -1363,20 +1643,28 @@ function UI:Refresh()
     if head("upnext", summary) then
       local textW = inner - 32
       for i, s in ipairs(list) do
-        local row, l, ic, sub = self.upRows[i], self.upLines[i], self.upIcons[i], self.upSubs[i]
+        local row, l, ic, sub, tags = self.upRows[i], self.upLines[i], self.upIcons[i], self.upSubs[i], self.upTags[i]
         local isStep = s.goals ~= nil
         local nq = isStep and #ST.Quests(s) or 0
         row.panoplyBundle, row.panoplyKey = nq > 1 or nil, s
         local open = row.panoplyBundle and self.upOpen[s]
-        -- line 1: the quest tag(s) and the step; a bundle lists every quest when opened (two lines, never cut short)
+        -- line 1: the step; then its quest tag(s) on lines of their own (a bundle lists every quest when opened, never cut short); then
+        -- where, and the click hint (three parts, three lines)
         l:SetWidth(textW)
-        l:SetText(isStep and ST.RowText(s, open and nq or 1) or ST.Headline(s))
+        l:SetText(ST.Headline(s))
+        local tagText = isStep and ST.QuestLine(s, open and nq or 1) or ""
         local where = isStep and (ST.LocationNote(s) or s.zone) or nil
         if row.panoplyBundle and not open then where = (where and (where .. " \194\183 ") or "") .. "click for every quest" end
         ic:ClearAllPoints(); ic:SetPoint("TOPLEFT", row, "TOPLEFT", 6, -1)
         Skin.SetIcon(ic, s.title and not s.goals and "Travel" or UI.StepIconName(s))
         l:ClearAllPoints(); l:SetPoint("TOPLEFT", row, "TOPLEFT", 32, 0)
         local rh = TH(l, textW)
+        if tagText ~= "" then
+          tags:SetWidth(textW); tags:SetText(tagText)
+          tags:ClearAllPoints(); tags:SetPoint("TOPLEFT", row, "TOPLEFT", 32, -(rh + 1))
+          tags:Show()
+          rh = rh + 1 + TH(tags, textW)
+        else tags:SetText(""); tags:Hide() end
         if where and where ~= "" then
           sub:SetText(where); sub:SetWidth(textW)
           sub:ClearAllPoints(); sub:SetPoint("TOPLEFT", row, "TOPLEFT", 32, -(rh + 1))
@@ -1385,9 +1673,9 @@ function UI:Refresh()
         else sub:SetText(""); sub:Hide() end
         rh = math.max(20, rh + 4)
         -- upcoming steps are dimmed, a little more each row
-        -- (0.5.8: not below 0.7 so the quest difficulty colours stay readable)
+        -- (not below 0.7 so the quest difficulty colours stay readable)
         local dim = math.max(0.7, 0.86 - (i - 1) * 0.08)
-        ic:SetAlpha(dim); l:SetAlpha(dim); sub:SetAlpha(dim)
+        ic:SetAlpha(dim); l:SetAlpha(dim); sub:SetAlpha(dim); tags:SetAlpha(dim)
         ic:Show(); l:Show()
         row:ClearAllPoints(); row:SetPoint("TOPLEFT", f, "TOPLEFT", CARD_INSET, fy); row:SetSize(inner, rh)
         if row.EnableMouse then row:EnableMouse(row.panoplyBundle and true or false) end
@@ -1397,10 +1685,10 @@ function UI:Refresh()
     end
     fy = fy - SP.s
   end
-  for i = #list + 1, MAX_UPCOMING do self.upLines[i]:Hide(); self.upIcons[i]:Hide(); self.upSubs[i]:Hide() end
+  for i = #list + 1, MAX_UPCOMING do self.upLines[i]:Hide(); self.upIcons[i]:Hide(); self.upSubs[i]:Hide(); self.upTags[i]:Hide() end
 
   -- Profession: docked here in place of the profession card (shown while you follow a profession, or the card setting is on)
-  local ps = self.mode ~= "ask" and self:ProfSection() or nil
+  local ps = self.mode ~= "ask" and self.mode ~= "farm" and self:ProfSection() or nil
   self.profShown = ps
   if ps then
     if head("prof", ps.line) then
@@ -1423,11 +1711,11 @@ function UI:Refresh()
     end
   end
 
-  -- Clean up (0.9.9.7): the leftover quests and quest items. Not there when there is nothing to clean; folded, one line.
+  -- Clean up: the leftover quests and quest items. Not there when there is nothing to clean; folded, one line.
   local CS, GCL = Panoply.GuideCleanupUI, Panoply.GuideCleanup
   self.cleanupOpen = false
   if CS and GCL and self.cleanBox then
-    local leftovers = self.mode ~= "ask" and GCL:List() or {}
+    local leftovers = self.mode ~= "ask" and self.mode ~= "farm" and GCL:List() or {}
     if #leftovers > 0 then
       if head("cleanup", GCL:Summary()) then
         self.cleanupOpen = true
@@ -1492,7 +1780,9 @@ function UI:Refresh()
   do
     local _, sh = Panoply.Windows:ScreenSize()
     local sc = f.GetScale and f:GetScale() or 1
-    if sh and type(sc) == "number" and sc > 0 then maxH = math.max(minH, math.min(MAX_H, math.floor(sh / sc))) end
+    -- (room for the corner caps, Skin.CAP_OUT outside each corner: a screen-tall window drew them off the screen)
+    if type(sc) == "number" and sc > 0 then sc = math.min(1, sc) end
+    if sh and type(sc) == "number" and sc > 0 then maxH = math.max(minH, math.min(MAX_H, math.floor(sh / sc - 2 * Skin.CAP_OUT))) end
   end
   if minH ~= self.minHeight or maxH ~= self.maxHeight then
     self.minHeight, self.maxHeight = minH, maxH
@@ -1503,11 +1793,14 @@ function UI:Refresh()
   if not f.panoplySizing then
     -- a height the player chose is kept, also when it is less than the content needs: the body scrolls then (no clipping frame on
     -- this client: the window grows to its content, as before)
-    -- 0.9.7: with the partner line or a partner card up the window is never taller than the screen: the body scrolls instead
+    -- With the partner line or a partner card up the window is never taller than the screen: the body scrolls instead
     local partnerUp = self.partnerDrawn and (self.partnerDrawn.line or self.partnerDrawn.card)
-    -- 0.9.9.7: the same with the Clean up section open (a long list scrolls; the step's own words are not cut for it)
+    -- The same with the Clean up section open (a long list scrolls; the step's own words are not cut for it)
     if self.canScroll and userH then f:SetHeight(userH)
     elseif self.canScroll and (partnerUp or self.cleanupOpen) and need > maxH then f:SetHeight(maxH)
+    -- A step too tall for the screen is no longer cut; the window stops
+    -- at the screen's height and its body scrolls
+    elseif self.canScroll and need > maxH then f:SetHeight(maxH)
     else f:SetHeight(math.max(need, userH or 0)) end
   end
   if self.clip then
@@ -1548,44 +1841,33 @@ function UI:Refresh()
       self.scrollMark:SetHeight(mh); self.scrollMark:Show()
     else self.scrollMark:Hide() end
   end
-  -- After 0.8.4: taller than the screen because of a long tip: cut the tip until the window fits (never below UI.WHY_MIN)
+  -- Taller than the screen because of a long tip: cut the tip until the window fits (never below UI.WHY_MIN)
   if self.mode == "step" and not self.fitting and not f.panoplySizing and self.whyFull and not (self.canScroll and (userH or self.cleanupOpen)) then
     local _, sh = Panoply.Windows:ScreenSize()
     local scale = f.GetScale and f:GetScale() or 1
-    -- 0.9.5 phase 4K: measured at 100% at most. Over 100% Window size already holds the window to what fits (Panoply.Windows:ScaleFor);
+    -- Measured at 100% at most. Over 100% Window size already holds the window to what fits (Panoply.Windows:ScaleFor);
     -- fitting by the scale the window has now would change its height, then its scale, then the fitting again, login after login
     -- (the docked Trip and Up next made the window tall enough for that to show)
     local room = sh and (sh / math.min(1, math.max(0.1, (type(scale) == "number" and scale > 0) and scale or 1)) - 8)
     if room and need > room then
-      local _, size = self.why:GetFont()
-      size = (type(size) == "number" and size > 0) and size or 11
-      local lineH, perLine = size * 1.25 + 2, math.max(10, math.floor((self.whyWidth or 200) * 0.94 / (size * 0.5)))
-      local keep = #self.whyFull
+      -- The tip is never cut. Up next,
+      -- then Profession, go to one line each, as in Compact; then fewer goal lines (what is still to do first, never fewer than two);
+      -- still too tall, the body scrolls (the height above)
       self.fitting = true
       local function again()
         local ok, err = pcall(self.Refresh, self)
         if not ok then self.fitting = nil error(err, 0) end
       end
-      for _ = 1, 12 do
-        local over = (self.contentHeight or 0) - room
-        if over <= 0 or keep <= UI.WHY_MIN then break end
-        keep = math.max(UI.WHY_MIN, keep - (math.ceil(over / lineH) + 1) * perLine)
-        self.whyKeep = keep
-        again()
-      end
-      -- still too tall with the shortest tip: fewer goal lines (what is still to do stays first), never fewer than two
-      local n = math.min(MAX_PROGRESS, self.progressCount or 0)
-      while (self.contentHeight or 0) > room and n > 2 do
-        n = n - 1
-        self.progKeep = n
-        again()
-      end
-      -- 0.9.5 phase 4K: still too tall (the trip and the profession are docked in the window now): Up next, then Profession, go to one
-      -- line each, as in Compact
       for _, key in ipairs({ "upnext", "prof" }) do
         if (self.contentHeight or 0) <= room then break end
         self.fitFold = self.fitFold or {}
         self.fitFold[key] = true
+        again()
+      end
+      local n = math.min(MAX_PROGRESS, self.progressCount or 0)
+      while (self.contentHeight or 0) > room and n > 2 do
+        n = n - 1
+        self.progKeep = n
         again()
       end
       self.fitting = nil
@@ -1593,6 +1875,9 @@ function UI:Refresh()
     end
   end
   if f.panoplyGrip then if Panoply.db.windowLocked then f.panoplyGrip:Hide() else f.panoplyGrip:Show() end end
+  -- Its whole frame on the screen once its height is known (hung by its middle, a tall window ran its bottom
+  -- border, corners and grip under the screen: scene 5 at 1024x668)
+  Panoply.Windows:KeepOn(f)
   self:ApplyAlpha()
   self:UpdateArrow()
   if Panoply.Trip then Panoply.Trip:Refresh() end
@@ -1608,7 +1893,7 @@ function UI:OpenWindowMenu()
     { text = "Reset size", tip = "Back to the standard width.", func = function() UI:ResetSize() end },
     { text = "All settings...", tip = "Opens the Guide's settings, on the guide window.", func = function() Panoply.Menu:OpenGear("guide", "window") end },
   }
-  -- [reports] merge: SPEC-REPORTS - report the current step from the window menu
+  -- report the current step from the window menu
   if Panoply.ReportWindow then table.insert(items, 1, { text = "Report a problem...", tip = "Something wrong with this step? Tell us.", func = function() Panoply.ReportWindow:Open() end }) end
   return Skin.Menu(self.menuBtn, items)
 end
@@ -1624,19 +1909,19 @@ Panoply.optionHooks.guideWindowSize = function() UI:Refresh() end
 Panoply.optionHooks.windowLocked = function() UI:Refresh() end
 Panoply:On("PLAYER_REGEN_DISABLED", function() UI:OnCombat(true) if Panoply.Arrow and Panoply.Arrow.OnCombat then Panoply.Arrow:OnCombat(true) end end)
 Panoply:On("PLAYER_REGEN_ENABLED", function() UI:OnCombat(false) if Panoply.Arrow and Panoply.Arrow.OnCombat then Panoply.Arrow:OnCombat(false) end end)
--- 0.9.7: a partner line or card that came or went during the fight is drawn now
+-- A partner line or card that came or went during the fight is drawn now
 Panoply:On("PLAYER_REGEN_ENABLED", function() if UI.partnerQueued and UI.frame then UI.partnerQueued = nil UI:Refresh() end end)
 
 function UI:Show()
-  -- 0.7.1: playing along there is no guide window; "show the guide" opens the main window instead
+  -- Playing along there is no guide window; "show the guide" opens the main window instead
   -- (its Guide page says so) and the saved shown/hidden choice is kept for switching back
   if Panoply:PlayAlong() then if self.frame then self.frame:Hide() end if Panoply.Menu then Panoply.Menu:Open("guide") end return end
   self:Create(); self.frame:Show(); if Panoply.cdb then Panoply.cdb.hidden = nil end; self:Refresh()
-  self:SettleSoon()   -- 0.9.6.2: also when OnShow does not run (already shown, e.g. the first show after SETUP_DONE)
-  -- Nov 18 2026: the one-time tip (UI/Report.lua), also when OnShow does not run (a new frame is shown from the start)
+  self:SettleSoon()   -- also when OnShow does not run (already shown, e.g. the first show after SETUP_DONE)
+  -- The one-time tip (UI/Report.lua), also when OnShow does not run (a new frame is shown from the start)
   if Panoply.ReportWindow and Panoply.ReportWindow.GuideOpened then Panoply.ReportWindow:GuideOpened() end
 end
--- 0.9.7 (Nov 17 2026, a new character's first login at Northshire, Classic and WoW Forever): the window showed no "Step 1 of 81 ·
+-- A new character's first login at Northshire, Classic and WoW Forever: the window showed no "Step 1 of 81 ·
 -- Elwynn Forest" line, no headline and no "Level 1 - 0%" label, the quest name cut short and a gap in the card, until it was resized.
 -- At login it is laid out while the loading screen is still up, before the game has measured or drawn its fonts, and every later
 -- refresh sets the same words at the same widths, which the game does not lay out again. A resize changes every width, so the game

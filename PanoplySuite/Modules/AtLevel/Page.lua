@@ -1,5 +1,5 @@
--- Panoply Suite: the "At your level" page of the one-window menu (the facts and rules are Modules/AtLevel/AtLevel.lua). 0.8.4;
--- rebuilt in 0.9.5 phase 4D (docs/specs/page-redesigns-v1.md section 4) with the shared visual system (UI/KitParts.lua) and the
+-- Panoply Suite: the "At your level" page of the one-window menu (the facts and rules are Modules/AtLevel/AtLevel.lua).
+-- Built with the shared visual system (UI/KitParts.lua) and the
 -- shared slot grid (UI/SlotGrid.lua): no bordered boxes, gold only on titles, explanations in ? tooltips, no empty-state cards.
 --
 --   The top strip (pinned)   line 1: the class crest, "Level 15 Hunter", the XP bar to the next level with the rested part shaded,
@@ -60,7 +60,7 @@ for cls in pairs(CREST_CUT) do
 end
 
 -------------------------------------------------------------------------------
--- The words (also read by the tests and the previews)
+-- The words (also read by the tests)
 -------------------------------------------------------------------------------
 AL.HELP = {
   dungeons = "The dungeons and raids of your level and of the next few levels, the best fit first. The bar is the level of their monsters, coloured the way quests are, with a mark at your level.",
@@ -170,7 +170,7 @@ local function itemRef(it) return it and (it.link or it.id or it.itemID) or nil 
 function AL.CellView(cell, mine)
   local up = cell.now or cell.soon
   local v = { key = cell.key, label = cell.label, state = cell.state }
-  -- (0.9.7 hotfix: item = the id or link, so the slot grid paints the picture again when the game sends the item)
+  -- (item = the id or link, so the slot grid paints the picture again when the game sends the item)
   if cell.worn then v.icon, v.quality, v.item = itemIcon(cell.worn), cell.worn.quality, itemRef(cell.worn) end
   if up then v.over = { icon = itemIcon(up), quality = up.quality, name = up.name, item = itemRef(up) } end
   if cell.pairOf then v.value = "Pair"
@@ -309,7 +309,7 @@ Menu:RegisterTab("AtLevel", function(p)
   p.panoplyArea = nil
 end, function(p) Page:Render(p) end)
 
--- what is drawn: when it is the same as last time, nothing is drawn again. (0.9.6: the experience a kill or a quest gives is not part
+-- what is drawn: when it is the same as last time, nothing is drawn again. (the experience a kill or a quest gives is not part
 -- of it: the bar takes it in place, Page:UpdateXP. Before, every kill drew the whole page again on new frames, and frames are
 -- never freed, so the menu grew slower through an evening.)
 local function signature(p, d, W, H, band)
@@ -712,7 +712,7 @@ function Page:DrawDungeons(p, holder, x0, y0, w, band, d)
       p.links[#p.links + 1] = b
       bx = bx + b:GetWidth() + SP.s
     end
-    -- 0.9.5 phase 4G (spec 01 section 8): a camp Blueprint this dungeon drops for one of your professions; a click opens its Camp tab
+    -- A camp Blueprint this dungeon drops for one of your professions; a click opens its Camp tab
     row.blueprintBadges = {}
     for _, bp in ipairs(r.blueprints or {}) do
       local words = "Blueprint: " .. bp.name

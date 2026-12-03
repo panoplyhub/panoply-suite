@@ -1,7 +1,7 @@
 -- Panoply Suite QuestData: adapter over Panoply Suite's own quest database, read at RUNTIME.
 -- The one source is PanoplySuite_QuestData: Panoply Suite's own data add-on (global
 -- PanoplySuiteQuestData), generated from the VMaNGOS world database by tools/build_questdata.py and
--- shipped under the GPL-3.0 with the rest of the suite. 0.6.0: no other add-on's quest database is read any more.
+-- shipped under the GPL-3.0 with the rest of the suite. No other add-on's quest database is read any more.
 -- This file itself contains no server data; it is Panoply Suite's own code.
 local ADDON, Panoply = ...
 local QD = { cache = {}, npcCache = {}, objCache = {}, itemSpotCache = {} }
@@ -125,12 +125,12 @@ function QD:RaceMask(raceID)
   local bits = self.own and self.own.raceBits
   if bits and raceID and bits[raceID] then return 2 ^ bits[raceID] end
   if raceID and raceID >= 1 and raceID <= 11 then return 2 ^ (raceID - 1) end
-  -- 0.7.4.1: a race this data does not know (or none) gets mask 0: no race bit matches, so it takes only the quests open to every
+  -- A race this data does not know (or none) gets mask 0: no race bit matches, so it takes only the quests open to every
   -- race. It used to get nil, which the planner read as "no race filter" and handed it every race's starting quests.
   return 0
 end
 
--- 0.7.4.1 (our e): each race's own starting valley. The data gives these valleys' quests to every race (race mask 0: the 1.12 server gated them
+-- Each race's own starting valley. The data gives these valleys' quests to every race (race mask 0: the 1.12 server gated them
 -- by area), so the planner has to know whose valley it is or it sends a Human to Coldridge Valley for its "all race" quests. Area ids are the
 -- quests' zone (the starting sub-zone, public game facts), values are race ids: 1 Human, 2 Orc, 3 Dwarf, 4 Night Elf, 5 Undead, 6 Tauren, 7 Gnome,
 -- 8 Troll. A race that is not listed (the Forever Skyborne, a race this data does not know) has no valley in the classic world: it is never
@@ -605,7 +605,7 @@ end
 
 -- Who drops an item: lists of NPC and object IDs (used by the quest tooltips on mobs). Cached.
 QD.dropperCache = {}
--- 0.7: planner facts the converter used to leave out (PanoplySuite_QuestData/Data/Fixes.lua):
+-- planner facts the converter used to leave out (PanoplySuite_QuestData/Data/Fixes.lua):
 -- pre (seen in game), cond (quest gates), drop (quest item drop chances in percent).
 function QD:Fixes() return self.own and self.own.fixes or nil end
 
@@ -658,7 +658,7 @@ function QD:ObjectiveAreas(q)
   return out
 end
 
--- After 0.8.4: items a quest needs in your bags BEFORE its objective can be done (Data/Fixes.lua `need`; Marla's Last Wish: Samuel's
+-- Items a quest needs in your bags BEFORE its objective can be done (Data/Fixes.lua `need`; Marla's Last Wish: Samuel's
 -- Remains before Marla's Grave). Not part of ObjectiveAreas: the game lists no objective line for them, so the objective indexes
 -- stay the game's own. Returns { { item, count, name, npcs = {...}, spots = {...} }, ... } (empty for nearly every quest).
 function QD:QuestNeeds(q)
@@ -996,47 +996,177 @@ function QD:VendorItem(itemId)
            profession = use and use.profession, teaches = use and use.teaches, minSkill = use and use.minSkill }
 end
 
--- Items a vendor sells whose name has `text` in it (any case): names that start with it first, then names with a word that
--- starts with it, then the rest, each group in name order. An item no vendor with a known spot sells to the player's side is
--- left out (allSides = true: sold to either side). At most `limit` items (20 when not given).
-function QD:VendorSearchItems(text, limit, allSides)
-  local out = {}
+
+-- the words a player types for the books that teach a profession's Expert rank, which are not in the books' names ("fishing
+-- book", "cooking book"). Hand-written here: Data/Vendors.lua is generated and holds no search words. Keys are item ids; all
+-- lower case.
+QD.VENDOR_ALIASES = {
+  [16083] = { "fishing book", "fishing books", "expert fishing", "expert fishing book", "the bass and you", "bass and you", "fishing training book" },
+  [16072] = { "cookbook", "cooking book", "cooking books", "expert cookbook", "expert cooking", "expert cooking book", "cooking training book" },
+  [16084] = { "first aid book", "expert first aid", "expert first aid book", "under wraps", "first aid training book" },
+}
+-- Artisan Fishing and Artisan Cooking are taught by a quest, not a book and not a trainer: each is found by its words and leads
+-- to the NPC who gives the quest (the quest and the NPC are Data/Quests.lua's and Data/Npcs.lua's own records).
+QD.TRAINING_RANKS = {
+  { key = "artisan:fishing", name = "Artisan Fishing", profession = "Fishing", teaches = "Artisan", minSkill = 225, quest = 6607, npc = 12919,
+    aliases = { "artisan fishing", "artisan fishing book", "fishing artisan", "nat pagle" } },
+  { key = "artisan:cooking", name = "Artisan Cooking", profession = "Cooking", teaches = "Artisan", minSkill = 225, quest = 6610, npc = 8125,
+    aliases = { "artisan cooking", "artisan cooking book", "artisan cookbook", "cooking artisan", "clamlette", "dirge" } },
+}
+-- the words of those professions' own names: a text made only of these (or their start: "cook", "fish") asks for the trainers
+-- first and the book after them; a text with any other word ("book", "expert", "artisan") asks for the book or the quest first
+QD.PROFESSION_WORDS = { "fishing", "cooking", "first", "aid" }
+
+-- lower case, letters and digits and single spaces ("Expert Fishing - The Bass and You" -> "expert fishing the bass and you")
+local function searchNorm(s)
+  return (tostring(s or ""):lower():gsub("[^%w%s]", " "):gsub("%s+", " "):gsub("^ ", ""):gsub(" $", ""))
+end
+
+-- does a text ask for a training book or rank first? (any word that is not the start of a profession word above)
+function QD:VendorSearchLead(text)
+  for t in searchNorm(text):gmatch("%S+") do
+    local plain = false
+    for _, w in ipairs(QD.PROFESSION_WORDS) do if w:sub(1, #t) == t then plain = true break end end
+    if not plain then return true end
+  end
+  return false
+end
+
+-- What the search looks through: each sold item once (its name, and its search words when it has any), then the training
+-- ranks of QD.TRAINING_RANKS. Built once, with the vendor index.
+--   { { itemId or rank (the record), name, lower, norm, aliases = { lower case }, words = " every word ", lead = true for a book or rank } ... }
+function QD:VendorSearchEntries()
   local ix = self:VendorIndex()
-  if not ix or type(text) ~= "string" then return out end
-  local needle = text:lower():gsub("^%s+", ""):gsub("%s+$", "")
-  if needle == "" then return out end
-  limit = math.max(1, math.floor(tonumber(limit) or QD.VENDOR_SEARCH_LIMIT))
-  local tiers = { {}, {}, {} }
-  for i, low in ipairs(ix.lower) do
-    local a = low:find(needle, 1, true)
-    if a then
-      local tier = (a == 1 and 1) or 3
-      if tier == 3 then
-        local from = a
-        while from do
-          if low:sub(from - 1, from - 1):find("^[%s%-%(:]") then tier = 2 break end
-          from = low:find(needle, from + 1, true)
-        end
-      end
-      tiers[tier][#tiers[tier] + 1] = i
+  if not ix then return nil end
+  if ix.entries then return ix.entries end
+  local out = {}
+  local function words(e, more)
+    local parts = { e.norm }
+    for _, a in ipairs(e.aliases) do parts[#parts + 1] = searchNorm(a) end
+    if more then parts[#parts + 1] = searchNorm(more) end
+    e.words = " " .. table.concat(parts, " ") .. " "
+    return e
+  end
+  for i, id in ipairs(ix.ids) do
+    local al = QD.VENDOR_ALIASES[id]
+    out[#out + 1] = words({ itemId = id, name = ix.names[i], lower = ix.lower[i], norm = searchNorm(ix.names[i]), aliases = al or {}, lead = al ~= nil })
+  end
+  -- a rank is found by its quest giver's whole name too ("dirge quikcleave")
+  for _, r in ipairs(QD.TRAINING_RANKS) do
+    out[#out + 1] = words({ rank = r, name = r.name, lower = r.name:lower(), norm = searchNorm(r.name), aliases = r.aliases, lead = true },
+      self:NpcName(r.npc))
+  end
+  ix.entries = out
+  return out
+end
+
+-- How one entry matches a text: 1 its name starts with it; 2 one of its search words starts with it; 3 a word of its name or
+-- of its search words starts with it; 4 every word typed starts a word of its name or search words ("fishing book", "cooking
+-- book"); 5 the text is inside its name. nil: no match.
+local function entryTier(e, needle, norm, tokens)
+  local a = e.lower:find(needle, 1, true)
+  if a == 1 then return 1 end
+  for _, w in ipairs(e.aliases) do if w:sub(1, #needle) == needle then return 2 end end
+  if a then
+    local from = a
+    while from do
+      if e.lower:sub(from - 1, from - 1):find("^[%s%-%(:]") then return 3 end
+      from = e.lower:find(needle, from + 1, true)
     end
   end
+  if norm ~= "" and e.words:find(" " .. norm, 1, true) then return 3 end
+  if #tokens > 0 then
+    local all = true
+    for _, t in ipairs(tokens) do if not e.words:find(" " .. t, 1, true) then all = false break end end
+    if all then return 4 end
+  end
+  if a then return 5 end
+  return nil
+end
+
+-- A training rank as a search result: { rank = key, name, profession, teaches, minSkill, questId, npcId, questName, sellers = how
+-- many spots of its quest giver this side can use }, or nil when the giver has no known spot for the player's side
+function QD:TrainingRankEntry(r, allSides)
+  local n = 0
+  local sides = npcSides(r.npc)
+  if sides and (allSides or sides:find(self:PlayerSide(), 1, true)) then n = #self:NpcSpots(r.npc) end
+  if n == 0 then return nil end
+  local q = self.GetQuest and self:GetQuest(r.quest)
+  return { rank = r.key, name = r.name, profession = r.profession, teaches = r.teaches, minSkill = r.minSkill, questId = r.quest,
+           questName = q and q.name or nil, npcId = r.npc, npcName = self:NpcName(r.npc), sellers = n }
+end
+
+-- Items a vendor sells (and the training ranks) found by `text` (any case), best first: names that start with it, then search
+-- words that start with it, then names or search words with a word that starts with it, then names that only have it inside;
+-- each group in name order. When none of those match, every word typed must start a word of the name or the search words. An item no vendor with a known spot sells to the
+-- player's side is left out (allSides = true: sold to either side), and a rank whose quest giver has no known spot. An entry the
+-- text asks for first (QD:VendorSearchLead: a training book or rank) carries lead = true. At most `limit` (20 when not given).
+function QD:VendorSearchItems(text, limit, allSides)
+  local out = {}
+  local list = self:VendorSearchEntries()
+  if not list or type(text) ~= "string" then return out end
+  local needle = text:lower():gsub("^%s+", ""):gsub("%s+$", "")
+  if needle == "" then return out end
+  -- word by word only for a text of the letters and marks names are written with: "%a+" or "[" is plain text, found nowhere
+  local norm = needle:find("[^%w%s%-'%:,%.%(%)!&]") and "" or searchNorm(needle)
+  local tokens = {}
+  for t in norm:gmatch("%S+") do tokens[#tokens + 1] = t end
+  limit = math.max(1, math.floor(tonumber(limit) or QD.VENDOR_SEARCH_LIMIT))
+  local lead = self:VendorSearchLead(text)
+  local tiers = { {}, {}, {}, {}, {} }
+  for i, e in ipairs(list) do
+    local tier = entryTier(e, needle, norm, tokens)
+    if tier then tiers[tier][#tiers[tier] + 1] = i end
+  end
+  -- the word by word match is for a text nothing matches as a whole ("fishing book"): it never adds loose matches to a search
+  -- that already finds names ("recipe: b" lists the recipes that start with B, not every recipe with a word that does)
+  if #tiers[1] + #tiers[2] + #tiers[3] + #tiers[5] > 0 then tiers[4] = {} end
   for _, hits in ipairs(tiers) do
     table.sort(hits, function(a, b)
-      if ix.lower[a] ~= ix.lower[b] then return ix.lower[a] < ix.lower[b] end
-      return ix.ids[a] < ix.ids[b]
+      local ea, eb = list[a], list[b]
+      if ea.lower ~= eb.lower then return ea.lower < eb.lower end
+      return a < b
     end)
     for _, i in ipairs(hits) do
       if #out >= limit then return out end
-      local id = ix.ids[i]
-      local n, limited = self:VendorSellerCount(id, allSides)
-      if n > 0 then
-        local e = self:VendorItem(id)
-        if e then
-          e.sellers, e.limited = n, limited
-          out[#out + 1] = e
+      local e = list[i]
+      local hit
+      if e.rank then
+        hit = self:TrainingRankEntry(e.rank, allSides)
+      else
+        local n, limited = self:VendorSellerCount(e.itemId, allSides)
+        if n > 0 then
+          hit = self:VendorItem(e.itemId)
+          if hit then hit.sellers, hit.limited = n, limited end
         end
       end
+      if hit then
+        hit.lead = (lead and e.lead) or nil
+        out[#out + 1] = hit
+      end
+    end
+  end
+  return out
+end
+
+-- Every name the map's Go to search can find a sold item or a training rank by: { { itemId or rank = key, name, aliases =
+-- { lower case }, lead = true for a book or rank } ... } (the same entries as QD:VendorSearchItems); empty without the data
+function QD:VendorItemNames()
+  local out = {}
+  for _, e in ipairs(self:VendorSearchEntries() or {}) do
+    out[#out + 1] = { itemId = e.itemId, rank = e.rank and e.rank.key or nil, name = e.name, aliases = e.aliases, lead = e.lead or nil }
+  end
+  return out
+end
+
+-- Where a training rank is learned: one entry per known spot of its quest giver (as QD:VendorSellers' entries, with rank,
+-- questId and questName); empty for a key that is not one
+function QD:TrainingRankGivers(key, allSides)
+  local out = {}
+  for _, r in ipairs(QD.TRAINING_RANKS) do
+    if r.key == key then
+      local q = self.GetQuest and self:GetQuest(r.quest)
+      addNpcPlaces(self, out, r.npc, allSides, { rank = r.key, questId = r.quest, questName = q and q.name or nil })
     end
   end
   return out
@@ -1062,6 +1192,22 @@ function QD:VendorSellers(itemId, allSides)
   return out
 end
 
+-- The ranks a kind's trainers cannot teach. Expert Fishing and Expert Cooking are taught by a book and Artisan by a quest
+-- (QD.TRAINING_RANKS above), so "expert fishing" or "artisan cooking" never finds the trainers by the rank words of the vendor file;
+-- "fishing", "cooking", "fishing trainer" and the Apprentice and Journeyman words still do.
+QD.KIND_RANKS_NOT_TAUGHT = { ["trainer:fishing"] = { "expert", "artisan" }, ["trainer:cooking"] = { "expert", "artisan" } }
+local function taughtWords(key, words)
+  local drop = QD.KIND_RANKS_NOT_TAUGHT[key]
+  if not drop or type(words) ~= "table" then return words end
+  local out = {}
+  for _, w in ipairs(words) do
+    local first, keep = tostring(w):lower():match("^%s*(%S+)"), true
+    for _, d in ipairs(drop) do if first == d then keep = false break end end
+    if keep then out[#out + 1] = w end
+  end
+  return out
+end
+
 -- Every kind of place that can be searched, in menu order. `place` is the Places switch of the map the kind belongs to
 -- (several kinds share one: every profession's trainers are "placeTrainProf"); `aliases` are its search words in lower case.
 function QD:PlaceKinds()
@@ -1072,7 +1218,7 @@ function QD:PlaceKinds()
   if not c or c.of ~= list then
     c = { of = list, kinds = {}, byKey = {} }
     for _, k in ipairs(list) do
-      local e = { kind = k.key, label = k.label, group = k.group, place = k.place, aliases = k.words }
+      local e = { kind = k.key, label = k.label, group = k.group, place = k.place, aliases = taughtWords(k.key, k.words) }
       c.kinds[#c.kinds + 1] = e
       c.byKey[k.key] = k
     end

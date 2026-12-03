@@ -1,4 +1,4 @@
--- Panoply Suite 0.8.4: the level-up card. When the character gains a level, one small card says what the new level
+-- The level-up card. When the character gains a level, one small card says what the new level
 -- brings, each line from data the add-on already has (nothing is invented here; a line with nothing to say is left out):
 --   SPELLS       the spells your plan buys at the trainer now, and what they cost      (Spec & Trainer: ST:Waiting)
 --   NEXT TALENT  the talent your plan takes next, from the level talents start (10)     (Spec & Trainer: ST:Next)
@@ -66,7 +66,7 @@ function LC.Talent(level)
   if (level or 0) < (ST.FIRST_LEVEL or 10) then return nil end
   local ok, n = pcall(ST.Next, ST)
   if not ok or type(n) ~= "table" or not n.tal then return nil end
-  -- (0.9.9.4: and the build it comes from)
+  -- (and the build it comes from)
   local from = ST.BuildWords and ST:BuildWords() or nil
   return { name = n.tal.name, from = from, text = ("%s, rank %d of %d%s."):format(n.tal.name, n.rank, n.tal.ranks, from and (", from " .. from) or "") }
 end
@@ -133,7 +133,7 @@ end
 -------------------------------------------------------------------------------
 -- Where the buttons go
 -------------------------------------------------------------------------------
--- A page another part of 0.8.4 brings, opened only when it is there; an error in it is noted and the card carries on.
+-- A page another module brings, opened only when it is there; an error in it is noted and the card carries on.
 local function try(obj, method, ...)
   local o = Panoply[obj]
   if type(o) ~= "table" or type(o[method]) ~= "function" then return false end

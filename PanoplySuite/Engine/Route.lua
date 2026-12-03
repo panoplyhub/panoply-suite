@@ -1,4 +1,4 @@
--- Panoply Suite Route (0.6.0, SPEC section 21.4): the router core. Own code.
+-- Panoply Suite Route: the router core. Own code.
 -- Finds the quickest way to a target with A* over a time-weighted graph built from
 -- PanoplySuite_RouteData (flight paths, ships, zeppelins, the Deeprun Tram, innkeepers):
 --   * walk edges between any two points on one continent: straight when nothing is in the way, else along
@@ -7,7 +7,7 @@
 --   * transports, costed as the average wait (half the departure interval) plus the ride;
 --   * a virtual hearthstone edge from the start to the bind spot, only when the cooldown is up.
 -- The search runs as a coroutine with a per-frame budget (Route.BUDGET_MS, 2 ms), results are cached
--- (LRU, 32 entries) and the route is re-planned on the triggers in SPEC 21.4.
+-- (LRU, 32 entries) and the route is re-planned on the triggers below.
 -- Advice only: nothing here takes a flight, uses an item or boards anything.
 local ADDON, Panoply = ...
 local Route = {}
@@ -21,13 +21,13 @@ Route.TAXI_BOARD = 10         -- s: talk to the flight master and take off
 Route.HEARTH_CAST = 10        -- s
 Route.HEARTH_LOAD = 20        -- s of loading screen
 Route.HEARTH_ITEM = 6948
-Route.BUDGET_MS = 2.0         -- hard cap per frame slice (SPEC 21.8)
+Route.BUDGET_MS = 2.0         -- hard cap per frame slice
 Route.SLICE_MS = 0.75         -- target for the longest slice; checks run often enough to stay well under the cap
 Route.YIELD_MS = 0.6          -- yield once a slice has run this long: leaves room for the last uninterrupted step
 Route.CACHE_SIZE = 32
 Route.OFF_TRAIL_YD = 60
 Route.OFF_TRAIL_SECONDS = 5
--- 0.7.3.1 bend: the road graph is our own and coarse (a few points a road), so the real road can run
+-- Bend: the road graph is our own and coarse (a few points a road), so the real road can run
 -- tens of yards beside its line, and within OFF_TRAIL_YD nothing re-plans. The minimap trail and the
 -- arrow therefore bend through the player: walk points near the player move by the player's offset from
 -- the line, fully up to NUDGE_FULL_YD off it and fading to none at OFF_TRAIL_YD; fully for NUDGE_FLAT_YD
@@ -38,8 +38,8 @@ Route.NUDGE_FULL_YD = 55
 Route.NUDGE_FLAT_YD = 240
 Route.NUDGE_REACH_YD = 440
 Route.NUDGE_END_YD = 60
-Route.SHORT_WALK_S = 5         -- 0.7.2 (M3): a walk this short (as shown, rounded) before a flight or boat is not a leg of its own
-Route.OVER_TARGET_YD = 250     -- 0.7.2 (M3): a flight that passes this close to the target "passes over" it
+Route.SHORT_WALK_S = 5         -- A walk this short (as shown, rounded) before a flight or boat is not a leg of its own
+Route.OVER_TARGET_YD = 250     -- A flight that passes this close to the target "passes over" it
 Route.BACK_WALK_YD = 300       -- ...and is worth saying only when the walk back is longer than this
 -- M3 hook: function(cont, ax, ay, bx, by, speed, amap, bmap) -> seconds (maps: M5 road layers). nil = straight line. Engine/Roads.lua sets it.
 -- Called inside the search coroutine without pcall (Lua 5.1 cannot yield across pcall); an error ends
@@ -124,7 +124,7 @@ function Route:LearnSpeed()
   local f = _G.GetUnitSpeed
   if not (f and Panoply.cdb) then return end
   local ok, _, run = pcall(f, "player")
-  -- 0.8.2: Forever hands this back as a secret number while the game restricts addons; comparing it raised
+  -- Forever hands this back as a secret number while the game restricts addons; comparing it raised
   -- "attempt to compare local 'run'". Readable() turns a secret into nil (and is a no-op on Era).
   run = ok and tonumber(C.Readable(run))
   if run and run > self.RUN_SPEED and run < 20 and (not Panoply.cdb.routeSpeed or run > Panoply.cdb.routeSpeed) and not C.OnTaxi() then
@@ -382,7 +382,7 @@ function Route:Legs(raw)
         end
       end
       if e.info and e.info.t then leg.wait, leg.upTo, leg.ride, leg.name = e.info.wait, e.info.upTo, e.info.ride, e.info.t[2] end
-      if e.info and e.info.t then leg.word = e.info.t[8] end   -- 0.8.4: what it is called when not the kind's own word (a skycutter)
+      if e.info and e.info.t then leg.word = e.info.t[8] end   -- what it is called when not the kind's own word (a skycutter)
       legs[#legs + 1] = leg
       i = i + 1
     end
@@ -390,7 +390,7 @@ function Route:Legs(raw)
   return self:TidyLegs(legs, raw[#raw] and raw[#raw].to)
 end
 
--- 0.7.2 (M3): the card, the trail and the steps all read these legs, so they stay one to one.
+-- The card, the trail and the steps all read these legs, so they stay one to one.
 --   * a few steps to the flight master or the dock are folded into the ride ("Take the flight at Booty Bay",
 --     never "Walk 1 s"); the ride's start stays at the flight master.
 --   * a flight whose path passes over the target, followed by a long walk back, says so.
@@ -447,7 +447,7 @@ function Route:Context()
   -- your own pace (M5): walking times are scaled by the learned travel factor (bounded 0.7 to 1.6)
   local pace = Panoply.Pace and Panoply.Pace:TravelFactor() or 1
   local ctx = { speed = self:GroundSpeed() / pace, pace = pace }
-  if opt("routeHearth") and not self.noHearth then   -- 0.7.2: noHearth while the planner models it itself
+  if opt("routeHearth") and not self.noHearth then   -- noHearth while the planner models it itself
     local cd = self:HearthCooldown()
     if cd and cd <= 0 then
       ctx.hearth = self:BindSpot()
@@ -490,7 +490,7 @@ function Route:NewJob(from, to)
   local S, T = spot(self, from), spot(self, to)
   if not (S and T and self:Data()) then return nil, "no route data or unknown map" end
   S.name = S.name or "your position"
-  -- 0.9.4 (review K1): the destination's own name, else its label, else nothing: the route box then says "Your route" (a made-up
+  -- The destination's own name, else its label, else nothing: the route box then says "Your route" (a made-up
   -- "the target" used to become "Route to the target")
   T.name = T.name or to.label
   local ctx = self:Context()
@@ -553,8 +553,8 @@ end
 -- Asynchronous: one slice per frame through the driver frame; cb(result, job) when done.
 Route.queue = {}
 function Route:Request(from, to, cb)
-  if Panoply:PlayAlong() then if cb then cb(nil) end return nil end   -- 0.7.1: the planner does not run
-  -- 0.7.4.1: no route out of an area without a guide. 0.8.4: except to the spot the player picked by hand, and to nothing else.
+  if Panoply:PlayAlong() then if cb then cb(nil) end return nil end   -- the planner does not run
+  -- No route out of an area without a guide, except to the spot the player picked by hand, and to nothing else.
   if Panoply:NoGuideHere() and not self:HandPickedSpot(to) then if cb then cb(nil) end return nil end
   local job = self:NewJob(from, to)
   if not job then if cb then cb(nil) end return nil end
@@ -574,7 +574,7 @@ function Route:Driver()
   return f
 end
 
--- 0.6.0: background work shares the frame. The router has priority: other sliced jobs (quest
+-- Background work shares the frame. The router has priority: other sliced jobs (quest
 -- icon index) skip any frame while a route is being planned, so two slices never stack.
 function Route:Busy()
   return #self.queue > 0 or (self.lastSliceAt ~= nil and self.lastSliceAt == (C.GetTime and C.GetTime() or 0))
@@ -595,11 +595,11 @@ function Route:OnUpdate(elapsed)
 end
 
 -------------------------------------------------------------------------------
--- Re-plan triggers (SPEC 21.4)
+-- Re-plan triggers
 -------------------------------------------------------------------------------
--- 0.8.4 (Go to): in an area without a guide the engine still plans, but only to a spot the player picked by hand: a Go to
+-- Go to: in an area without a guide the engine still plans, but only to a spot the player picked by hand: a Go to
 -- destination or stop, a waypoint set this session (/way, a map click, a quest pin) or the hand-picked arrow spot. The guide's own
--- target never counts there, so a Skyborne on Zephras Isle is still never sent off the island toward another zone's guide (0.7.4.1).
+-- target never counts there, so a Skyborne on Zephras Isle is still never sent off the island toward another zone's guide.
 -- A waypoint left over from an earlier session does not count either (the arrow may still point at it; nothing is planned to it).
 function Route:HandPicked()
   local A, W = Panoply.Arrow, Panoply.Waypoints
@@ -636,7 +636,7 @@ function Route:Enabled()
   return true
 end
 
--- 0.7.1: playing along: drop everything at once (queued jobs, the shown route, the driver frame).
+-- Playing along: drop everything at once (queued jobs, the shown route, the driver frame).
 -- One ROUTE_UPDATED clears the trail, the route card and the trip strip; then nothing runs.
 function Route:Stop()
   self.gen = (self.gen or 0) + 1
@@ -650,7 +650,7 @@ end
 -- (waypoint, clicked quest icon, Professions arrow button) which wins, like on the arrow.
 function Route:WantedTarget()
   if not (Panoply.Engine and Panoply.Engine.Target) then return nil end
-  -- 0.8.4: in an area without a guide only a hand-picked spot is a target (Route:HandPicked), never the guide's
+  -- In an area without a guide only a hand-picked spot is a target (Route:HandPicked), never the guide's
   if Panoply:NoGuideHere() then return self:HandPicked() end
   -- the guide's own target: a travel step ("Fly to X") is made from this route, so it must not feed back
   local m, x, y, label = (Panoply.Engine.GuideTarget or Panoply.Engine.Target)(Panoply.Engine)
@@ -662,7 +662,7 @@ function Route:WantedTarget()
   return m, x, y, label
 end
 
--- 0.6.1 stale-trip fix: does this route still lead to what the guide wants now? A route is only
+-- Stale-trip fix: does this route still lead to what the guide wants now? A route is only
 -- shown (trip strip, ETA under the arrow, trail) while it ends at the current target.
 local function sameSpot(t, m, x, y)
   return t and m and t.map == m and math.abs((t.x or -1) - (x or -2)) < 1e-4 and math.abs((t.y or -1) - (y or -2)) < 1e-4
@@ -696,13 +696,13 @@ function Route:Invalidate(reason)
 end
 
 function Route:Replan(reason)
-  if Panoply:PlayAlong() then return end   -- 0.7.1: no route planning, no route events
+  if Panoply:PlayAlong() then return end   -- no route planning, no route events
   self.lastReason = reason
   if panoplyguide() then Panoply.PanoplyGuideEngine:SyncRoute(reason) return end   -- PanoplyGuide plans; we take its route over
   if not (Panoply.Engine and Panoply.Engine.Target) then return end
   if C.InCombat and C.InCombat() then
     self.pending = reason
-    -- 0.8.4 (mid-trip change in a fight): nothing is planned in combat, but a route to a stop that is no longer the next one is
+    -- Mid-trip change in a fight: nothing is planned in combat, but a route to a stop that is no longer the next one is
     -- dropped at once, so the travel step, the trip strip and the arrow never show the old trip until the fight ends
     if self.current and not self:Valid(self.current) then
       self.gen = (self.gen or 0) + 1
@@ -713,7 +713,7 @@ function Route:Replan(reason)
   end
   local m, x, y, label = self:WantedTarget()
   local pm, px, py = C.GetPlayerPos()
-  -- 0.6.0 arrow fix: no position yet (a loading screen, or the moment right after a zone change): try again on
+  -- Arrow fix: no position yet (a loading screen, or the moment right after a zone change): try again on
   -- the next once-a-second tick instead of waiting for the next step change.
   self.waitPos = (m and not pm and self:Enabled()) and reason or nil
   if self.waitPos then self:Driver():Show() end
@@ -735,7 +735,7 @@ function Route:Replan(reason)
     if q.gen and q.gen < gen then table.remove(self.queue, i) self.discarded = (self.discarded or 0) + 1 end
   end
   local job = self:Request({ map = pm, x = px, y = py }, { map = m, x = x, y = y, label = label }, function(r)
-    -- 0.6.1: a job that finishes after the plan, the step or the target changed is thrown away
+    -- A job that finishes after the plan, the step or the target changed is thrown away
     if gen ~= self.gen then self.discarded = (self.discarded or 0) + 1 return end
     local wm, wx, wy = self:WantedTarget()
     if not sameSpot(target, wm, wx, wy) then self.discarded = (self.discarded or 0) + 1 self:Replan("target moved") return end
@@ -748,7 +748,7 @@ function Route:Replan(reason)
   if job and not job.done then job.gen = gen end
 end
 
--- 0.6.1: the time under the arrow. The route's total when it fits, but never more than a plain
+-- The time under the arrow. The route's total when it fits, but never more than a plain
 -- walk could explain for a short hop (same continent, under 150 yd straight): then the walk time.
 Route.SANITY_YD = 150
 function Route:StraightWalk()
@@ -810,7 +810,7 @@ function Route:OffTrail(cont, wx, wy)
   return best, nx, ny
 end
 
--- 0.7.3.1 bend weight (0..1) for the walk point s yd along a walk len yd long, when the player stands
+-- Bend weight (0..1) for the walk point s yd along a walk len yd long, when the player stands
 -- d yd off the walk and nearest to it at s0 yd along (see NUDGE_FULL_YD above).
 function Route.NudgeWeight(d, s, s0, len)
   local full, off = Route.NUDGE_FULL_YD, Route.OFF_TRAIL_YD
@@ -866,11 +866,11 @@ function Route:Register()
     Route:Invalidate("step")
     Route:Replan("step")
   end)
-  -- 0.6.1 stale-trip fix: a new plan (Replan, plan switch, partner plan, inserted steps) changes the
+  -- Stale-trip fix: a new plan (Replan, plan switch, partner plan, inserted steps) changes the
   -- step list without a STEP_CHANGED when the index stays at 1; the old route was kept and shown.
   Panoply:Listen("STEPS_CHANGED", function() Route:Invalidate("plan") Route:Replan("plan") end)
   Panoply:Listen("OPTION_CHANGED", function(key) if ROUTE_KEYS[key] then Route:Changed("settings") end end)
-  -- 0.8.4: walking into (or out of) an area without a guide drops the route (NoGuide:Clear); a hand-picked trip is planned again
+  -- Walking into (or out of) an area without a guide drops the route (NoGuide:Clear); a hand-picked trip is planned again
   -- from there, and the guide's own route stays off (Route:Enabled)
   Panoply:Listen("NOGUIDE_CHANGED", function() Route:Replan("no guide area") end)
   Panoply:On("TAXIMAP_OPENED", function()
@@ -925,7 +925,7 @@ end
 
 local function place(v)
   local n = v and v.name
-  if type(n) ~= "string" or not n:find("%S") then n = "the next stop" end   -- 0.9.4: never "?"
+  if type(n) ~= "string" or not n:find("%S") then n = "the next stop" end   -- never "?"
   return (n:gsub(",.*$", ""):gsub(" %(.*%)$", ""))
 end
 local STOP = { tram = "the Deeprun Tram entrance in %s", ship = "the ship dock at %s", zeppelin = "the zeppelin tower at %s",

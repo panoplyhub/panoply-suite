@@ -1844,12 +1844,7 @@ L["When the step sets your home and you talk to its innkeeper, binds your Hearth
 L["Riding reminder"] = "Reit-Erinnerung"
 L["At level 40 and 60, if you have not learned riding yet, says the cost in chat (with any Honored discount) and points the arrow at your race's riding trainer when you can afford it. Warlocks and Alliance Paladins are sent to their free-mount quest NPC instead. Once per tier per character."] = "Auf Stufe 40 und 60 sagt es dir im Chat, wenn du das Reiten noch nicht gelernt hast, was es kostet (mit einem eventuellen Rabatt bei Wohlwollend) und richtet den Pfeil auf den Reitlehrer deines Volkes, wenn du es dir leisten kannst. Hexenmeister und Paladine der Allianz werden stattdessen zum NPC ihrer Quest für das kostenlose Reittier geschickt. Einmal pro Stufe und Charakter."
 L["Hide the game's quest tracker"] = "Quest-Tracker des Spiels ausblenden"
-L["Hides the game's tracker on the right of the screen, with its quests, achievements and professions, as Questie can. Not with the gamepad interface."] = "Blendet den Tracker des Spiels am rechten Bildschirmrand mit seinen Quests, Erfolgen und Berufen aus, wie es Questie kann. Nicht mit der Gamepad-Oberfläche."
--- PANOPLY CHANGE BEGIN (0.9.7 hotfix: no Questie text)
--- The text no longer names another add-on: the old line above is cleared and the reworded one used.
-L["Hides the game's tracker on the right of the screen, with its quests, achievements and professions, as Questie can. Not with the gamepad interface."] = nil
-L["Hides the game's tracker on the right of the screen, with its quests, achievements and professions, as some quest add-ons can. Not with the gamepad interface."] = "Blendet den Tracker des Spiels am rechten Bildschirmrand mit seinen Quests, Erfolgen und Berufen aus, wie es manche Quest-Add-ons können. Nicht mit der Gamepad-Oberfläche."
--- PANOPLY CHANGE END
+L["Hides the game's tracker on the right of the screen, with its quests, achievements and professions, as some quest add-ons can. Not with the gamepad interface."] = "Blendet den Tracker des Spiels am rechten Bildschirmrand mit seinen Quests, Erfolgen und Berufen aus, wie es manche Quest-Add-ons können. Nicht mit der Gamepad-Oberfläche." -- (PANOPLY SWAP dede-a)
 L["The item the current step uses, or a quest item it collects, glows in your bags (and in Baganator). An item a later step needs gets a lock, so you don't sell it."] = "Der Gegenstand, den der aktuelle Schritt benutzt, oder ein Questgegenstand, den er sammelt, leuchtet in deinen Taschen (auch in Baganator). Ein Gegenstand, den ein späterer Schritt braucht, bekommt ein Schloss, damit du ihn nicht verkaufst."
 L["Offer gear upgrades"] = "Ausrüstungs-Upgrades anbieten"
 L["When gear from a kill, a chest or a merchant is an upgrade for your spec (with Gear advice on), the guide window offers to put it on. Nothing goes on until you press Wear it; Not this one stops it asking about that item."] = "Wenn Ausrüstung aus einem Kill, einer Truhe oder von einem Händler ein Upgrade für deine Spezialisierung ist (bei eingeschalteter Ausrüstungsberatung), bietet das Guide-Fenster an, sie anzulegen. Nichts wird angelegt, bevor du „Anlegen“ drückst; „Nicht diesen“ verhindert, dass für diesen Gegenstand noch einmal gefragt wird."
@@ -2772,18 +2767,13 @@ L["No turn-in in this route"] = "Keine Abgabe auf dieser Route"
 L["Select a guide to see its turn-in plan"] = "Wähle einen Guide, um seinen Abgabeplan zu sehen"
 L["%s (optional)"] = "%s (optional)"
 
--- UI/QuestieTurnIns.lua
+-- UI/TrackerTurnIns.lua
 L["PanoplyGuide: %s"] = "PanoplyGuide: %s"
-L["Show planned turn-ins in Questie"] = "Geplante Abgaben in Questie zeigen"
-L["Completed quests in Questie's tracker show their PanoplyGuide turn-in step. Earlier, skipped and unplanned hand-ins are flagged."] = "Abgeschlossene Quests in Questies Tracker zeigen ihren PanoplyGuide-Abgabeschritt. Frühere, übersprungene und ungeplante Abgaben werden markiert."
--- PANOPLY CHANGE BEGIN (0.9.7 hotfix: no Questie text)
--- The settings section no longer names the other add-on: the two old lines above are cleared and the reworded
--- section title, label and help used.
-L["Show planned turn-ins in Questie"] = nil
-L["Completed quests in Questie's tracker show their PanoplyGuide turn-in step. Earlier, skipped and unplanned hand-ins are flagged."] = nil
+L["Show planned turn-ins in its tracker"] = "Geplante Abgaben in dessen Tracker zeigen" -- (PANOPLY SWAP dede-b)
+L["Completed quests in that add-on's tracker show their PanoplyGuide turn-in step. Earlier, skipped and unplanned hand-ins are flagged."] = "Abgeschlossene Quests im Tracker dieses Add-ons zeigen ihren PanoplyGuide-Abgabeschritt. Frühere, übersprungene und ungeplante Abgaben werden markiert." -- (PANOPLY SWAP dede-c)
+-- PANOPLY CHANGE BEGIN (0.9.7 hotfix: no other add-on named)
+-- The title of the settings section for that add-on's tracker (PanoplyGuide's own title named the add-on).
 L["Quest tracker add-on"] = "Quest-Tracker-Add-on"
-L["Show planned turn-ins in its tracker"] = "Geplante Abgaben in dessen Tracker zeigen"
-L["Completed quests in that add-on's tracker show their PanoplyGuide turn-in step. Earlier, skipped and unplanned hand-ins are flagged."] = "Abgeschlossene Quests im Tracker dieses Add-ons zeigen ihren PanoplyGuide-Abgabeschritt. Frühere, übersprungene und ungeplante Abgaben werden markiert."
 -- PANOPLY CHANGE END
 
 -- Talents/Builds.lua

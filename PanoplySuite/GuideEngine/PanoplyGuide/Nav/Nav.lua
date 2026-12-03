@@ -13,6 +13,11 @@ PanoplySuiteBundle.File("PanoplyGuide", "Nav/Nav.lua", function(...) -- PanoplyG
 -- forms, text, textDim, place, ink, shade; the ink washes), with a
 -- fallback palette only for when Theme is not loaded; on a light palette
 -- the text ones are the palette's paper, to read over the world.
+-- PANOPLY PATCH BEGIN (travel-clear, 0.9.9.8): this copy is changed by Panoply Suite (2026-11-29; see PanoplyGuide/PANOPLY-CHANGES.md)
+--
+-- Nav.ReleaseIf drops a named travel override even when a hold is the visible target.
+-- Everything else above is as PanoplyGuide's.
+-- PANOPLY PATCH END
 
 local ADDON, ns = ...
 local L = ns.L
@@ -434,6 +439,15 @@ end
 
 -- Drops the override only: the engine's waypoint (if any) is guided to again.
 -- No-op without an override.
+-- PANOPLY PATCH BEGIN (travel-clear, 0.9.9.8): drop this override even when a hold (corpse / Spirit Healer) is the visible target, so it cannot come back on Unhold
+function Nav.ReleaseIf(t)
+	if not t or override ~= t then return false end
+	override = nil
+	apply(true)
+	return true
+end
+
+-- PANOPLY PATCH END
 function Nav.ReleaseTarget()
 	if not override then return end
 	override = nil

@@ -1,5 +1,5 @@
--- Panoply Suite 0.9.5, phase 4A3: the shared alerts registry (docs/specs/page-redesigns-05-home-guide-map.md section 2).
--- Home's "Needs you", the nav dots and (phase 4I) Muster's alerts chip all read this one list; nothing works an alert out twice.
+-- The shared alerts registry.
+-- Home's "Needs you", the nav dots and Muster's alerts chip all read this one list; nothing works an alert out twice.
 --
 --   Panoply.Alerts:Publish{ id, severity = "act"|"info", icon, text, detail, target = { page, tab, state }, characterKey, kind }
 --   Panoply.Alerts:Clear(id)

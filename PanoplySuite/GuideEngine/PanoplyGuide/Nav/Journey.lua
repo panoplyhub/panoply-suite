@@ -53,6 +53,11 @@ PanoplySuiteBundle.File("PanoplyGuide", "Nav/Journey.lua", function(...) -- Jour
 -- Journey.Estimate(from, to, budgeted) -> seconds | nil[, "busy"] and
 -- Journey.PlanTo(map, x, y, label) are shared with Nav/Nearby.lua;
 -- Journey.IsTomTomTarget(target) with Nav/Bridges.lua.
+-- PANOPLY PATCH BEGIN (travel-clear, 0.9.9.8): this copy is changed by Panoply Suite (2026-11-29; see PanoplyGuide/PANOPLY-CHANGES.md)
+--
+-- API.Cancel drops our travel override even when a hold sits on top of it.
+-- Everything else above is as PanoplyGuide's.
+-- PANOPLY PATCH END
 
 local ADDON, ns = ...
 local Nav = ns.Nav
@@ -402,6 +407,18 @@ function API.Navigate(owner, map, x, y, title)
 end
 
 function API.Cancel(owner)
+	-- PANOPLY PATCH BEGIN (travel-clear, 0.9.9.8): drop our travel override even when a hold sits on top (GetTarget is then the hold)
+	-- The new body sits in a do-block so `return` is legal before the original body; deleting BEGIN-END restores that body.
+	do
+		if owned and owned.owner == owner then
+			local t = owned.target
+			owned = nil
+			if t and Nav.ReleaseIf then Nav.ReleaseIf(t) end
+			return true
+		end
+		return false
+	end
+	-- PANOPLY PATCH END
 	if not (owned and owned.owner == owner and Nav.GetTarget() == owned.target) then return false end
 	owned = nil
 	Nav.ReleaseTarget()

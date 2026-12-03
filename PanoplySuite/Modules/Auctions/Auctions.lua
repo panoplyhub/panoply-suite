@@ -1,28 +1,29 @@
--- Auctions module (SPEC 19.8): Panoply Suite's own auction house scanner.
+-- Auctions module: Panoply Suite's own auction house scanner.
 -- A rounded "Scan" button with a progress bar sits on the auction house window.
--- 0.6.1 (Blizzard add-on policy): every request to the auction house server comes from one
+-- Blizzard add-on policy: every request to the auction house server comes from one
 -- click by the player, one request per click. Nothing is ever asked for from a timer or an event.
 --   Classic Era: "Scan" asks for everything at once (QueryAuctionItems getAll) when the server
 --   allows it (about once per 15 minutes; a countdown shows otherwise). Otherwise the scan goes
 --   page by page: "Scan" asks for page 1, then "Next page" asks for the next one, one page per
 --   click, with "Page 3 of 12" above the bar.
---   Forever (modern API): "Scan" asks for C_AuctionHouse.ReplicateItems when allowed. 0.9.5 (item 14): during the
+--   Forever (modern API): "Scan" asks for C_AuctionHouse.ReplicateItems when allowed. During the
 --   15-minute wait there is no slow fallback any more (it was a browse plus up to 200 "Load more" clicks, about 15
---   minutes of clicking); the countdown and the age of the last scan show, and the click opens the shopping list, where
---   each item is one quick search. A client with browse queries only still scans by browse, one batch per click.
+--   minutes of clicking); the countdown and the age of the last scan show. The Scan tab rests during
+--   the wait (it no longer turns into a "Shopping" tab: the docked window's Buy tab has the shopping lists, each item one quick
+--   search). A client with browse queries only still scans by browse, one batch per click.
 -- Reading the answers (local data, no server request) runs on a time budget per frame (Auc.FRAME_MS), so the game
--- does not freeze. 0.9.5: auctions whose item the game has not loaded yet are read again as the game's item events
+-- does not freeze. Auctions whose item the game has not loaded yet are read again as the game's item events
 -- arrive (no fixed three retries), prices are saved first and the saved scan and vendor deals are worked out after
 -- them, an empty or much shorter answer than the last full scan is "server busy" (not saved, the wait does not
 -- restart), and the bar counts auctions read out of the total and ends with the time taken.
 -- The X stops a scan and keeps what was already read. Normal browsing
 -- records prices too. Data goes to PanoplySuiteAuctionDB per realm + faction (Panoply.Prices).
--- 0.7.3: "Auction window" (called "Trade" until 0.9.5) opens the Panoply Suite auctions window (Panel.lua; tabs in Shopping.lua, Cancelling.lua, History.lua;
--- the requests in Trade.lua). 0.7.4: Sell, Buy and Vendor are three tabs of the game's own window (Host.lua). The same rule holds there: one click, one
+-- "Auction window" (once called "Trade") opens the Panoply Suite auctions window (Panel.lua; tabs in Shopping.lua, Cancelling.lua, History.lua;
+-- the requests in Trade.lua). Sell, Buy and Vendor are three tabs of the game's own window (Host.lua). The same rule holds there: one click, one
 -- request. Setting "Slower scan" makes every scan page by page.
--- 0.7.4: the scan also keeps, for the Vendor tab, the auctions whose buyout is below what a vendor pays for the same
+-- The scan also keeps, for the Vendor tab, the auctions whose buyout is below what a vendor pays for the same
 -- items (Auc.deals; at most Auc.MAX_DEALS, the biggest profits, replaced by every scan). The saved price data is unchanged.
--- 0.9.9.7: the last scan's deals are saved too (PanoplySuiteAuctionDB.vendorDeals, a new key; Auc.SaveDeals / Auc.SavedDeals
+-- The last scan's deals are saved too (PanoplySuiteAuctionDB.vendorDeals, a new key; Auc.SaveDeals / Auc.SavedDeals
 -- below), so the Vendor tab still lists them after a reload or on another character. What is saved is the item, the count, the
 -- buyout and the vendor price, never an auction's position in the game's list (meaningless after a reload): a saved deal is
 -- shown, not bought (Vendor.lua refuses and asks for a new scan). Every scan also counts what it found (scan.stats: auctions
@@ -38,7 +39,7 @@ local Auc = Panoply.Modules:Register({
   defaults = { auctionAutoScan = false, auctionPassive = true, auctionSlowScan = false },
 })
 Panoply.Auctions = Auc
-Auc.FRAME_MS = 10          -- milliseconds of reading per frame (0.9.5; was a fixed 400 auctions per frame)
+Auc.FRAME_MS = 10          -- milliseconds of reading per frame (was a fixed 400 auctions per frame)
 Auc.CLOCK_EVERY = 25       -- auctions read between two looks at the clock
 Auc.ROWS_NOCLOCK = 400     -- auctions per frame on a client without debugprofilestop
 Auc.GETALL_COOLDOWN = 15 * 60
@@ -55,10 +56,10 @@ Auc.DEALS_KEEP = 6         -- realm-factions whose last deals are saved (the one
 Auc.listGen = 0            -- counts the requests that replace the game's auction list (a purchase by position is only valid within one)
 
 Auc.options = {
-  -- the saved key stays auctionAutoScan (0.5.3); since 0.6.1 it only reminds, it never scans
+  -- the saved key stays auctionAutoScan; it only reminds, it never scans
   { type = "check", key = "auctionAutoScan", label = "Tell me when a full scan is ready", tip = "When you open the auction house and a full scan is allowed (about once every 15 minutes), Panoply Suite says so. It never scans by itself: every request is one click on Scan or Next page." },
   { type = "check", key = "auctionPassive", label = "Remember prices while I browse", tip = "Pages you look at in the auction house update the prices too." },
-  -- 0.9.7 (WoW Forever only): WoW Forever always scans in one go (Auc:Start), so the row is not drawn there; the saved key stays
+  -- WoW Forever only: WoW Forever always scans in one go (Auc:Start), so the row is not drawn there; the saved key stays
   { type = "check", key = "auctionSlowScan", label = "Slower scan: one page per click", tip = "Scan page by page even when a full scan is allowed. Slower, but gentler on a connection that drops.",
     only = function() return not C.IsForever() end },
   { type = "button", label = "Forget old prices", tip = "Removes prices older than 30 days now (this also happens by itself).", func = function() local n = P.Prune() Panoply:Print(("Removed %d old prices."):format(n)) end },
@@ -76,10 +77,81 @@ function Auc.API()
 end
 function Auc.Frame() return _G.AuctionFrame or _G.AuctionHouseFrame end
 
--- Seconds until a full scan is allowed again (0 = now). Uses the server's answer when it has one.
-function Auc:FullScanWait()
+-- WoW Forever's full-scan wait is one wait for the whole account (warcraft.wiki.gg,
+-- API:C_AuctionHouse.ReplicateItems: "15 min account-wide throttle between each successful call"). The client names no function
+-- that says whether the wait is over (tests/clientapi/api_forever.txt), so the game's own readiness cannot be shown. Every full
+-- scan request also writes ONE account-wide time (PanoplySuiteAuctionDB.fullScanAccount = { t, who, key }, a new key; the old
+-- per-realm lastGetAll is still written and read, never renamed). A newer time from another character counts too, and the strip
+-- then says the game "may still be waiting" (we only know the scans this add-on saw). NOT CHECKED in the game (in-game check 6):
+-- the setting auctionScanWaitScope ("account" by default, "key" = only this realm + faction + ruleset, as before Phase 1).
+Auc.SCAN_WAIT_CHECKED = { forever = false }
+if Panoply.defaults.account.auctionScanWaitScope == nil then Panoply.defaults.account.auctionScanWaitScope = "account" end
+Auc.options[#Auc.options + 1] = { type = "choice", key = "auctionScanWaitScope", label = "Full scan wait (WoW Forever)",
+  values = { { "account", "One wait for the account" }, { "key", "One wait per character's house" } }, only = function() return C.IsForever() end,
+  tip = "Whether a full scan by one character makes your other characters wait too. Not checked in the game yet." }
+-- 1e: the auction house cut on WoW Forever (Prices.lua P.Cuts; in-game checks 4 and 5)
+Auc.options[#Auc.options + 1] = { type = "choice", key = "auctionForeverCuts", label = "Auction house cut (WoW Forever)",
+  values = { { "5-15", "5%, 15% at a neutral house" }, { "5-5", "5% everywhere" } }, only = function() return C.IsForever() end,
+  tip = "The share of a sale the auction house keeps, used for profits in tooltips and the profession window. Not checked in the game yet." }
+
+-- New key auctionOpenWithAH (account-wide): on (the default, as before), the docked window opens when you talk to an
+-- auctioneer; off, it waits for the "Auction window" tab above the game's window or /panoply ah. Classic Era with the tabs in the
+-- game's own row is not affected (nothing opens by itself there).
+if Panoply.defaults.account.auctionOpenWithAH == nil then Panoply.defaults.account.auctionOpenWithAH = true end
+Auc.options[#Auc.options + 1] = { type = "check", key = "auctionOpenWithAH", label = "Open the auction window with the auctioneer",
+  tip = "On: Panoply's auction window (Sell, Buy, History) opens when you talk to an auctioneer. Off: open it with the Auction window tab above the game's auction house, or /panoply ah." }
+function Auc.OpenWithAH() return not (Panoply.db and Panoply.db.auctionOpenWithAH == false) end
+-- /panoply ah: the same docked window, at the auction house only (nothing can be bought or sold anywhere else). Returns ok, why.
+function Auc:OpenWindow()
+  if not self.active then return false, "off" end
+  local f = Auc.Frame()
+  if not (self.open and f and f.IsShown and f:IsShown()) then return false, "closed" end
+  if not (self.Host and self.Host:Setup()) then return false, "closed" end
+  self.Host:Open()
+  self:UpdateButton()
+  return true
+end
+-- "Name-Realm" of this character (nil when the game cannot say)
+function Auc.Me()
+  local n = _G.UnitName and C.pc(_G.UnitName, "player")
+  if type(n) ~= "string" or n == "" then return nil end
+  return n .. "-" .. tostring(P.RealmName() or "")
+end
+-- the time of the last full scan request to count, and whether it was another character's
+function Auc.LastFullRequest()
   local r = P.Realm()
-  local left = math.max(0, Auc.GETALL_COOLDOWN - (now() - (r.lastGetAll or 0)))
+  local last = tonumber(r.lastGetAll) or 0
+  -- a new ruleset key (1f) starts empty: the old key's time still counts
+  local realms = P.DB().realms
+  local keys = P.ReadKeys(realms, P.Key())
+  for i = 2, #keys do   -- and the older keys of the same ruleset ("@hardcore", Blizzard's member names)
+    local old = realms[keys[i]]
+    local ot = type(old) == "table" and tonumber(old.lastGetAll) or 0
+    if ot > last then last = ot end
+  end
+  local other = false
+  if Auc.API() ~= "classic" and not (Panoply.db and Panoply.db.auctionScanWaitScope == "key") then
+    local a = P.DB().fullScanAccount
+    local at = type(a) == "table" and tonumber(a.t) or 0
+    if at > last then
+      last = at
+      local me = Auc.Me()
+      other = not (me and a.who == me)
+    end
+  end
+  return last, other
+end
+-- a full scan request went out: the realm's time and the account's
+function Auc.MarkFullRequest(t)
+  P.Realm().lastGetAll = t
+  P.DB().fullScanAccount = { t = t, who = Auc.Me(), key = P.Key() }
+end
+-- Seconds until a full scan is allowed again (0 = now), and (1d) whether that wait comes from another character's scan, so the game
+-- may differ. Uses the server's answer when it has one (Classic Era).
+function Auc:FullScanWait()
+  local last, other = Auc.LastFullRequest()
+  local left = math.max(0, Auc.GETALL_COOLDOWN - (now() - last))
+  self.waitOther = left > 0 and other or false
   if Auc.API() == "classic" and _G.CanSendAuctionQuery then
     local ok, can, canAll = pcall(CanSendAuctionQuery, "list")
     if ok then
@@ -87,7 +159,7 @@ function Auc:FullScanWait()
       return left > 0 and left or 60   -- the server says no but we don't know how long: say about a minute
     end
   end
-  return left
+  return left, self.waitOther
 end
 function Auc.FormatWait(s)
   s = math.max(0, math.floor(s))
@@ -109,7 +181,7 @@ local function add(seen, key, unit, qty)
 end
 Auc.Add = add
 
--- 0.7.4: what a vendor pays for this item (copper each), cached for the length of one scan; nil when the game does not
+-- What a vendor pays for this item (copper each), cached for the length of one scan; nil when the game does not
 -- know the item yet or the item cannot be sold to a vendor.
 local function vendorPrice(scan, itemID)
   local v = scan.vendor[itemID]
@@ -142,7 +214,7 @@ local function readOne(seen, info, link, scan, index)
   local count, buyout, itemID, hasAll = info[3], info[10], info[17], info[18]
   if hasAll == false or not itemID then return false end
   count = (count and count > 0) and count or 1
-  -- 0.7.4 (item F): the saved scan keeps every auction: stack, buyout, bid (the current bid, else the starting bid), seller, time left
+  -- The saved scan keeps every auction: stack, buyout, bid (the current bid, else the starting bid), seller, time left
   if scan and scan.rec then
     local bid = (type(info[11]) == "number" and info[11] > 0) and info[11] or info[8]
     scan.rec:Add(P.ItemKey(itemID, link), count, buyout, bid, info[14], Auc.Record.Band(scan.timeFn and index and scan.timeFn(index), scan.zeroBased))
@@ -200,6 +272,53 @@ function Auc.Clock()
   return nil
 end
 
+-- Seconds with a fraction, for the timing marks: GetTimePreciseSec when the client has it, else the millisecond clock, else GetTime.
+function Auc.Precise()
+  local f = _G.GetTimePreciseSec
+  if f then local ok, v = pcall(f) if ok and type(v) == "number" then return v end end
+  local ms = Auc.Clock()
+  if ms then return ms / 1000 end
+  return C.GetTime()
+end
+-- Scan timing marks (nothing about the scan's speed changes). A full scan
+-- marks five moments: the click, the server's answer arriving (REPLICATE_ITEM_LIST_UPDATE on Forever, the list on Classic), the
+-- end of the first reading pass, the end of the wait for items the game had not loaded, and the scan saved (FinishPost). The last
+-- Auc.TIMES_KEEP are saved in PanoplySuiteAuctionDB.scanTimes (a new key) and printed once the scan is saved.
+Auc.TIMES_KEEP = 10
+function Auc.Mark(scan, name)
+  if not scan then return end
+  scan.marks = scan.marks or {}
+  if scan.marks[name] == nil then scan.marks[name] = Auc.Precise() end
+end
+-- the marks as seconds between steps: server (click to answer), reading, items (the wait for the game's items), saving, total
+function Auc.MarkSpans(m)
+  if type(m) ~= "table" or not m.click then return nil end
+  local function d(a, b) return (m[a] and m[b]) and math.max(0, m[b] - m[a]) or nil end
+  return { server = d("click", "answer"), reading = d("answer", "read"), items = d("read", "loaded"), saving = d("loaded", "saved"),
+    total = d("click", "saved") }
+end
+function Auc.SaveMarks(scan, n)
+  local spans = Auc.MarkSpans(scan and scan.marks)
+  if not spans then return nil end
+  local db = P.DB()
+  if type(db.scanTimes) ~= "table" then db.scanTimes = {} end
+  local L = db.scanTimes
+  local function r(x) return x and math.floor(x * 1000 + 0.5) / 1000 or nil end
+  table.insert(L, 1, { t = now(), kind = scan.kind, auctions = scan.total or 0, items = n or 0, server = r(spans.server), reading = r(spans.reading),
+    loading = r(spans.items), saving = r(spans.saving), total = r(spans.total) })
+  while #L > Auc.TIMES_KEEP do table.remove(L) end
+  return spans
+end
+-- "server 41.2 s, reading 9.8 s, items 3.1 s, saving 2.0 s": only the steps that were measured
+function Auc.MarkWords(spans)
+  local out = {}
+  for _, k in ipairs({ { "server", "server" }, { "reading", "reading" }, { "items", "waiting for items" }, { "saving", "saving" } }) do
+    local v = spans[k[1]]
+    if v then out[#out + 1] = ("%s %.1f s"):format(k[2], v) end
+  end
+  return table.concat(out, ", ")
+end
+
 -- the auction house asks the game for an item it has not loaded yet (once per item and scan; a local request, not an
 -- auction house request)
 local function wantItem(scan, itemID)
@@ -209,10 +328,10 @@ local function wantItem(scan, itemID)
   if f then pcall(f, itemID) end
 end
 
--- 0.9.5 (item 14): one auction of a scan. Its price goes into scan.seen at once; what the saved scan and the Vendor tab
+-- One auction of a scan. Its price goes into scan.seen at once; what the saved scan and the Vendor tab
 -- need is kept in scan.rows and worked out after the prices are saved (postStep, from Commit). Returns false (and the item,
 -- when the game gave it) while the game has not loaded the auction's item: it is read again later (Auc:WaitItems).
--- 0.9.9.7: everything of the auction is worked out before any of it is kept, so an auction that cannot be read leaves nothing
+-- Everything of the auction is worked out before any of it is kept, so an auction that cannot be read leaves nothing
 -- half written behind (Auc:ReadPass counts it and goes on).
 function Auc:ReadRow(scan, getter, i)
   local info, link = getter(i)
@@ -222,7 +341,7 @@ function Auc:ReadRow(scan, getter, i)
   count = (count and count > 0) and count or 1
   local key = P.ItemKey(itemID, link)
   local listed = (buyout and buyout > 0) and true or false
-  -- 0.7.4 (item F): the saved scan keeps every auction: stack, buyout, bid (the current bid, else the starting bid), seller, time left
+  -- The saved scan keeps every auction: stack, buyout, bid (the current bid, else the starting bid), seller, time left
   local bid = (type(info[11]) == "number" and info[11] > 0) and info[11] or info[8]
   local band = Auc.Record and Auc.Record.Band(scan.timeFn and scan.timeFn(i), scan.zeroBased) or 0
   local rows = scan.rows
@@ -235,7 +354,7 @@ function Auc:ReadRow(scan, getter, i)
   return true
 end
 
--- 0.9.9.7: what one scan counted, for the Vendor tab, the chat line and the saved deals (Auc.deals.stats):
+-- What one scan counted, for the Vendor tab, the chat line and the saved deals (Auc.deals.stats):
 --   total     auctions the game said the house has (a full scan), read: auctions read, unread: skipped because the game had not
 --             loaded their item, errors: auctions that could not be read or worked out (error: the first reason, for a report)
 --   below     auctions with a buyout below the vendor price (before the cap of Auc.MAX_DEALS), own: yours among those (never listed)
@@ -264,7 +383,7 @@ function Auc:ReadPass(first, last, only, getter, done, quiet)
     while pos <= stop do
       local i = only and only[pos] or pos
       pos = pos + 1
-      -- 0.9.9.7: one auction the game answers oddly for is counted and passed over; it no longer stops the reading for good
+      -- One auction the game answers oddly for is counted and passed over; it no longer stops the reading for good
       local fine, ok, id = pcall(self.ReadRow, self, scan, getter, i)
       if not fine then countError(scan, "read", ok)
       elseif ok then scan.ok = scan.ok + 1 else local w = #waiting + 1 waiting[w], ids[w] = i, id end
@@ -354,8 +473,8 @@ function Auc:OnItemLoaded(id)
   if L and L.onItem then L.onItem(tonumber(id)) end
 end
 
--- 0.7.4: what a vendor pays for this item (copper each), cached for the length of one scan; nil when the game does not
--- know the item or the item cannot be sold to a vendor. 0.9.5: asked after the prices are saved, when the items are loaded.
+-- What a vendor pays for this item (copper each), cached for the length of one scan; nil when the game does not
+-- know the item or the item cannot be sold to a vendor. Asked after the prices are saved, when the items are loaded.
 local function vendorAt(cache, itemID)
   local v = cache[itemID]
   if v == nil then
@@ -366,10 +485,10 @@ local function vendorAt(cache, itemID)
   return v or nil
 end
 
--- 0.9.5 (item 14): after the prices are saved, the rest of the scan: every auction into the saved scan (Record.lua) and the
+-- After the prices are saved, the rest of the scan: every auction into the saved scan (Record.lua) and the
 -- auctions below the vendor price into the Vendor tab's list. Small scans do it at once; big ones on the time budget.
--- 0.9.9.7: one auction of that work. Counted in scan.stats; an auction that fails here is passed over (postStep), where
--- until 0.9.9.6 the first failure ended the work and the rest of the scan was neither saved nor looked at for deals.
+-- One auction of that work. Counted in scan.stats; an auction that fails here is passed over (postStep), where
+-- before, the first failure ended the work and the rest of the scan was neither saved nor looked at for deals.
 local function postRow(job, n)
   local scan = job.scan
   local rows, st = scan.rows, scan.stats
@@ -413,7 +532,7 @@ local function postStep(job, budget)
 end
 
 -------------------------------------------------------------------------------
--- 0.9.9.7: the last scan's vendor deals, saved (a NEW key of PanoplySuiteAuctionDB; nothing that was saved before is touched):
+-- The last scan's vendor deals, saved (a NEW key of PanoplySuiteAuctionDB; nothing that was saved before is touched):
 --   vendorDeals[realm-faction] = { v = 1, t, kind, full, items, capped, rows = { "itemKey,count,buyout,vendor", ... },
 --                                  total, read, unread, errors, below, own, noVendor, bidOnly, kept, error }
 -- rows: best profit first, at most Auc.MAX_DEALS, the ones not bought since; the numbers are the scan's counts (newStats above).
@@ -426,9 +545,13 @@ function Auc.SaveDeals(deals, key)
   key = key or deals.key or P.Key()
   deals.key = key
   local rows = {}
+  -- Whole numbers by P.Dec (the game's "%d" stops above 2,147,483,647), and a row that cannot be written is passed over:
+  -- the rest are saved
+  local dec = P.Dec
   for _, d in ipairs(deals.rows) do
     if not d.bought and d.key ~= nil and type(d.count) == "number" and type(d.buyout) == "number" and type(d.vendor) == "number" then
-      rows[#rows + 1] = ("%s,%d,%d,%d"):format(tostring(d.key), math.floor(d.count), math.floor(d.buyout), math.floor(d.vendor))
+      local ok, s = pcall(function() return tostring(d.key) .. "," .. dec(math.floor(d.count)) .. "," .. dec(math.floor(d.buyout)) .. "," .. dec(math.floor(d.vendor)) end)
+      if ok then rows[#rows + 1] = s end
     end
   end
   local rec = { v = 1, t = deals.t, kind = deals.kind, full = deals.full and true or false, items = deals.items, capped = deals.capped and true or nil, rows = rows }
@@ -512,13 +635,23 @@ function Auc:FinishPost(job)
   if self.post ~= job then return end
   self.post = nil
   local scan, full, t, n = job.scan, job.full, job.t, job.n
-  -- 0.7.4 (item F): the scan itself is saved too (Record.lua): a partial one never replaces a full one younger than 24 hours
+  -- The scan itself is saved too (Record.lua): a partial one never replaces a full one younger than 24 hours
   if scan.rec and Auc.Record then
     local saved, why = Auc.Record.FinishScan(scan, full, t)
     if why == "kept" then
       local old = Auc.Record.Snap()
       Panoply:Print(("Your saved scan is still the full one from %s: a partial scan never replaces a full scan younger than a day."):format(Auc.Record.Ago(t - (old and old.t or t))))
     end
+  end
+  -- 0.9.9.8 Sell search: a FULL scan keeps the single auctions of the items in your bags for the Sell card (Record.lua R.KeepBagRows,
+  -- memory only), until a live search of the item answers. Never raises: the scan is saved already.
+  if full and scan.kind ~= "browse" and scan.rec and Auc.Record and Auc.Record.KeepBagRows and Auc.Trade and Auc.Trade.BagItems then
+    local kok, kerr = pcall(function()
+      local ids = {}
+      for _, it in ipairs(Auc.Trade.BagItems()) do ids[it.id] = true end
+      Auc.Record.KeepBagRows(scan.rec, t, ids, C.Readable(C.pc(_G.UnitName, "player")))
+    end)
+    if not kok then Panoply:Debug("auctions: keeping the bag items' auctions", kerr) end
   end
   if scan.deals then
     table.sort(scan.deals, function(a, b) if a.profit ~= b.profit then return a.profit > b.profit end return (a.index or 0) < (b.index or 0) end)
@@ -534,12 +667,19 @@ function Auc:FinishPost(job)
     for _, d in ipairs(scan.deals) do if d.profit < hide then st.hidden = st.hidden + 1 end end
     self.deals = { t = t, rows = scan.deals, kind = scan.kind, items = n, full = full and true or false, capped = cut, gen = Auc.listGen, stats = st }
     self.lastStats = st
-    -- 0.9.9.7: saved, so the Vendor tab still has them after a reload (never raises: the prices and the scan are saved already)
+    -- Saved, so the Vendor tab still has them after a reload (never raises: the prices and the scan are saved already)
     local sok, serr = pcall(Auc.SaveDeals, self.deals)
     if not sok then Panoply:Debug("auctions: saving the vendor deals", serr) end
     if job.chat then Panoply:Print(Auc.DealWords(st, hide)) end
   end
   scan.rows = nil
+  -- timing mark 5: the scan is saved; a full scan's marks are kept (the last Auc.TIMES_KEEP) and said once
+  Auc.Mark(scan, "saved")
+  if full and (scan.kind == "replicate" or scan.kind == "full") then
+    local mok, spans = pcall(Auc.SaveMarks, scan, n)
+    if not mok then Panoply:Debug("auctions: saving the scan's timing", spans)
+    elseif spans and spans.total then Panoply:Print(("Scan timing: %s (%.1f s in all)."):format(Auc.MarkWords(spans), spans.total)) end
+  end
   if self.ui then
     self.ui.bar:SetProgress(1, job.label)
     C.After(4, function() if self.ui and not self.scan and not self.post then self.ui.bar:Hide() end end)
@@ -562,10 +702,17 @@ function Auc:Commit(full, label)
   local t = now()
   local n = 0
   -- the prices first: whatever happens after this, they are saved
-  for key, s in pairs(scan.seen) do P.Record(key, s[1], s[2], t, r) n = n + 1 end
+  -- One item whose price cannot be saved is counted and passed over; every other price is saved
+  for key, s in pairs(scan.seen) do
+    local ok, err = pcall(P.Record, key, s[1], s[2], t, r)
+    if not ok then countError(scan, "saving a price", err) end
+    n = n + 1
+  end
+  -- the kind of house these prices came from (a new field; Prices.lua P.AHCut uses its cut)
+  r.house = P.OpenHouse and P.OpenHouse() or nil
   if full then
     r.lastScan = t
-    -- 0.9.5: how many auctions the last full scan had (a much shorter answer later is a busy server's: Auc:ServerBusy)
+    -- How many auctions the last full scan had (a much shorter answer later is a busy server's: Auc:ServerBusy)
     if (scan.kind == "replicate" or scan.kind == "full") and (scan.total or 0) > 0 then r.lastFullCount = scan.total end
   end
   local secs = t - (scan.started or t)
@@ -576,7 +723,7 @@ function Auc:Commit(full, label)
       local miss = scan.unread or 0
       Panoply:Print(("Auction scan done: %s items from %s auctions in %s."):format(Auc.Commas(n), Auc.Commas(scan.total or 0), Auc.Duration(secs))
         .. (miss == 1 and " 1 auction was skipped: the game had not loaded its item." or miss > 1 and (" %s auctions were skipped: the game had not loaded their items."):format(Auc.Commas(miss)) or ""))
-      -- 0.9.9.7: WoW Forever's full scan also says what it found for the Vendor tab, once the deals are worked out (FinishPost)
+      -- WoW Forever's full scan also says what it found for the Vendor tab, once the deals are worked out (FinishPost)
       chat = scan.kind == "replicate"
     end
   end
@@ -619,12 +766,13 @@ function Auc:Cancel(text)
   Panoply:Fire("AUCTION_SCAN_DONE", 0, false)
 end
 
--- 0.9.5 (item 14): the server answered a full scan with nothing, with far fewer auctions than the last full scan, or not at
+-- The server answered a full scan with nothing, with far fewer auctions than the last full scan, or not at
 -- all. That is a busy server, not the auction house: nothing is saved and the 15-minute wait does not start (the time of
 -- the last full request goes back to what it was). The same short answer twice in a row is believed (the house did shrink).
 function Auc:ServerBusy(scan, n, last)
   if self.scan ~= scan then return end
   P.Realm().lastGetAll = scan.prevGetAll or 0
+  if scan.kind == "replicate" then P.DB().fullScanAccount = scan.prevAccount end   -- 1d: the account's time goes back too
   self.lastShort = n
   self:Cancel("Server busy: try again shortly")
   local why = n == 0 and "no auctions" or ("%s auctions (the last full scan had %s)"):format(Auc.Commas(n), Auc.Commas(last))
@@ -641,7 +789,7 @@ local function looksBusy(self, n)
   return false, last
 end
 
--- 0.6.1: the X (and closing the auction house) stops a scan but keeps the pages already read,
+-- The X (and closing the auction house) stops a scan but keeps the pages already read,
 -- so a page-by-page scan that stops half way still updates those prices.
 function Auc:Stop()
   local scan = self.scan
@@ -659,9 +807,18 @@ end
 -- Auc:OnButton runs inside the button's OnClick and marks that one click as unused. The first
 -- request uses it up; anything else (a timer, an event, a second request in the same click)
 -- is refused here, so a bug can never turn into an automatic scan.
+-- Post, confirm post, bid, cancel and starting a purchase need a REAL click: never from a timer,
+-- a game event or a click token minted there. Panoply:Dispatch (game events) and C.After (timers) count how deep the code is
+-- inside one of them (Panoply.InCallback); a request of these kinds made there is refused even when a click token is present.
+Auc.CLICK_ONLY = { post = true, cancel = true, buy = true, quote = true }
 function Auc:Request(what, fn, ...)
   if not self.click or self.click.used then
     Panoply:Debug("auctions: refused a request without a click:", what)
+    self.refused = (self.refused or 0) + 1
+    return false
+  end
+  if Auc.CLICK_ONLY[what] and Panoply.InCallback and Panoply.InCallback() then
+    Panoply:Debug("auctions: refused a request from a timer or an event:", what)
     self.refused = (self.refused or 0) + 1
     return false
   end
@@ -671,11 +828,31 @@ function Auc:Request(what, fn, ...)
   if what == "search" or what == "getAll" or what == "replicate" or what == "browse" or what == "more" or tostring(what):find("^page ") then
     Auc.listGen = Auc.listGen + 1
   end
-  -- 0.7.3.1: the call's own first answer comes back too (Era PostAuction answers false when the game holds
+  -- The call's own first answer comes back too (Era PostAuction answers false when the game holds
   -- the post for the player to confirm)
   local ok, res = pcall(fn, ...)
   if not ok then Panoply:Debug("auctions: request failed", what, res) res = nil end
   self.requests = (self.requests or 0) + 1
+  return ok, res
+end
+
+-- The Sell card's listings search (the one search a selection of a Sell list row starts, and the next page when its list scrolls).
+-- Only the two search kinds below pass; anything
+-- else (a post, a cancel, a purchase, a scan) is refused here and must go through Auc:Request. The caller has already asked the
+-- game's own ready check (Trade.lua T.CanSend); that check is the only pacing.
+Auc.ASK_KINDS = { sellsearch = true, sellmore = true }
+function Auc:Ask(what, fn, ...)
+  if not Auc.ASK_KINDS[what] then
+    Panoply:Debug("auctions: Ask refused a request that is not a search:", what)
+    self.refused = (self.refused or 0) + 1
+    return false
+  end
+  if type(fn) ~= "function" then return false end
+  -- Classic: a search replaces the game's one auction list, so earlier positions in it mean nothing now
+  if Auc.API() == "classic" then Auc.listGen = Auc.listGen + 1 end
+  local ok, res = pcall(fn, ...)
+  if not ok then Panoply:Debug("auctions: search failed", what, res) end
+  self.asks = (self.asks or 0) + 1
   return ok, res
 end
 
@@ -696,15 +873,17 @@ function Auc:Start(force)
   if not self.click or self.click.used then return false, "needs a click" end
   if self.Trade and self.Trade.pending then return false, "busy" end      -- a search is waiting for its answer
   local wait = self:FullScanWait()
-  -- 0.9.5 (item 14): Forever scans in one go or not at all. During the wait nothing is asked for (the old browse plus up to
-  -- 200 "Load more" clicks took about 15 minutes): the click opens the shopping list instead (Auc:OnButton)
+  -- Forever scans in one go or not at all. During the wait nothing is asked for (the old browse plus up to
+  -- 200 "Load more" clicks took about 15 minutes); the Scan tab rests until the wait is over
   if api == "replicate" and wait > 0 then return false, "wait" end
   if Panoply.db and Panoply.db.auctionSlowScan and api == "classic" then force = force or "paged" end
   if self.post then self:FlushPost() end
   local r = P.Realm()
   self.scan = { seen = {}, rows = { n = 0, key = {}, cnt = {}, bo = {}, bid = {}, own = {}, band = {}, idx = {}, link = {}, gen = {} },
-    asked = {}, read = 0, ok = 0, total = 0, page = -1, pages = nil, started = now(), state = "asking", deals = {}, vendor = {}, stats = newStats(), prevGetAll = r.lastGetAll }
+    asked = {}, read = 0, ok = 0, total = 0, page = -1, pages = nil, started = now(), state = "asking", deals = {}, vendor = {}, stats = newStats(), prevGetAll = r.lastGetAll,
+    prevAccount = P.DB().fullScanAccount }
   local scan = self.scan
+  Auc.Mark(scan, "click")              -- timing mark 1: the click (marks only)
   local sent
   if api == "classic" then
     if wait <= 0 and force ~= "paged" then
@@ -718,7 +897,7 @@ function Auc:Start(force)
   elseif api == "replicate" then
     scan.kind = "replicate"
     sent = self:Request("replicate", _G.C_AuctionHouse.ReplicateItems)
-    if sent then r.lastGetAll = now() end
+    if sent then Auc.MarkFullRequest(now()) end   -- 1d: this realm's time and the account's
   else
     scan.kind = "browse"
     scan.waiting = true
@@ -785,6 +964,7 @@ function Auc:OnListUpdate()
   if scan.kind == "full" then
     if scan.reading then return end
     scan.reading, scan.state = true, "reading"
+    Auc.Mark(scan, "answer")           -- timing mark 2: the server's answer arrived
     scan.timeFn = classicTime
     local batch = C.pc(_G.GetNumAuctionItems, "list") or 0
     local busy, last = looksBusy(self, batch)
@@ -793,7 +973,8 @@ function Auc:OnListUpdate()
     scan.total = batch
     self:UpdateButton()
     self:ReadPass(1, batch, nil, classicInfo, function(waiting, ids)
-      self:WaitItems(waiting, ids, classicInfo, function() self:Commit(true) end)
+      Auc.Mark(scan, "read")           -- timing mark 3: the first reading pass is done
+      self:WaitItems(waiting, ids, classicInfo, function() Auc.Mark(scan, "loaded") self:Commit(true) end)
     end)
   elseif scan.kind == "paged" and scan.waiting then
     scan.waiting, scan.state = false, "reading"
@@ -827,11 +1008,12 @@ function Auc:OnReplicate()
   local scan = self.scan
   if not scan or scan.kind ~= "replicate" or scan.reading then return end
   scan.reading, scan.state = true, "reading"
+  Auc.Mark(scan, "answer")             -- timing mark 2: REPLICATE_ITEM_LIST_UPDATE arrived (the server's wait ends here)
   local CAH = _G.C_AuctionHouse
   -- the time left of a replicate row, when the client has it (the band is counted from 0 there: UNVERIFIED)
   if CAH.GetReplicateItemTimeLeft then scan.timeFn, scan.zeroBased = function(i) return C.pc(CAH.GetReplicateItemTimeLeft, i) end, true end
   local n = C.pc(CAH.GetNumReplicateItems) or 0
-  -- 0.9.5 (item 14): an empty or much too short answer is a busy server's (not saved, the wait does not restart)
+  -- An empty or much too short answer is a busy server's (not saved, the wait does not restart)
   local busy, last = looksBusy(self, n)
   if busy then return self:ServerBusy(scan, n, last) end
   self.lastShort = nil
@@ -839,7 +1021,8 @@ function Auc:OnReplicate()
   self:UpdateButton()
   -- replicate indexes start at 0
   self:ReadPass(0, n - 1, nil, replicateInfo, function(waiting, ids)
-    self:WaitItems(waiting, ids, replicateInfo, function() self:Commit(true) end)
+    Auc.Mark(scan, "read")             -- timing mark 3: the first reading pass is done (Auc.FRAME_MS a frame)
+    self:WaitItems(waiting, ids, replicateInfo, function() Auc.Mark(scan, "loaded") self:Commit(true) end)   -- mark 4: items loaded
   end)
 end
 
@@ -921,10 +1104,10 @@ end
 -------------------------------------------------------------------------------
 -- UI on the auction house window
 -------------------------------------------------------------------------------
--- 0.9.5 (item 13): Scan and Auction window are real tabs hung from the TOP edge of the game's auction window, drawn like
+-- Scan and Auction window are real tabs hung from the TOP edge of the game's auction window, drawn like
 -- Panoply's bottom tabs (Host.lua) and outside the window, so nothing of the game's (Filter, Search, the close X) sits on
--- them or over them. In 0.9.4 they were slim buttons inside the window's header, where Forever's own header drew over them
--- (2026-11-15: "only a faint outline"). Right to left: Scan, Auction window, then a status plate with the countdown or
+-- them or over them. They were once slim buttons inside the window's header, where Forever's own header drew over them.
+-- Right to left: Scan, Auction window, then a status plate with the countdown or
 -- "Asking...", and while a scan runs its progress bar and stop button.
 -- When the window sits so high that the tabs would leave the screen, the strip hangs down from the same edge instead, inside the
 -- window's header (its right end holds only the close X, which the strip stays clear of).
@@ -933,9 +1116,11 @@ Auc.BUTTON_W = 104          -- the Scan tab's smallest width
 Auc.TAB_H = 30              -- the bottom tabs' height (Skin.Tab)
 Auc.STRIP_RIGHT = 40        -- the strip's right end, in from the window's right edge: clear of the close X
 Auc.BAR_W = 212             -- room for "160,990 of 160,990 auctions" and "Server busy: try again shortly" above it at 1.3x text
-Auc.SCAN_LABELS = { "Scan", "Next page", "Load more", "Shopping" }
+-- No "Shopping" label any more (it opened the Buy tab's shopping lists, which the docked window, open
+-- with the auction house, already shows as a tab)
+Auc.SCAN_LABELS = { "Scan", "Next page", "Load more" }
 Auc.SCAN_TIP = "Each click asks the auction house once. A full scan is allowed about once every 15 minutes; otherwise click Scan for page 1, then Next page for each page after it."
-Auc.SCAN_TIP_FOREVER = "Each click asks the auction house once. A full scan is allowed about once every 15 minutes and is read in about a minute; while you wait, this opens your shopping list for quick searches."
+Auc.SCAN_TIP_FOREVER = "Each click asks the auction house once. A full scan is allowed about once every 15 minutes and is read in about a minute; while you wait, the Buy tab's shopping lists search one item per click."
 function Auc.ScanTip() return Auc.API() == "replicate" and Auc.SCAN_TIP_FOREVER or Auc.SCAN_TIP end
 
 -- One tab of the strip: Skin.Tab with the bottom tabs' brass dot, plus a pressed look and a resting (disabled) look.
@@ -987,10 +1172,16 @@ function Auc:BuildUI()
   if ui.SetFrameLevel and host.GetFrameLevel then ui:SetFrameLevel((C.pc(host.GetFrameLevel, host) or 1) + 50) end
   local b = topTab(ui, "Scan", function() Auc:OnButton() end, "Scan the auction house", Auc.SCAN_TIP)
   b:SetPoint("BOTTOMRIGHT", ui, "BOTTOMRIGHT", 0, 0)
-  -- 0.7.3: this opens the Auction window (shopping, cancelling, history; 0.7.4: selling moved to the Sell tab). 0.9.5: called
+  -- The tab rests during Forever's wait, so a click first reads the wait as it is now (the one-second ticker may
+  -- not have caught up), then does what the fresh look says
+  local click = b:GetScript("OnClick")
+  b:SetScript("OnClick", function(self, button) Auc:UpdateButton() click(self, button) end)
+  -- This opens the Auction window (shopping, cancelling, history; selling moved to the Sell tab). Called
   -- "Auction window", not "Trade" (in WoW, Trade is the player-to-player window). Its tab is lit while that window is open.
-  local tb = topTab(ui, "Auction window", function() if Auc.Panel then Auc.Panel:Toggle() end Auc:UpdateButton() end, "Auction window",
-    "Shopping lists, cancelling undercut auctions and price history. Selling, buying and vendor deals are the three Panoply Suite tabs of this window. Every search, post, cancel and purchase is one click.")
+  -- It shows or hides the ONE docked window (Host.lua: Sell, Buy, History). On Era, where those three tabs sit in the game's
+  -- own tab row, it is not shown (the tabs are the way in).
+  local tb = topTab(ui, "Auction window", function() if Auc.Host then Auc.Host:Toggle() end Auc:UpdateButton() end, "Auction window",
+    "Shows or hides the auction window docked beside this one: Sell (with My auctions), Buy (with shopping lists and Flip to vendor) and History. Every search, post, cancel and purchase is one click.")
   tb:SetPoint("BOTTOMRIGHT", b, "BOTTOMLEFT", -4, 0)
   -- the status plate: the countdown or "Asking...", and while a scan runs the stop button and progress bar
   local plate = CreateFrame("Frame", nil, ui)
@@ -1000,7 +1191,7 @@ function Auc:BuildUI()
   plate:SetPoint("BOTTOMRIGHT", tb, "BOTTOMLEFT", -4, 0)
   local wait = Skin.Text(plate, 10, Skin.colors.tabIdle or Skin.colors.text)
   if wait.SetWordWrap then wait:SetWordWrap(false) end
-  -- 0.6.0: a thin bar low in the plate, its label above it (never on the fill)
+  -- A thin bar low in the plate, its label above it (never on the fill)
   local bar = Skin.Bar(plate, 6)
   bar:SetWidth(Auc.BAR_W); bar.panoplyWidth = Auc.BAR_W
   bar:Hide()
@@ -1052,6 +1243,9 @@ function Auc:LayoutStrip()
   b.label:SetText(cur)
   b:SetWidth(sw)
   tb:SetWidth(math.max(124, tb:NeedWidth()))
+  local tbOn = not (Auc.Host and Auc.Host.mode == "embedded")     -- Era's tabs are in the game's own row
+  if tbOn then tb:Show() else tb:Hide() end
+  plate:ClearAllPoints(); plate:SetPoint("BOTTOMRIGHT", tbOn and tb or b, "BOTTOMLEFT", -4, 0)
   local hasText = (wait:GetText() or "") ~= ""
   local barOn, xOn = bar:IsShown(), x:IsShown()
   local off = 10                       -- laid out right to left, from the plate's right edge
@@ -1075,7 +1269,7 @@ function Auc:LayoutStrip()
   -- inside the window's header (no room above it) the plate shows only while a scan runs, so it covers the header's title only
   -- then; the countdown is also in the Scan tab's tooltip
   if (hasText and ui.above ~= false) or barOn or xOn then plate:Show() else plate:Hide() end
-  ui:SetWidth(sw + 4 + tb:GetWidth() + 4 + w)
+  ui:SetWidth(sw + 4 + (tbOn and (tb:GetWidth() + 4) or 0) + w)
 end
 
 -- The button's click: exactly one server request at most (Start, Next page or Load more).
@@ -1084,8 +1278,7 @@ function Auc:OnButton()
   local ok, err = pcall(function()
     local scan = self.scan
     if not scan then
-      local ok, why = self:Start()
-      if not ok and why == "wait" then self:QuickSearch() end
+      self:Start()                     -- during Forever's wait it asks for nothing (the tab rests)
     elseif scan.state == "ready" then self:Next() end
     -- asking / reading: the button is greyed out and does nothing
   end)
@@ -1093,22 +1286,20 @@ function Auc:OnButton()
   if not ok then Panoply:Debug("auctions: click", err) end
 end
 
--- 0.9.5 (item 14): Forever during the 15-minute wait: the Auction window opens on the shopping list, where each item on the
--- list is one quick search (one click, one request: Shopping.lua). Nothing is asked for from here.
-function Auc:QuickSearch()
-  local Panel = Auc.Panel
-  if not Panel then return false end
-  Panel:Show()
-  if Panel.Select then Panel:Select("shopping") end
-  self:UpdateButton()
-  return true
-end
 -- Forever's wait, in words: "Full scan in 9:00 · last 6 min ago" (the strip) and a sentence for the tooltip
 function Auc:WaitWords(w)
+  -- 1d: the wait comes from another character's full scan on this account: the game may still be waiting (in-game check 6)
+  if self.waitOther then
+    local at = Auc.LastFullRequest()
+    local short = "May still be waiting: " .. Auc.FormatWait(w)
+    local long = ("Another character on this account asked for a full scan %s. The game allows one full scan every 15 minutes for the whole account, so it may still be waiting for about %s (not yet checked on WoW Forever). Meanwhile the Buy tab's shopping lists search one item per click.")
+      :format(Auc.Record and Auc.Record.Ago(now() - at) or Auc.ShortAgo(now() - at), Auc.FormatWait(w))
+    return short, long
+  end
   local last = tonumber(P.Realm().lastScan) or 0
   local ago = last > 0 and Auc.ShortAgo(now() - last) or nil
   local short = "Full scan in " .. Auc.FormatWait(w) .. (ago and (" · last " .. ago) or "")
-  local long = ("A full scan is allowed again in %s. %s Meanwhile this opens your shopping list: each item on it is one quick search.")
+  local long = ("A full scan is allowed again in %s. %s Meanwhile the Buy tab's shopping lists search one item per click.")
     :format(Auc.FormatWait(w), ago and ("Your last full scan was " .. (Auc.Record and Auc.Record.Ago(now() - last) or ago) .. ".") or "There is no full scan on this realm yet.")
   return short, long
 end
@@ -1125,7 +1316,8 @@ function Auc:UpdateButton()
     hint = w > 0 and ("Full scan in " .. Auc.FormatWait(w))
       or (Panoply.db and Panoply.db.auctionAutoScan and "Full scan ready: click Scan" or "Full scan ready")
     if w > 0 and Auc.API() == "replicate" then
-      label = "Shopping"
+      -- The tab rests (it says why in its tooltip); the shopping lists are the Buy tab's
+      enabled = false
       hint, waitTip = self:WaitWords(w)
     end
     ui.cancel:Hide()
@@ -1150,7 +1342,7 @@ function Auc:UpdateButton()
   ui.wait:SetText(hint)
   b.tipBody = waitTip and (hint .. "\n\n" .. waitTip) or ((hint and hint ~= "") and (hint .. "\n\n" .. Auc.ScanTip()) or Auc.ScanTip())
   -- the Auction window tab is lit while that window is open (its own close button included)
-  local pf = Auc.Panel and Auc.Panel.frame
+  local pf = Auc.Host and Auc.Host.mode == "window" and Auc.Host.shell
   if pf and not pf.panoplyAucTab and pf.HookScript then
     pf.panoplyAucTab = true
     pf:HookScript("OnShow", function() Auc:UpdateButton() end)
@@ -1164,12 +1356,17 @@ function Auc:OnShow()
   self:DetectNeutral()
   self:BuildUI()
   if self.ui then self:PlaceUI() self.ui:Show() self:UpdateButton() end
-  if self.Host and self.Host:Setup() then self.Host:SetEnabled(true) end      -- 0.7.4: the three Panoply Suite tabs
+  if self.Host and self.Host:Setup() then
+    self.Host:SetEnabled(true)                                                -- Era: the three tabs in the game's row
+    -- The docked window opens with the auction house; unless "Open the auction window with the auctioneer" is off
+    if self.Host.mode == "window" and Auc.OpenWithAH() then self.Host:Open() end
+    self:UpdateButton()
+  end
   if not self.ticker then
     -- only refreshes the button text (countdown, "server busy"); it never sends anything
     self.ticker = C.NewTicker(1, function() if Auc.ui and Auc.ui:IsShown() and (not Auc.scan or Auc.scan.state == "ready") then Auc:UpdateButton() end end)
   end
-  -- 0.6.1: the old "scan automatically" option now only points at the button
+  -- The old "scan automatically" option now only points at the button
   if Panoply.db and Panoply.db.auctionAutoScan and not self.scan and self:FullScanWait() <= 0 then
     Panoply:Print("A full auction scan is ready: click Scan on the auction house window.")
   end
@@ -1189,7 +1386,7 @@ Auc:On("AUCTION_ITEM_LIST_UPDATE", function() Auc:OnListUpdate() end)
 Auc:On("REPLICATE_ITEM_LIST_UPDATE", function() Auc:OnReplicate() end)
 Auc:On("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", function() Auc:OnBrowse() end)
 Auc:On("AUCTION_HOUSE_BROWSE_RESULTS_ADDED", function() Auc:OnBrowse() end)
--- 0.9.5 (item 14): an item the game loaded: a scan waiting for it reads its auctions again (Panoply:On, so Record.lua's own
+-- An item the game loaded: a scan waiting for it reads its auctions again (Panoply:On, so Record.lua's own
 -- GET_ITEM_INFO_RECEIVED handler stays as it is)
 Panoply:On("GET_ITEM_INFO_RECEIVED", function(_, id) Auc:OnItemLoaded(id) end)
 Panoply:On("ITEM_DATA_LOAD_RESULT", function(_, id) Auc:OnItemLoaded(id) end)
@@ -1199,7 +1396,6 @@ function Auc:Disable()
   if self.scan then self:Cancel() end
   if self.post then self:FlushPost() end
   if self.ui then self.ui:Hide() end
-  if self.Panel then self.Panel:Hide() end
   if self.Host then self.Host:SetEnabled(false) end
   if self.Trade then self.Trade.pending = nil end
 end

@@ -1116,12 +1116,7 @@ L["When the step sets your home and you talk to its innkeeper, binds your Hearth
 L["Riding reminder"] = "탈것 타기 알림"
 L["At level 40 and 60, if you have not learned riding yet, says the cost in chat (with any Honored discount) and points the arrow at your race's riding trainer when you can afford it. Warlocks and Alliance Paladins are sent to their free-mount quest NPC instead. Once per tier per character."] = "레벨 40과 60에 아직 탈것 타기를 배우지 않았다면 채팅창에 비용을 알려 주고(존경 할인 포함), 비용을 낼 수 있으면 화살표가 종족의 탈것 타기 상급자를 가리킵니다. 흑마법사와 얼라이언스 성기사는 대신 무료 탈것 퀘스트 NPC로 안내됩니다. 캐릭터별로 등급마다 한 번씩만 알립니다."
 L["Hide the game's quest tracker"] = "게임 기본 퀘스트 추적기 숨기기"
-L["Hides the game's tracker on the right of the screen, with its quests, achievements and professions, as Questie can. Not with the gamepad interface."] = "Questie처럼 화면 오른쪽에 있는 게임 기본 추적기(퀘스트, 업적, 전문 기술 포함)를 숨깁니다. 게임패드 인터페이스에서는 작동하지 않습니다."
--- PANOPLY CHANGE BEGIN (0.9.7 hotfix: no Questie text)
--- The text no longer names another add-on: the old line above is cleared and the reworded one used.
-L["Hides the game's tracker on the right of the screen, with its quests, achievements and professions, as Questie can. Not with the gamepad interface."] = nil
-L["Hides the game's tracker on the right of the screen, with its quests, achievements and professions, as some quest add-ons can. Not with the gamepad interface."] = "일부 퀘스트 애드온처럼 화면 오른쪽에 있는 게임 기본 추적기(퀘스트, 업적, 전문 기술 포함)를 숨깁니다. 게임패드 인터페이스에서는 작동하지 않습니다."
--- PANOPLY CHANGE END
+L["Hides the game's tracker on the right of the screen, with its quests, achievements and professions, as some quest add-ons can. Not with the gamepad interface."] = "일부 퀘스트 애드온처럼 화면 오른쪽에 있는 게임 기본 추적기(퀘스트, 업적, 전문 기술 포함)를 숨깁니다. 게임패드 인터페이스에서는 작동하지 않습니다." -- (PANOPLY SWAP kokr-a)
 L["Reset"] = "초기화"
 L["The item the current step uses, or a quest item it collects, glows in your bags (and in Baganator). An item a later step needs gets a lock, so you don't sell it."] = "현재 단계에서 사용하는 아이템이나 수집하는 퀘스트 아이템이 가방(및 Baganator)에서 빛납니다. 이후 단계에 필요한 아이템에는 자물쇠가 표시되어 팔지 않게 됩니다."
 L["Offer gear upgrades"] = "장비 향상 제안"
@@ -2929,18 +2924,13 @@ L["No turn-in in this route"] = "이 경로에는 제출이 없습니다"
 L["Select a guide to see its turn-in plan"] = "가이드를 선택하면 제출 계획을 볼 수 있습니다"
 L["%s (optional)"] = "%s (선택)"
 
--- UI/QuestieTurnIns.lua
+-- UI/TrackerTurnIns.lua
 L["PanoplyGuide: %s"] = "PanoplyGuide: %s"
-L["Show planned turn-ins in Questie"] = "Questie에 계획된 제출 표시"
-L["Completed quests in Questie's tracker show their PanoplyGuide turn-in step. Earlier, skipped and unplanned hand-ins are flagged."] = "Questie 추적기의 완료된 퀘스트에 PanoplyGuide 제출 단계가 표시됩니다. 더 이른, 건너뛴, 계획에 없는 제출은 따로 표시됩니다."
--- PANOPLY CHANGE BEGIN (0.9.7 hotfix: no Questie text)
--- The settings section no longer names the other add-on: the two old lines above are cleared and the reworded
--- section title, label and help used.
-L["Show planned turn-ins in Questie"] = nil
-L["Completed quests in Questie's tracker show their PanoplyGuide turn-in step. Earlier, skipped and unplanned hand-ins are flagged."] = nil
+L["Show planned turn-ins in its tracker"] = "해당 추적기에 계획된 제출 표시" -- (PANOPLY SWAP kokr-b)
+L["Completed quests in that add-on's tracker show their PanoplyGuide turn-in step. Earlier, skipped and unplanned hand-ins are flagged."] = "해당 애드온 추적기의 완료된 퀘스트에 PanoplyGuide 제출 단계가 표시됩니다. 더 이른, 건너뛴, 계획에 없는 제출은 따로 표시됩니다." -- (PANOPLY SWAP kokr-c)
+-- PANOPLY CHANGE BEGIN (0.9.7 hotfix: no other add-on named)
+-- The title of the settings section for that add-on's tracker (PanoplyGuide's own title named the add-on).
 L["Quest tracker add-on"] = "퀘스트 추적 애드온"
-L["Show planned turn-ins in its tracker"] = "해당 추적기에 계획된 제출 표시"
-L["Completed quests in that add-on's tracker show their PanoplyGuide turn-in step. Earlier, skipped and unplanned hand-ins are flagged."] = "해당 애드온 추적기의 완료된 퀘스트에 PanoplyGuide 제출 단계가 표시됩니다. 더 이른, 건너뛴, 계획에 없는 제출은 따로 표시됩니다."
 -- PANOPLY CHANGE END
 
 -- Talents/Builds.lua

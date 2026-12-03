@@ -1,4 +1,4 @@
--- Panoply Suite 0.9.5, phase 4B: the Professions page (docs/specs/page-redesigns-v1.md section 2, queue item 2). The view model is
+-- The Professions page. The view model is
 -- UI/Professions.lua; this file only draws it, with the shared visual system (UI/KitParts.lua): surfaces with no borders, gold only on
 -- titles, explanations in tooltips, status chips, progress bars, icon cells, underlined text tabs.
 --
@@ -14,7 +14,7 @@
 -- The header of the page (Size, On, the gear) is the window's own one line; the plan and the views live here, per profession.
 -- Secure buttons: the "Open window" button and the trainer rows of Steps open the profession window (a spell, so secure code). The
 -- page is therefore never redrawn in a fight; a change waits for the end of it (Kit.Holds below).
--- 0.9.6 phase K: a character with no profession gets the starter guide ("Start here": the professions to pick, the class's pairs, the
+-- A character with no profession gets the starter guide ("Start here": the professions to pick, the class's pairs, the
 -- nearest trainer of your side with Take me there); the header's first control is the primary "Open <profession>" button, which opens
 -- the profession here on the page (the crafting view: recipes, materials, quantity, Make, Make All) with the game's window kept hidden.
 local ADDON, Panoply = ...
@@ -45,7 +45,7 @@ local function inCombat() return C.InCombat() end
 -- What is selected, and the history step it makes
 -------------------------------------------------------------------------------
 -- the entries the list shows: { id, label, kind = "starter" | "prof" | "camp" | "research" | "notlearned" | "slot" }
--- 0.9.6 phase K: a character with no profession at all gets the starter guide first ("Start here"); its professions to pick and the
+-- A character with no profession at all gets the starter guide first ("Start here"); its professions to pick and the
 -- easy extras are in the guide, so the list has no "not learned" rows then (the trade camp and Mage Research stay, on WoW Forever).
 PUI.START = "__start"
 function PUI:Starter() return #self:Chosen() == 0 end
@@ -130,8 +130,8 @@ function PUI:Snapshot()
 end
 
 -------------------------------------------------------------------------------
--- 0.9.6 phase K: the starter guide (a character with no profession yet; Nov 17 2026: "yes, always show professions with a
--- starter guide"). A picker in the shape of the game's own: every profession with its icon, its name and one line, the pairs that
+-- The starter guide (a character with no profession yet).
+-- A picker in the shape of the game's own: every profession with its icon, its name and one line, the pairs that
 -- suit the character's class marked; a pick shows where to learn it (the nearest trainer of your side in this zone, else in one of
 -- your capital cities, else "ask a guard") with Take me there (the arrow, through the map's Go To path) and Find a trainer (the
 -- map's Go To search). Only the professions this add-on knows for both clients (PUI.PRIMARY, PUI.SECONDARY: Classic 1.15.x and WoW
@@ -149,9 +149,9 @@ PUI.STARTER_COPY = {
   picked = "Learn %s",
   zone = "Nearest trainer: %s, %s.",
   city = "No %s trainer in this zone. Nearest city trainer: %s, %s.",
-  -- 0.9.6 phase O: none in this zone or your capitals: the nearest trainer of your side anywhere
+  -- None in this zone or your capitals: the nearest trainer of your side anywhere
   near = "No %s trainer here or in your capitals. Nearest: %s, %s.",
-  -- (no trainer known: 0.9.6 phase M shows phase L's wording, PUI.GuardLine() in UI/Professions.lua; this line is no longer shown)
+  -- (no trainer known: PUI.GuardLine() in UI/Professions.lua has the wording; this line is no longer shown)
   guard = "No trainer known nearby. Ask a city guard: they mark the trainer on your map.",
   go = "Take me there",
   goTip = "Points the arrow at this trainer, through the map's Go to.",
@@ -245,7 +245,7 @@ function PUI:StarterList(classFile)
   return main, extras
 end
 
--- an NPC of the player's side: never an enemy one, nor one whose side is unknown. 0.9.6 phase M: phase L's own-side check
+-- an NPC of the player's side: never an enemy one, nor one whose side is unknown. Phase L's own-side check
 -- (Engine/ProfGuide.lua G.NpcFriendly: the NPC data's own faction, Engine/QuestData.lua, first; else the profession data's side)
 local function friendlyNpc(id, rec)
   local G = Panoply.ProfGuide
@@ -258,7 +258,7 @@ local function friendlyNpc(id, rec)
   local ok, f = pcall(QD.NpcFriendly, QD, id)
   return ok and f == true
 end
--- every trainer of a profession that the player's side may use: the profession data's apprentice trainers (0.9.6 phase M: both
+-- every trainer of a profession that the player's side may use: the profession data's apprentice trainers (both
 -- sides' list, allNpcs, and on WoW Forever the trainers only Forever has), then the map's own profession trainer markers whose
 -- title names this profession (Modules/Map/Places.lua). { npc, map, x, y, name }
 function PUI:TrainerCandidates(prof)
@@ -305,7 +305,7 @@ function PUI.TrainerTitle(prof, sub)
   return pre ~= nil and TRAINER_RANKS[pre] == true
 end
 -- where to learn a profession: { where = "zone" | "city" | "near" | "guard", spot = { npc, map, x, y, name }, text }
--- 0.9.6 phase O (Nov 17 2026): this zone, then your capitals, then (new) the nearest trainer of your side anywhere (by travel
+-- This zone, then your capitals, then (new) the nearest trainer of your side anywhere (by travel
 -- time, as the guide and the window pick it), and only then ask a city guard. The same order as ProfGuide:FriendlyNearest.
 function PUI:StarterTrainer(prof)
   local T = PUI.STARTER_COPY
@@ -336,7 +336,7 @@ function PUI:StarterTrainer(prof)
   if bz then return { where = "zone", spot = bz, text = T.zone:format(bz.name, mapName(bz.map)) } end
   if bc then return { where = "city", spot = bc, text = T.city:format(prof, bc.name, mapName(bc.map)) } end
   if bn then return { where = "near", spot = bn, text = T.near:format(prof, bn.name, mapName(bn.map)) } end
-  return { where = "guard", text = PUI.GuardLine() }   -- 0.9.6 phase M: phase L's "ask a city guard" wording
+  return { where = "guard", text = PUI.GuardLine() }   -- the "ask a city guard" wording
 end
 -- the profession the guide shows (picked by the player; else the best pair's first)
 function PUI:StarterPick()
@@ -392,7 +392,7 @@ function PUI:StarterFind(prof)
 end
 
 -------------------------------------------------------------------------------
--- 0.9.6 phase K: crafting on the page. The page's Open button (a secure spell button, the player's click) opens the profession; the
+-- Crafting on the page. The page's Open button (a secure spell button, the player's click) opens the profession; the
 -- game's window is then kept tucked away (Modules/ProfWindow PW:HostedOpen: invisible, its mouse off, its session open) while this
 -- page shows the recipes, the selected recipe's reagents (have / need), a quantity, Make and Make All, through the add-on's own trade
 -- skill wrappers (Core/CompatModules.lua: TradeSkillDetails, SelectRecipe, RecipeRepeat, MakeRecipe, CloseProfession). Closing this view
@@ -616,13 +616,17 @@ local function drawRow(p, cd, e, x, y, w)
   if e.header then
     local gt = Kit.Color("gold.title")
     r.text:SetTextColor(gt[1], gt[2], gt[3], 1)
+  elseif e.item then
+    local info = C.ItemInfo and C.ItemInfo(e.item)
+    local qc = info and C.QualityColor and C.QualityColor(info.quality)
+    if qc then r.text:SetTextColor(qc[1], qc[2], qc[3], 1) else tint(r.text, "text.primary") end
   elseif e.note or e.unknown or e.done then tint(r.text, "text.muted")
   else tint(r.text, "text.primary") end
   local hasBtn = (e.spot and e.spot.map) or e.instance
   local inner = w - (hasBtn and 26 or 0)
   local solo = (e.right or "") == ""
-  local mark = (not e.header) and (not e.note)
-  local tx = e.header and 0 or (e.camp and 32 or (mark and 18 or 0))
+  local mark = (not e.header) and (not e.note) and not e.item
+  local tx = e.header and 0 or (e.camp and 32 or (e.item and 20 or (mark and 18 or 0)))
   local lw, rw = floor((inner - tx) * 0.55), floor((inner - tx) * 0.45)
   local tw = solo and (inner - tx) or (lw - SP.s)
   r.text:SetWidth(tw); r.right:SetWidth(rw)
@@ -646,6 +650,11 @@ local function drawRow(p, cd, e, x, y, w)
     Skin.SetMark(r.check, e.done and "Ready" or "Waiting")
     r.check:SetVertexColor(1, 1, 1, e.done and 1 or 0.6)
     r.check:SetPoint("TOPLEFT", cd, "TOPLEFT", x, y)
+  elseif e.item then
+    r.icon = cd:CreateTexture(nil, "ARTWORK"); r.icon:SetSize(16, 16)
+    Panoply.Icons:Apply(r.icon, e.item)
+    r.icon:SetPoint("TOPLEFT", cd, "TOPLEFT", x, y)
+    rh = max(rh, 18)
   end
   r.hl:SetPoint("TOPLEFT", cd, "TOPLEFT", x - 4, y + 3); r.hl:SetSize(w + 4, rh)
   if e.current then r.hl:Show() end
@@ -662,7 +671,7 @@ local function drawRow(p, cd, e, x, y, w)
   end
   r.tipFrame:SetPoint("TOPLEFT", cd, "TOPLEFT", x, y + 2); r.tipFrame:SetSize(inner, rh)
   if e.tip then r.tipFrame.tip = e.tip; r.tipFrame.tipBody = e.tipBody end
-  -- 0.9.5 phase 4G: a row that is a link to another page (spec 01 section 8): the click opens it, the hover lights the row
+  -- A row that is a link to another page: the click opens it, the hover lights the row
   if e.onClick then
     r.tipFrame:SetScript("OnClick", function() e.onClick() end)
     r.tipFrame:SetScript("OnEnter", function(self) r.hl:Show() if self.tip and self.panoplyShowTip then self.panoplyShowTip() end end)
@@ -875,7 +884,7 @@ Panoply.Menu:RegisterTab("Professions", function(p)
     onChange = function() Panoply.Menu:RefreshCurrent() end })
   p.byHand = Skin.Button(p, "By hand", 90, 24, function() Panoply.SettingsUI:OpenOverrides() end, "Change by hand",
     "Panoply reads your professions from your skills by itself. Click to plan one you have not learned yet, or to hide one.")
-  -- Include bank (Nov 2026): one switch for the account, the same one as the profession window's. Beside the plan: it
+  -- Include bank: one switch for the account, the same one as the profession window's. Beside the plan: it
   -- changes the shopping list and Use what you have as well as the crafting view's Can make.
   local PRm = Panoply.Professions
   p.bankBtn = Skin.Button(p, PRm.BANK_LABEL, 110, 24, function() PRm:SetIncludeBank(not PRm:IncludeBank()) Panoply.Menu:RefreshCurrent() end,
@@ -888,7 +897,7 @@ Panoply.Menu:RegisterTab("Professions", function(p)
     p.byHand.panoplyEditW = 18
   end
   -- the game's profession window (a spell: a secure button over this one)
-  -- 0.9.6 phase K: the page's primary button, first in its header: taller, the profession's icon, the selected look (brass rim). Its
+  -- The page's primary button, first in its header: taller, the profession's icon, the selected look (brass rim). Its
   -- click opens the profession here on the page (the crafting view); while that view shows, it closes it (a plain click).
   p.openWin = Skin.Button(p, "Open window", 140, 28, function() if PUI:CraftShown() then PUI:CraftClose() end end,
     "Open the profession window", "Opens this profession's window.")
@@ -901,7 +910,7 @@ Panoply.Menu:RegisterTab("Professions", function(p)
   oi:SetPoint("LEFT", p.openWin, "LEFT", 8, 0)
   p.openWin.label:ClearAllPoints(); p.openWin.label:SetPoint("CENTER", p.openWin, "CENTER", 11, 0)
   p.openWinR = { tipFrame = p.openWin }
-  -- 0.9.6 phase K: the crafting view's own pieces (kept, like the search, so a redraw does not lose them)
+  -- The crafting view's own pieces (kept, like the search, so a redraw does not lose them)
   p.craftDD = K.Dropdown(p, { page = "professions", width = 130, height = 24, tip = "Show", tipBody = "All your recipes, or only those you have the materials for.",
     items = PUI.CRAFT_FILTERS, get = function() return PUI.craftFilter end, set = function(v) PUI.craftFilter = v end,
     onChange = function() Panoply.Menu:RefreshCurrent() end })
@@ -951,7 +960,7 @@ Panoply.Menu:RegisterTab("Professions", function(p)
   p.search:SetScript("OnTextChanged", function(self)
     local t = self:GetText() or ""
     if self.placeholder then if t == "" then self.placeholder:Show() else self.placeholder:Hide() end end
-    -- 0.9.6 phase K: in the crafting view the same box searches the open profession's recipes (its own query)
+    -- In the crafting view the same box searches the open profession's recipes (its own query)
     local key = PUI:CraftShown() and "craftQuery" or "recipeQuery"
     if t == (PUI[key] or "") then return end
     self.panoplyTyped = (self.panoplyTyped or 0) + 1
@@ -989,7 +998,7 @@ local function signature(p, entries, views, W, H, band)
     end
     local PP = Panoply.ProfPlans
     if PP and PUI.selected then t[#t + 1] = PP:Choice(PUI.selected) end
-    -- 0.9.6 phase K: the starter guide's pick and trainer; the crafting view's recipes, materials and pick
+    -- The starter guide's pick and trainer; the crafting view's recipes, materials and pick
     if v.kind == "starter" then t[#t + 1] = table.concat({ tostring(v.pick), v.classFile or "", v.trainer and v.trainer.text or "" }, "~") end
   end
   t[#t + 1] = table.concat({ "craft", tostring(PUI.craft and PUI.craft.prof), tostring(PUI:CraftShown()), PUI.craftFilter or "", PUI.craftQuery or "",
@@ -1018,7 +1027,7 @@ function PUI:Render(p)
     end
   end
   local sel = self.selected
-  -- 0.9.6 phase K: the crafting view belongs to one profession: picking another one ends its session (never in a fight)
+  -- The crafting view belongs to one profession: picking another one ends its session (never in a fight)
   if self.craft and self.craft.prof ~= sel and not inCombat() then
     local PWin = Panoply.ProfWindow
     self.craft = nil
@@ -1064,7 +1073,7 @@ function Page:Draw(p, entries, views, v, W, H, band)
   p.fixed = fixed
   if p.craftContent then p.craftContent:Hide() end
   if p.craftInfoContent then p.craftInfoContent:Hide() end
-  -- (0.9.6 phase K: no bare "nothing learned" line any more: a character with no profession gets the starter guide)
+  -- (no bare "nothing learned" line any more: a character with no profession gets the starter guide)
   p.none:Hide()
   local y = 0
   local DX, DW
@@ -1137,9 +1146,9 @@ function Page:DrawDetail(p, fixed, v, X, y, DW, H)
   local learned = isProf and v.rank ~= nil and (v.max or 0) > 0
   for _, f in ipairs({ p.craftDD, p.craftGame, p.craftArea, p.craftInfo, p.craftMake, p.craftMakeAll, p.craftQty }) do f:Hide() end
   p.craftRows, p.starter = nil, nil
-  -- 0.9.6 phase K: the starter guide (no profession learned yet) has its own layout
+  -- The starter guide (no profession learned yet) has its own layout
   if v and v.kind == "starter" then return self:DrawStarter(p, fixed, v, X, y, DW, H) end
-  -- 1. header. 0.9.6 phase K: the name and, first in the header at the right, the primary button that opens this profession here on
+  -- 1. header. The name and, first in the header at the right, the primary button that opens this profession here on
   -- the page (its icon, the brass rim); under them the plan and By hand. With no room beside the name, the button goes under it.
   local title = Skin.Heading(fixed, 17, v.name or sel or "")
   local gt = Kit.Color("gold.title")
@@ -1279,7 +1288,7 @@ function Page:DrawDetail(p, fixed, v, X, y, DW, H)
   else
     p.bar, p.barLabel = nil, nil
   end
-  -- 0.9.6 phase K: the crafting view takes the room of the Next card, the tabs and their content
+  -- The crafting view takes the room of the Next card, the tabs and their content
   if craftOn then return self:DrawCraft(p, fixed, v, X, y, DW, H) end
   -- 3. the Next card: a fixed height; two lines at the least height
   local hasTabs = isProf and v.plan ~= nil
@@ -1353,7 +1362,7 @@ function Page:DrawDetail(p, fixed, v, X, y, DW, H)
   end
 end
 
--- 0.9.6 phase K: the starter guide. Pinned: the heading, one line, and the pick's card (where to learn it: Take me there, Find a
+-- The starter guide. Pinned: the heading, one line, and the pick's card (where to learn it: Take me there, Find a
 -- trainer). Scrolling under it: the class's suggested pairs, the main professions as a grid of cells (icon, name, one line; the
 -- suggested ones carry the accent stripe), and the easy extras. The grid has 3 columns where there is room, else 2, else 1.
 function Page:DrawStarter(p, fixed, v, X, y, DW, H)
@@ -1527,7 +1536,7 @@ function Page:DrawStarter(p, fixed, v, X, y, DW, H)
   end
 end
 
--- 0.9.6 phase K: the crafting view of the open profession (the header's button opened it here). Pinned: the search row (the search,
+-- The crafting view of the open profession (the header's button opened it here). Pinned: the search row (the search,
 -- All / Can make, Game window). Under it, Wide and Medium: the recipe list beside the selected recipe; Narrow: the list above it. The
 -- recipe's name, its count and its materials (have / need) scroll on their own; the quantity, Make and Make All stay under them.
 function Page:DrawCraft(p, fixed, v, X, y, DW, H)
@@ -1654,7 +1663,7 @@ function Page:DrawCraft(p, fixed, v, X, y, DW, H)
   else
     local tex = ic:CreateTexture(nil, "ARTWORK")
     tex:SetSize(24, 24); tex:SetPoint("TOPLEFT", ic, "TOPLEFT", 4, iy)
-    -- (0.9.7 hotfix: WoW Forever's recipe list can come without a picture; the made item's own is used then, and painted again
+    -- (WoW Forever's recipe list can come without a picture; the made item's own is used then, and painted again
     -- when the game sends the item)
     if r.itemID and not r.craft then
       Panoply.Icons:Apply(tex, r.itemID, r.icon, PUI.IconFor(PUI.selected))
@@ -1680,7 +1689,7 @@ function Page:DrawCraft(p, fixed, v, X, y, DW, H)
       local have, need = tonumber(rg.bags) or 0, tonumber(rg.need) or 1
       local bank = tonumber(rg.bank) or 0
       local rt = ic:CreateTexture(nil, "ARTWORK"); rt:SetSize(16, 16); rt:SetPoint("TOPLEFT", ic, "TOPLEFT", 4, iy)
-      -- (0.9.7 hotfix: WoW Forever lists a material by item id only, with no picture: it had none here at all)
+      -- (WoW Forever lists a material by item id only, with no picture: it had none here at all)
       if rg.itemID then Panoply.Icons:Apply(rt, rg.itemID, rg.icon) elseif rg.icon then rt:SetTexture(rg.icon) end
       -- (the number is what is in your bags; short only when the stock that counts is short: the bank too with Include bank on)
       local right = Skin.Ink(ic, 12, Kit.Color((have + (inclBank and bank or 0)) >= need and "text.primary" or "state.bad"))
@@ -1825,6 +1834,32 @@ function Page:DrawNext(p, card, n, v, DW, nh, compact)
     Skin.Ellipsize(t2, n.line or "", tw)
     local h2 = ceil(TH(t2, tw)); t2:SetHeight(h2)
     cy = cy - h2 - SP.xs
+    -- materials as icon + quality-coloured name + count, not a comma list
+    local matRows = {}
+    for _, m in ipairs(n.matsList or {}) do
+      local ic = card:CreateTexture(nil, "ARTWORK"); ic:SetSize(16, 16)
+      if m.id then Panoply.Icons:Apply(ic, m.id) end
+      ic:SetPoint("TOPLEFT", card, "TOPLEFT", tx, cy)
+      local nm = Skin.Ink(card, 12)
+      local info = m.id and C.ItemInfo and C.ItemInfo(m.id)
+      local qc = info and C.QualityColor and C.QualityColor(info.quality)
+      if qc then nm:SetTextColor(qc[1], qc[2], qc[3], 1) else tint(nm, "text.primary") end
+      nm:SetText(m.name or "")
+      local count = (m.have and m.need and ("%d / %d"):format(math.min(m.have, m.need), m.need)) or (m.n and tostring(m.n)) or ""
+      local ct = Skin.Ink(card, 11, Kit.Color("text.muted"))
+      if ct.SetJustifyH then ct:SetJustifyH("RIGHT") end
+      ct:SetText(count)
+      local cw = ceil(TW(ct)) + 2
+      ct:SetWidth(cw); ct:SetHeight(max(16, ceil(TH(ct, cw))))
+      ct:SetPoint("TOPRIGHT", card, "TOPLEFT", tx + tw, cy)
+      nm:SetPoint("TOPLEFT", card, "TOPLEFT", tx + 20, cy)
+      nm:SetWidth(max(40, tw - 20 - cw - SP.s))
+      local nh = max(16, ceil(TH(nm, max(40, tw - 20 - cw - SP.s))))
+      nm:SetHeight(nh)
+      matRows[#matRows + 1] = { icon = ic, name = nm, count = ct }
+      cy = cy - nh - 2
+    end
+    card.matRows = matRows
     -- a blocker under the action (a rank that needs a level, while you craft on)
     local t3
     if n.blocker and n.blocker ~= n.line and (n.kind == "craft" or n.kind == "gather" or n.kind == "none") and -cy + 14 <= nh - 6 then
@@ -1854,6 +1889,7 @@ function Page:DrawNext(p, card, n, v, DW, nh, compact)
   if tipArea.EnableMouse then tipArea:EnableMouse(true) end
   Skin.Tooltip(tipArea, n.title or "", ((n.line or "") .. ((n.blocker and n.blocker ~= n.line) and ("\n" .. n.blocker) or "")
     .. (n.perkNote and ("\n" .. n.perkNote) or "")))
+  tipArea.tipItems = n.matsList
   card.perkNote = n.perkNote
   tipArea:SetScript("OnEnter", function(self) if self.panoplyShowTip then self.panoplyShowTip() end end)
   tipArea:SetScript("OnLeave", function() if _G.GameTooltip then GameTooltip:Hide() end end)

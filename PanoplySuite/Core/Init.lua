@@ -4,7 +4,7 @@ local ADDON, Panoply = ...
 Panoply = Panoply or {}
 
 Panoply.name    = "Panoply Suite"
-Panoply.version = "0.9.9.7"
+Panoply.version = "0.9.9.8"
 Panoply.prefix  = "HPATH1"          -- addon message prefix (<=16 chars)
 Panoply.debugLog = {}
 
@@ -41,7 +41,7 @@ function Panoply:Listen(name, fn)
   list[#list + 1] = fn
 end
 function Panoply:Fire(name, ...)
-  -- 0.9.5 phase 4A4: a plain Fire of a message that FireChanged guards (or of one that makes it stale) lets the next FireChanged through
+  -- A plain Fire of a message that FireChanged guards (or of one that makes it stale) lets the next FireChanged through
   local sigs = self.lastSig
   if sigs[name] ~= nil and self.firingChanged ~= name then sigs[name] = nil end
   local stale = Panoply.SIG_RESETS[name]
@@ -54,7 +54,7 @@ function Panoply:Fire(name, ...)
   end
 end
 
--- 0.9.5 phase 4A4 (spec 06 section 0.3, event churn): the one-second ticker checks the step, the travel step and the profession step, and
+-- Event churn: the one-second ticker checks the step, the travel step and the profession step, and
 -- each check used to say STEP_UPDATED / PROF_UPDATED every time (the guide window, the tracker, the menu and the character record all
 -- redrew or saved once a second, twice for a profession step). FireChanged sends the message only when sig, a plain string of everything
 -- its listeners show, differs from the last one sent; Panoply.quieted counts the ones it held back (for /panoply probe and the tests).
@@ -107,7 +107,7 @@ function Panoply:On(event, fn)
     list = {}
     self.events[event] = list
     -- Some events may not exist on a given client; registering an unknown event errors.
-    -- 0.6.1: ask the client first (C_EventUtils.IsEventValid, on Forever and Era) so an
+    -- Ask the client first (C_EventUtils.IsEventValid, on Forever and Era) so an
     -- Era-only event is skipped quietly on Forever; pcall stays as the safety net.
     local EU = _G.C_EventUtils
     local valid = true
@@ -123,13 +123,22 @@ function Panoply:On(event, fn)
   list[#list + 1] = fn
 end
 
+-- How deep the code is inside a game event's handlers (Panoply.eventDepth) or a timer
+-- (Compat.lua C.After: C.timerDepth). The auction house's post, cancel and purchase refuse to run there (Auctions.lua Auc:Request).
+Panoply.eventDepth = 0
 function Panoply:Dispatch(event, ...)
   local list = self.events[event]
   if not list then return end
+  Panoply.eventDepth = Panoply.eventDepth + 1
   for i = 1, #list do
     local ok, err = pcall(list[i], event, ...)
     if not ok then self:Debug("handler error", event, err) end
   end
+  Panoply.eventDepth = Panoply.eventDepth - 1
+end
+function Panoply.InCallback()
+  local C = Panoply.Compat
+  return Panoply.eventDepth > 0 or (C ~= nil and (C.timerDepth or 0) > 0)
 end
 
 eventFrame:SetScript("OnEvent", function(_, event, ...) Panoply:Dispatch(event, ...) end)
@@ -142,66 +151,67 @@ Panoply.defaults = {
     debug = false,
     autoAccept = true,       -- ON by default
     autoTurnIn = true,       -- ON by default
-    autoFly = false,         -- 0.6.0 (SPEC 21.12): OFF by default; the player picks the destination
-    routeEnabled = true,     -- 0.6.0 route planner (SPEC 21.9; all on by default)
+    autoFly = false,         -- OFF by default; the player picks the destination
+    routeEnabled = true,     -- route planner (all on by default)
     routeFlights = true,     -- use flight paths I know
     routeHearth = true,      -- use my hearthstone
     routeTransports = true,  -- use boats, trams and zeppelins
     routeRoads = true,       -- follow roads and passes (M3; straight lines until then)
-    trailWorldMap = true,    -- 0.6.0 M4: the dotted trail on the world map (with the route card)
+    trailWorldMap = true,    -- the dotted trail on the world map (with the route card)
     trailMinimap = true,     -- the dotted trail on the minimap
     trailAnimate = true,     -- let the minimap dots drift slowly along the route
-    -- 0.7.3.7: trail dots have their own size and opacity on each map (Panoply.Look); 100% / 100% is how they always looked
+    -- Trail dots have their own size and opacity on each map (Panoply.Look); 100% / 100% is how they always looked
     trailWmSize = 1, trailWmAlpha = 1, trailMmSize = 1, trailMmAlpha = 1,
-    routeSteps = true,       -- 0.6.0 M5: "Fly to X" / "Take the boat to Y" steps when they save time
+    routeSteps = true,       -- "Fly to X" / "Take the boat to Y" steps when they save time
     routeLearnFP = true,     -- remind me to learn flight paths the route walks past
     tripShown = true,        -- trip time under the guide window
     paceShown = true,        -- "Level 25 in about 47 min" line
     paceSource = "pace",     -- time to level from: "pace" (my own pace) or "plan" (the plan's estimate)
     paceLearn = true,        -- learn my travel pace from real trips (bounded 0.7 to 1.6)
-    levelStats = true,       -- 0.7.4: record my time per level and zone (/panoply levelstats; Engine/LevelStats.lua)
-    questRecorder = true,    -- 0.7.5: WoW Forever only: save new-zone / Skyborne quests as I play (/panoply recorded; Engine/QuestRecorder.lua)
+    levelStats = true,       -- record my time per level and zone (/panoply levelstats; Engine/LevelStats.lua)
+    questRecorder = true,    -- WoW Forever only: save new-zone / Skyborne quests as I play (/panoply recorded; Engine/QuestRecorder.lua)
     questRecorderNotice = true, -- ...and say so once per session
-    partyQuestChat = false,  -- 0.9.4 (step 21): tell my party about my quest progress in chat (WoW Forever, the guide engine's line); OFF unless turned on
-    roadRecords = {},        -- 0.6.0 M6: /panoply record: walked positions only (for turning into road points later)
+    partyQuestChat = false,  -- tell my party about my quest progress in chat (WoW Forever, the guide engine's line); OFF unless turned on
+    roadRecords = {},        -- /panoply record: walked positions only (for turning into road points later)
     autoOnlyPlanQuests = false,
     autoSkipTrivial = true,
     autoSelectSingleReward = true,
     syncEnabled = true,
     syncWaitForPartner = true, syncAdoptPartnerPlan = true,
-    -- 0.9.7 (Nov 18 2026; two NEW keys): the levelling styles are gone. The old key levellingStyle has no default any more: it
+    -- Two NEW keys: the levelling styles are gone. The old key levellingStyle has no default any more: it
     -- stays in a saved file exactly as it was and is never read again (it is turned into groupQuests once, in InitDB below).
     groupQuests = "ask",     -- "ask" | "do" | "skip": Ask me each time / Always include them / Leave them out (Engine/Difficulty.lua)
     partyShare = true,       -- level together: share guide progress with my party and show theirs (Engine/PanoplyGuideParty.lua); off = nothing sent or shown
     autoExtendPlan = true,   -- when a plan runs out, plan the next few levels automatically
-    autoReplan = true,       -- 0.7: re-plan when the plan no longer fits (abandon, level, moved, not offered)
-    dropOnReplan = true,     -- 0.5.7: after Replan, offer to drop quests the new route doesn't use (asks first)
-    cleanupPopups = true,    -- 0.9.9.7 (NEW key): the guide asks by itself, one box at a time, before dropping a leftover quest or destroying its quest item (Engine/GuideCleanup.lua)
+    autoReplan = true,       -- re-plan when the plan no longer fits (abandon, level, moved, not offered)
+    dropOnReplan = true,     -- after Replan, offer to drop quests the new route doesn't use (asks first)
+    cleanupPopups = true,    -- NEW key: the guide asks by itself, one box at a time, before dropping a leftover quest or destroying its quest item (Engine/GuideCleanup.lua)
     syncPartner = "",        -- optional name; empty = any group member running Panoply Suite
     arrowShown = true,
-    questArea = true,        -- Nov 28 2026 (a NEW key): WoW Forever, near a quest's objectives the arrow points at the game's quest area (Engine/QuestArea.lua)
+    questArea = true,        -- A NEW key: WoW Forever, near a quest's objectives the arrow points at the game's quest area (Engine/QuestArea.lua)
     blizzWaypoint = true,
     windowLocked = false,
     minimapButton = true,    -- the shield button on the minimap
-    iconStyle = "panoply", -- skin v3: "panoply" = our J icons (default; "hearthpath" before 0.9.5, still read), "wow" = the game's own icons
-    showCrest = false,       -- RETIRED (Nov 2026: the shield is the one logo). Kept only so an old saved value still reads; nothing uses it.
+    iconStyle = "panoply", -- skin v3: "panoply" = our J icons (default), "wow" = the game's own icons
+    showCrest = false,       -- RETIRED (the shield is the one logo). Kept only so an old saved value still reads; nothing uses it.
     minimapAngle = 215,      -- degrees around the minimap
     toasts = true,           -- "Done! Next: ..." banner
-    kitToasts = true,        -- 0.9.5 (a NEW key): the banner for something that completed by itself (Panoply.Kit.Toast, UI/KitParts.lua)
-    -- 0.9.5 phase 4A3 (NEW keys): one on / off switch per kind of alert (Core/Alerts.lua, UI/AlertSources.lua), in the settings of
+    kitToasts = true,        -- A NEW key: the banner for something that completed by itself (Panoply.Kit.Toast, UI/KitParts.lua)
+    -- NEW keys: one on / off switch per kind of alert (Core/Alerts.lua, UI/AlertSources.lua), in the settings of
     -- the page that publishes it; off hides that kind on Home, in the nav dots and in Muster's chip at once
     alertTalentPoints = true, alertSpellsToBuy = true, alertLegacyPoints = true, alertBagsFull = true, alertMailExpiring = true,
     alertMailCOD = true, alertRestedFull = true, alertAuctionScan = true, alertTrainNow = true, alertStepGroup = true,
-    alertAuctionMail = true, alertCooldownReady = true,   -- 0.9.5 phase 4I: Muster's two new kinds (NEW keys)
+    alertAuctionMail = true, alertCooldownReady = true,   -- Muster's two new kinds (NEW keys)
+    alertPlanWaiting = true,  -- Plans' "A plan is waiting" (a NEW key, like the others)
     windowScale = 1.0,       -- Window size: every Panoply Suite window of its own (Small / Normal / Large on a page set it to 80 / 100 / 130%)
-    arrowScale = 1.0,        -- Step 2 B: how big the arrow is (Guide gear; the Guide's Small / Normal / Large set it too)
+    arrowScale = 1.0,        -- how big the arrow is (Guide gear; the Guide's Small / Normal / Large set it too)
     windowAlpha = 0.95,
     stepsShown = 3,          -- guide window: current step + upcoming (1-5)
     windowFade = false,      -- fade the guide window when the mouse is not over it
     windowFadeAlpha = 0.35,
-    hideInCombat = true,     -- 0.5.6: fade the guide window + profession tracker out in combat (ON)
-    hideArrowInCombat = false, -- 0.5.7: its own setting, "Hide arrow in combat" (OFF: the arrow stays)
-    corpseArrow = true,      -- 0.5.7: a separate skull arrow to your corpse while you are a ghost
+    hideInCombat = true,     -- fade the guide window + profession tracker out in combat (ON)
+    hideArrowInCombat = false, -- its own setting, "Hide arrow in combat" (OFF: the arrow stays)
+    corpseArrow = true,      -- A separate skull arrow to your corpse while you are a ghost
     arrowLocked = false,     -- locked arrow: no dragging, clicks pass through
     arrowAlpha = 1.0,
     modules = {},            -- Settings > Modules on/off (nil = module default)
@@ -212,38 +222,39 @@ Panoply.defaults = {
     tradeObservations = {},  -- live recipe difficulty reads (professions corrections)
     profGuide = "interleave", -- profession steps: "interleave" (when close by), "only", "off" (tracker only)
     profStrategy = "cheapest", -- or "fastest"
-    profTracker = false,     -- floating profession-step tracker next to the guide. 0.9.5 phase 4L (spec 06a 2.6): off in the standard settings,
+    profTracker = false,     -- floating profession-step tracker next to the guide. Off in the standard settings,
                              -- so "Start fresh" opens no window the other setup choices don't (an account that has it on keeps it)
     profPlanFrom = "current", -- Professions tab: plan from your current skill or "scratch"
     profIncludeBank = false, -- "Include bank" (the Professions page and the profession window): off = only your bags count as stock
     questingMode = "guide",  -- no longer a choice: the levelling guide is always on (any saved value is set back to "guide" at load)
-    questingAsked = false,   -- 0.7.1: saved name kept; the one-time note it belonged to is gone (0.9.7 hotfix)
-    thanksSeen = false,      -- Step 2 A: the one-page thank-you (UI/Wizard.lua) was shown on this account; never again
-    suiteOffAt = nil,        -- 0.9.6 item 4: when Panoply Suite was turned off (UI/Minimap.lua); the next login says it is back on and clears it
-    setupLast = nil,         -- Step 2 A: what the last character that finished setup chose = "my usual" for the next one (UI/Wizard.lua)
+    questingAsked = false,   -- saved name kept; the one-time note it belonged to is gone
+    thanksSeen = false,      -- the one-page thank-you (UI/Wizard.lua) was shown on this account; never again
+    suiteOffAt = nil,        -- when Panoply Suite was turned off (UI/Minimap.lua); the next login says it is back on and clears it
+    setupLast = nil,         -- what the last character that finished setup chose = "my usual" for the next one (UI/Wizard.lua)
     menu = { order = {}, hidden = {}, last = "guide", noted = false },  -- one-window menu: the player's page order, hidden pages, last page, the one-time note shown
-    -- Step 2 B: which lines the Home page shows (Home's gear); each opens its page in one click
+    -- Which lines the Home page shows (Home's gear); each opens its page in one click
     homeNext = true, homeNeeds = true, homeGold = true, homeBags = true, homeAuction = true,
-    whatsNewSeen = nil,      -- Step 2 B: the version whose "What's new" note this account has seen (UI/WhatsNew.lua)
-    -- 0.9.9.7 bag overhaul (a NEW key, one table; Modules/Bags/Categories.lua reads it): outlines and slot colors on, items placed
+    whatsNewSeen = nil,      -- the version whose "What's new" note this account has seen (UI/WhatsNew.lua)
+    -- Bag overhaul (a NEW key, one table, Modules/Bags/Categories.lua reads it): outlines and slot colors on, items placed
     -- only when asked, Panoply Suite's bank and guild bank windows on, the game's own windows off, the standard colors.
     -- colors = { [category] = { r, g, b } } holds only the colors the player changed; custom = the categories the player added.
+    -- layout ("blocks" | "combined"): each bag as its own block, or one grid with each bag's slots rimmed
     bagSettings = { outlines = true, slotColors = true, autoPlace = false, bankWindow = true, guildBankWindow = true, gameFrames = false,
-      preset = "standard", colors = {}, custom = {} },
+      layout = "blocks", preset = "standard", colors = {}, custom = {} },
   },
   char = {
     plan = nil,              -- serialized action list
     stepIndex = 1,
     knownTaxi = {},
-    routeSpeed = nil,        -- 0.6.0: learned ground speed (mounted), yd/s
-    bindSpot = nil,          -- 0.6.0: where this character last bound the hearthstone
-    pace = nil,              -- 0.6.0 M5: learned pace { travel, travelN, xph, xphActive, flights } (Pace.lua)
-    levelStats = nil,        -- 0.7.4: my real time per level and zone { v, cur, levels = { [level] = {...} } } (LevelStats.lua)
+    routeSpeed = nil,        -- learned ground speed (mounted), yd/s
+    bindSpot = nil,          -- where this character last bound the hearthstone
+    pace = nil,              -- learned pace { travel, travelN, xph, xphActive, flights } (Pace.lua)
+    levelStats = nil,        -- my real time per level and zone { v, cur, levels = { [level] = {...} } } (LevelStats.lua)
     window = nil,            -- position
     profession = nil,        -- last profession plan request
     setupDone = false,       -- first-run wizard finished
-    welcomeSeen = false,     -- 0.9.6 item 5: this character was shown the splash and the welcome page before its setup (UI/Wizard.lua)
-    welcomeShown = false,    -- 0.9.6 phase H: the welcome page was really on screen (or its Set up clicked); what the first run reads now
+    welcomeSeen = false,     -- this character was shown the splash and the welcome page before its setup (UI/Wizard.lua)
+    welcomeShown = false,    -- the welcome page was really on screen (or its Set up clicked); what the first run reads now
     professions = { primary = {}, secondary = {}, mode = "current", override = {} }, -- detected automatically (ProfDetect)
     profTrack = nil,         -- profession the guide follows (default: first crafting profession)
     profSpec = {},           -- e.g. { Blacksmithing = "Armorsmith" }
@@ -253,14 +264,14 @@ Panoply.defaults = {
     mailItems = {},          -- items waiting in your mailbox (seen when it was open)
     windowSize = nil,        -- { w, h } guide window size (resize grip)
     waypoints = {},          -- /way queue (Waypoints module)
-    classExperience = nil,   -- 0.8.4: how much the player has played, 1 to 4, picked on the class page (Modules/ClassPages)
-    sectionState = {},       -- 0.9.0: which sections of a long list are open, { ["<page>/<tab>"] = { [section] = true } } (UI/Sections.lua);
+    classExperience = nil,   -- how much the player has played, 1 to 4, picked on the class page (Modules/ClassPages)
+    sectionState = {},       -- which sections of a long list are open, { ["<page>/<tab>"] = { [section] = true } } (UI/Sections.lua);
                              -- a section that is not here is closed, so every section starts closed
-    notTaken = {},           -- Nov 13 2026: quests whose pick-up the guide moved past untaken (too hard then, or skipped): { [questID] = true };
+    notTaken = {},           -- quests whose pick-up the guide moved past untaken (too hard then, or skipped): { [questID] = true };
                              -- their later Finish / Collect / Kill / Hand in goals stay hidden until the quest is in the log (Engine/Steps.lua)
-    cleanupDeclined = {},    -- 0.9.9.7 (NEW key): the leftover quests and quest items this character answered No about when the guide asked
+    cleanupDeclined = {},    -- NEW key: the leftover quests and quest items this character answered No about when the guide asked
                              -- (Engine/GuideCleanup.lua): { ["q:<questID>"] = true, ["i:<itemID>"] = true }; never asked about again
-    -- 0.9.9.7 bag overhaul (a NEW key): the category this character gave each bag, bank bag and guild bank tab
+    -- Bag overhaul (a NEW key): the category this character gave each bag, bank bag and guild bank tab
     -- ({ [container or tab] = category }), and the guild bank tabs' names as last seen (Modules/Bags/Categories.lua)
     bagCategories = { bags = {}, bank = {}, guild = {}, guildNames = {} },
   },
@@ -280,15 +291,15 @@ end
 Panoply.ApplyDefaults = applyDefaults
 
 function Panoply:InitDB()
-  -- 0.5.6: an account that already had saved settings is an update, not a fresh install
-  -- (a table holding only the bridge's stopgap mark, Core/Migrate.lua, is not saved settings)
+  -- An account that already had saved settings is an update, not a fresh install
+  -- (a table holding only the stopgap mark an older version left, legacyPending, is not saved settings)
   self.existingAccount = false
   if type(_G.PanoplySuiteDB) == "table" then
     for k in pairs(_G.PanoplySuiteDB) do if k ~= "legacyPending" then self.existingAccount = true break end end
   end
   _G.PanoplySuiteDB = _G.PanoplySuiteDB or {}
   _G.PanoplySuiteCharDB = _G.PanoplySuiteCharDB or {}
-  local groupQuestsUnset = _G.PanoplySuiteDB.groupQuests == nil   -- (asked before the defaults fill it in; the 0.9.7 step below reads it)
+  local groupQuestsUnset = _G.PanoplySuiteDB.groupQuests == nil   -- (asked before the defaults fill it in; the Group quests step below reads it)
   self.db = applyDefaults(_G.PanoplySuiteDB, self.defaults.account)
   self.cdb = applyDefaults(_G.PanoplySuiteCharDB, self.defaults.char)
   self.db.questingMode = "guide"   -- the questing mode is gone; whatever an older version saved is set back
@@ -302,16 +313,16 @@ function Panoply:InitDB()
   -- one-window menu: a brand-new account never had the old menus, so the one-time note is not for it
   if not self.existingAccount then self.db.menu.noted = true end
   -- one-off settings migrations
-  -- 0.5.6: "Hide in combat" is now on by default (it was off, so saved "off" was only the old default)
+  -- "Hide in combat" is now on by default (it was off, so saved "off" was only the old default)
   if not self.db.migrated056 then self.db.migrated056 = true self.db.hideInCombat = true end
-  -- 0.5.7: "Hide in combat" became two separate settings. The saved hideInCombat value is the
+  -- "Hide in combat" became two separate settings. The saved hideInCombat value is the
   -- window setting only. The arrow stays visible unless it was really being hidden in 0.5.6
   -- (both the main option and "Also hide the arrow" were on), since that was the player's choice.
   if not self.db.migrated057 then
     self.db.migrated057 = true
     if not (self.db.hideInCombat and self.db.hideArrowInCombat) then self.db.hideArrowInCombat = false end
   end
-  -- 0.6.0: Auto fly is off by default (SPEC 21.12). Accounts from 0.5.x saved the old default (on);
+  -- Auto fly is off by default. Accounts from 0.5.x saved the old default (on);
   -- turn it off once, but only if the player never changed it (autoFlyTouched is recorded from 0.6.0
   -- on, and a saved "off" can only be the player's own choice). Otherwise their choice stays.
   if not self.db.migrated060 then
@@ -321,15 +332,15 @@ function Panoply:InitDB()
       self.db.autoFlyNotice = true
     end
   end
-  -- 0.6.1: smaller minimap icons ("icons on minimap are too large and cover too much of the
-  -- map"). The old minimap quest icon default (1.15) is saved in every 0.5.10+ account; a saved
+  -- Smaller minimap icons.
+  -- The old minimap quest icon default (1.15) is saved in every 0.5.10+ account; a saved
   -- 1.15 can only be that default, so it moves to the new 1.0 once. Any other value was the
   -- player's own choice and stays.
   if not self.db.migrated061 then
     self.db.migrated061 = true
     if self.existingAccount and self.db.qpScaleMinimap == 1.15 then self.db.qpScaleMinimap = 1 end
   end
-  -- 0.6.2: the route trail is drawn at full opacity by default (0.6.1's 0.85 helped it vanish into
+  -- The route trail is drawn at full opacity by default (0.6.1's 0.85 helped it vanish into
   -- the map art). A saved 0.85 can only be the old default (the slider steps by 0.05 from 0.3, so a
   -- player who moved it and came back is indistinguishable, and full is the readable choice); it
   -- moves to 1 once. Any other value was the player's own choice and stays.
@@ -337,19 +348,19 @@ function Panoply:InitDB()
     self.db.migrated062 = true
     if self.existingAccount and self.db.trailAlpha == 0.85 then self.db.trailAlpha = 1 end
   end
-  -- 0.7.3: "Include elite quests" and "Include dungeon quests" became one Levelling style. The old
+  -- "Include elite quests" and "Include dungeon quests" became one Levelling style. The old
   -- saved values map to a style once (dungeons on = Ultimate, elite on = Fastest, both off = Safe & steady)
-  -- and the two old keys are removed. (0.9.7: only an account that still has one of the two old keys gets a
-  -- style written; a new account has none to write, and the 0.9.7 step below starts it on "Ask me each time".)
+  -- and the two old keys are removed. (only an account that still has one of the two old keys gets a
+  -- style written; a new account has none to write, and the Group quests step below starts it on "Ask me each time".)
   if not self.db.migratedLevellingStyle then
     self.db.migratedLevellingStyle = true
     if self.db.includeElite ~= nil or self.db.includeDungeons ~= nil then
-      -- what the two switches of before 0.7.3 meant, as the style of that time (the 0.9.7 step below maps it on to Group quests)
+      -- what the two switches of before 0.7.3 meant, as the style of that time (the step below maps it on to Group quests)
       self.db.levellingStyle = self.db.includeDungeons and "ultimate" or self.db.includeElite and "fastest" or "steady"
       self.db.includeElite, self.db.includeDungeons = nil, nil
     end
   end
-  -- 0.9.7 (Nov 18 2026): the levelling styles became one "Group quests" setting. The saved style maps to it ONCE, and only
+  -- The levelling styles became one "Group quests" setting. The saved style maps to it ONCE, and only
   -- when groupQuests was never set: Safe & steady -> Ask me each time, Safe -> Leave them out, Fastest and Ultimate -> Always
   -- include them (Engine/Difficulty.lua). levellingStyle itself is not renamed, removed or changed; nothing reads it after this.
   -- The saved copy of every profile gets the same step, so a profile saved before the update cannot put the standard
@@ -368,7 +379,7 @@ function Panoply:InitDB()
       end
     end
   end
-  -- 0.7.3.7 ("Fix every size slider"): every thing drawn on a map has its own size and opacity on each map, and the
+  -- Every thing drawn on a map has its own size and opacity on each map, and the
   -- stacked sliders (quest icon scales, minimap icon size, trail size and opacity, gathering icon size) are gone. What the
   -- old ones added up to becomes the new values once, so nothing changes size or opacity on screen; the saved copies of
   -- the profiles are converted too, so a profile saved before the update cannot undo this or bring the old keys back.
@@ -376,7 +387,7 @@ function Panoply:InitDB()
     self.db.migratedLook = true
     Panoply.Look.Migrate(self.db)
   end
-  -- Step 2 B (our decision 18): Window size starts back at 100% for everyone on this update, because Small / Normal / Large
+  -- Window size starts back at 100% for everyone on this update, because Small / Normal / Large
   -- (80 / 100 / 130%) now sit on every page. The saved copy of every profile is changed too, so a profile saved before the
   -- update cannot bring the old size back. The What's new note says so (UI/WhatsNew.lua).
   if not self.db.migratedSizePresets then
@@ -391,7 +402,7 @@ function Panoply:InitDB()
       end
     end
   end
-  -- Step 2 E: the Map module's "Icon size" became a Size for the info icons and one for the connections (Look of the map); a chosen size carries over once
+  -- The Map module's "Icon size" became a Size for the info icons and one for the connections (Look of the map); a chosen size carries over once
   if not self.db.migratedMapIcons then
     self.db.migratedMapIcons = true
     Panoply.Look.MigrateMapIcons(self.db, Panoply.Map and Panoply.Map.ProfileKeys and Panoply.Map.ProfileKeys())
@@ -402,7 +413,7 @@ function Panoply:InitDB()
 end
 
 -------------------------------------------------------------------------------
--- 0.6.1: minimap icons (quest icons and gathering pins share the centre fade)
+-- Minimap icons (quest icons and gathering pins share the centre fade)
 -------------------------------------------------------------------------------
 Panoply.MM_CENTER_PX = 15      -- pins this close to the minimap centre (the player arrow) fade out
 Panoply.MM_CENTER_GONE = 6     -- and are gone this close
@@ -418,7 +429,7 @@ function Panoply.MinimapCentreAlpha(dx, dy)
 end
 
 -------------------------------------------------------------------------------
--- 0.7.3.7: size and opacity of everything Panoply Suite draws on a map ("Fix every size slider").
+-- Size and opacity of everything Panoply Suite draws on a map.
 -- Every thing has its own pair for the world map and, where it is drawn there, for the minimap: nothing shares a
 -- slider and nothing multiplies another one. Size is a share of the standard size (100% = how it looked before),
 -- opacity a share of full. Drawing code asks Look.Size / Look.Alpha; the menu rows come from Look.Rows.
@@ -428,7 +439,7 @@ Panoply.Look = Look
 Look.SIZE_MIN, Look.SIZE_MAX, Look.ALPHA_MIN, Look.ALPHA_MAX, Look.STEP = 0.25, 3, 0.1, 1, 0.05
 Look.WINDOW_MIN, Look.WINDOW_MAX = 0.4, 2
 Look.ARROW_MIN, Look.ARROW_MAX = 0.5, 2
--- Step 2 B: the three size choices on every page (our decision 1): Small 80%, Normal 100%, Large 130%
+-- The three size choices on every page: Small 80%, Normal 100%, Large 130%
 Look.PRESETS = { { id = "small", name = "Small", factor = 0.8 }, { id = "normal", name = "Normal", factor = 1 }, { id = "large", name = "Large", factor = 1.3 } }
 -- id, saved-key prefix, name in the menu, what it is in the player's own words (for the search), maps it is drawn on
 Look.THINGS = {
@@ -559,7 +570,22 @@ function Panoply:PlayAlong()
   return false
 end
 
--- 0.9.7 (Nov 18 2026): WoW Forever only, and ONE levelling guide engine. When that engine cannot run (it did not load, or a
+-- What the guide follows is the player's own choice, per character, in a NEW saved key
+-- (PanoplySuiteCharDB.guideMode; Engine/UserRoute.lua): "leveling" (the written guide, the default), "quests" (From my quests: the
+-- quests in the log, ordered on the same guide engine), "mine" (a My guide the player built, PanoplySuiteCharDB.myGuide) or
+-- "off" (Off: quests on the map). It is never set by detecting anything.
+-- PlayAlong() above stays false: Off is this flag, not the questing mode that was taken out.
+Panoply.GUIDE_MODES = { leveling = true, quests = true, mine = true, off = true }
+function Panoply:GuideMode()
+  local m = self.cdb and self.cdb.guideMode
+  if type(m) == "string" and self.GUIDE_MODES[m] then return m end
+  return "leveling"
+end
+function Panoply:GuideOff() return self:GuideMode() == "off" end
+Panoply.GUIDE_OFF_TITLE = "Guide is off"
+Panoply.GUIDE_OFF_LINE = "The guide is off. Your quests stay on the world map and the minimap, and everything else works as usual."
+
+-- WoW Forever only, and ONE levelling guide engine. When that engine cannot run (it did not load, or a
 -- part the guide needs is missing), nothing takes its place: the old planner and the converted guides do not run in the add-on.
 -- The guide card and one chat line say "guide not available"; every other page keeps working. Every part that used to fall
 -- through to the old route asks Panoply:GuideUnavailable() first.
@@ -573,8 +599,9 @@ function Panoply:OldRouteForTests()
 end
 function Panoply:GuideUnavailable()
   if self:PlayAlong() then return false end                    -- playing along: the guide is off by the player's own choice
+  if self:GuideOff() then return false end                     -- Off: quests on the map, the player's own choice (its card says so)
   local PS = self.PanoplyGuideEngine
-  if PS ~= nil and PS.on == true then return false end         -- the guide engine runs
+  if PS ~= nil and PS.on == true then return false end         -- the guide engine runs (the written guide, or From my quests on it)
   return not self:OldRouteForTests()
 end
 -- Empty the guide and say so on the card (Engine/StepText.lua WhatNow reads GuideUnavailable). say = also one line in chat.
@@ -609,8 +636,19 @@ function Panoply:SetOption(key, value)
   end
 end
 
--- 0.9.5 (phase 8, queue item 8): the one global handle is Panoply (Bindings.xml and /dump use it). PanoplySuite is the name it had
+-- The one global handle is Panoply (Bindings.xml and /dump use it). PanoplySuite is the name it had
 -- before; it stays for one release as a deprecated alias, so a macro or another add-on that used it keeps working. Remove it in 0.9.6.
 -- (The code's own name was HP until 0.9.5, but that was only ever each file's local name for this table, never a global.)
 _G.Panoply = Panoply
 _G.PanoplySuite = Panoply
+
+-- The bundled guide engine starts first: this is the first ADDON_LOADED handler Panoply Suite registers, so the engine is up before
+-- any of Panoply Suite's own handlers, whatever order the game sends the event to frames in (Core/Bundle.lua; it starts only once)
+Panoply:On("ADDON_LOADED", function(_, name)
+  if name ~= ADDON then return end
+  local bundle = rawget(_G, "PanoplySuiteBundle")
+  if bundle and bundle.Start then
+    local ok, err = pcall(bundle.Start)
+    if not ok then Panoply:Debug("bundle start: " .. tostring(err)) end
+  end
+end)

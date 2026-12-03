@@ -1,4 +1,4 @@
--- Panoply Suite gear engine, part 2: where gear comes from (docs/specs/page-redesigns-04-gear-engine.md section 4).
+-- Panoply Suite gear engine, part 2: where gear comes from.
 -- Each source hands the engine its candidates: an item, and one record that says where it comes from. A source is ON when its
 -- data is there and OFF otherwise (the engine's results say which were off), so a source whose data arrives in a later version
 -- needs no change here: it switches itself on.
@@ -40,7 +40,7 @@ Src.CRAFT_OVER = 8         -- a recipe is looked at when its product's item leve
 Src.CRAFT_UNDER = 12       -- and at most this far under the character
 -- the professions that make things to wear or wield (the others' products are never asked about)
 Src.CRAFT_GEAR = { Blacksmithing = true, Leatherworking = true, Tailoring = true, Engineering = true, Enchanting = true }
--- Raids open on WoW Forever on this day (docs/specs/page-redesigns-04-gear-engine.md section 4). Classic Era: always open.
+-- Raids open on WoW Forever on this day. Classic Era: always open.
 Src.FOREVER_RAIDS_OPEN = { year = 2026, month = 12, day = 9, hour = 0 }
 
 -- Other modules plug their data in here when they have it:

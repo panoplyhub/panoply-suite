@@ -1,4 +1,4 @@
--- Panoply Suite "no guide for this area yet" (0.7.4.1, a Skyborne on Zephras Isle was sent to Dun Morogh).
+-- Panoply Suite "no guide for this area yet" (a Skyborne on Zephras Isle was sent to Dun Morogh).
 -- Own code.
 --
 -- Panoply Suite only has quest data for the classic world. Where a player stands on a map that data does not cover (a Forever
@@ -124,7 +124,7 @@ function NG:Candidate()
   local reason, key, name = self:Judge(pos.map, S.zone)
   if reason == "hold" then return "hold" end
   if not key then return false end
-  -- 0.8.0: a written leveling guide covers this area for this character (Engine/Guides.lua: the Skyborne start on Zephras Isle)
+  -- A written leveling guide covers this area for this character (Engine/Guides.lua: the Skyborne start on Zephras Isle)
   if reason == "zone" and Panoply.Guides and Panoply.Guides:CoversArea(key) then return false end
   if not reason then
     local s = store(false)
@@ -208,8 +208,8 @@ end
 
 -- Entering: stop the guide (nothing routes, nothing points). The saved route stays saved.
 function NG:Clear()
-  if Panoply:GuideUnavailable() then return end   -- 0.9.7: there is no route to stop, and the card already says the guide is not available
-  if Panoply.Hub and Panoply.Hub:Holds() then return end   -- Hub phase 1: a plan sent from Panoply Hub is followed here too
+  if Panoply:GuideUnavailable() then return end   -- there is no route to stop, and the card already says the guide is not available
+  if Panoply.Hub and Panoply.Hub:Holds() then return end   -- A plan sent from Panoply Hub is followed here too
   local P, E = Panoply.Planner, Panoply.Engine
   if P then
     if P.job then P.job = nil if P.driver then P.driver:Hide() end end
@@ -226,10 +226,10 @@ end
 -- Leaving for a zone with data. Nothing synchronous and nothing that offers to drop quests: the saved route comes back when there is one
 -- (the ordinary re-plan check then decides whether it still fits), else an automatic, sliced, out-of-combat plan (Panoply:ResumeReplan).
 function NG:Resume()
-  if Panoply:GuideUnavailable() then return end   -- 0.9.7 (Nov 18 2026): no guide engine, and no old route in its place to bring back
+  if Panoply:GuideUnavailable() then return end   -- no guide engine, and no old route in its place to bring back
   if not (Panoply.cdb and Panoply.cdb.setupDone and Panoply.QuestData:Available()) or (Panoply.PlayAlong and Panoply:PlayAlong()) then return end
-  if Panoply.Hub and Panoply.Hub:Holds() then return end   -- Hub phase 1: the Panoply Hub plan is still the route; nothing to bring back
-  -- (Nov 11 2026: with the planner off, only a follower on a Panoply Hub plan the leader shared waits for it again; a written guide comes
+  if Panoply.Hub and Panoply.Hub:Holds() then return end   -- the Panoply Hub plan is still the route; nothing to bring back
+  -- (with the planner off, only a follower on a Panoply Hub plan the leader shared waits for it again; a written guide comes
   -- back below, the leader's when the two of you are in step, Engine/Sync.lua)
   local Y = Panoply.Sync
   if Y and Y.IsFollower and Y:IsFollower() and (Panoply.Guides.PlannerOn() or Y:HoldsSharedRoute()) then
@@ -241,7 +241,7 @@ function NG:Resume()
     return
   end
   local saved = Panoply.cdb.plan
-  -- (Nov 11 2026: a saved planner route is not a route any more; only a Hub plan the leader shared comes back this way)
+  -- (a saved planner route is not a route any more; only a Hub plan the leader shared comes back this way)
   local actionsOK = Panoply.Planner:BuildsLevelingRoute() or (saved and saved.sharedKind == "hub")
   if actionsOK and saved and saved.actions and #saved.actions > 0 and (saved.flavor or "forever") == C.Flavor() then
     Panoply.Engine.index = Panoply.cdb.stepIndex or 1
@@ -290,7 +290,7 @@ function NG:Update(force)
   return self:Active()
 end
 
--- Hub phase 1: while a plan sent from Panoply Hub is the route (Engine/Hub.lua), the guide runs here as anywhere: the player
+-- While a plan sent from Panoply Hub is the route (Engine/Hub.lua), the guide runs here as anywhere: the player
 -- sent that plan for this character on purpose. NG:Active (the area itself, and with it Record mode) is unchanged.
 function Panoply:NoGuideHere()
   -- WoW Forever with PanoplyGuide's engine: PanoplyGuide knows where its guides reach; ours is not the judge there

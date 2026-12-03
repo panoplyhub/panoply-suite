@@ -1116,12 +1116,7 @@ L["When the step sets your home and you talk to its innkeeper, binds your Hearth
 L["Riding reminder"] = "Lembrete de equitação"
 L["At level 40 and 60, if you have not learned riding yet, says the cost in chat (with any Honored discount) and points the arrow at your race's riding trainer when you can afford it. Warlocks and Alliance Paladins are sent to their free-mount quest NPC instead. Once per tier per character."] = "Nos níveis 40 e 60, se você ainda não aprendeu equitação, informa o custo no bate-papo (com o desconto de Honrado, se houver) e aponta a seta para o instrutor de equitação da sua raça quando você puder pagar. Bruxos e Paladinos da Aliança são enviados ao PNJ da missão da montaria gratuita. Uma vez por patamar por personagem."
 L["Hide the game's quest tracker"] = "Ocultar o rastreador de missões do jogo"
-L["Hides the game's tracker on the right of the screen, with its quests, achievements and professions, as Questie can. Not with the gamepad interface."] = "Oculta o rastreador do jogo à direita da tela, com suas missões, conquistas e profissões, como o Questie faz. Não funciona com a interface de controle."
--- PANOPLY CHANGE BEGIN (0.9.7 hotfix: no Questie text)
--- The text no longer names another add-on: the old line above is cleared and the reworded one used.
-L["Hides the game's tracker on the right of the screen, with its quests, achievements and professions, as Questie can. Not with the gamepad interface."] = nil
-L["Hides the game's tracker on the right of the screen, with its quests, achievements and professions, as some quest add-ons can. Not with the gamepad interface."] = "Oculta o rastreador do jogo à direita da tela, com suas missões, conquistas e profissões, como alguns AddOns de missões fazem. Não funciona com a interface de controle."
--- PANOPLY CHANGE END
+L["Hides the game's tracker on the right of the screen, with its quests, achievements and professions, as some quest add-ons can. Not with the gamepad interface."] = "Oculta o rastreador do jogo à direita da tela, com suas missões, conquistas e profissões, como alguns AddOns de missões fazem. Não funciona com a interface de controle." -- (PANOPLY SWAP ptbr-a)
 L["Reset"] = "Redefinir"
 L["The item the current step uses, or a quest item it collects, glows in your bags (and in Baganator). An item a later step needs gets a lock, so you don't sell it."] = "O item que a etapa atual usa, ou um item de missão que ela coleta, brilha nas suas bolsas (e no Baganator). Um item de que uma etapa posterior precisa ganha um cadeado, para você não vendê-lo."
 L["Offer gear upgrades"] = "Oferecer melhorias de equipamento"
@@ -2929,18 +2924,13 @@ L["No turn-in in this route"] = "Nenhuma entrega nesta rota"
 L["Select a guide to see its turn-in plan"] = "Selecione um guia para ver o plano de entregas dele"
 L["%s (optional)"] = "%s (opcional)"
 
--- UI/QuestieTurnIns.lua
+-- UI/TrackerTurnIns.lua
 L["PanoplyGuide: %s"] = "PanoplyGuide: %s"
-L["Show planned turn-ins in Questie"] = "Mostrar entregas planejadas no Questie"
-L["Completed quests in Questie's tracker show their PanoplyGuide turn-in step. Earlier, skipped and unplanned hand-ins are flagged."] = "Missões concluídas no rastreador do Questie mostram a etapa de entrega do PanoplyGuide. Entregas anteriores, puladas e não planejadas são sinalizadas."
--- PANOPLY CHANGE BEGIN (0.9.7 hotfix: no Questie text)
--- The settings section no longer names the other add-on: the two old lines above are cleared and the reworded
--- section title, label and help used.
-L["Show planned turn-ins in Questie"] = nil
-L["Completed quests in Questie's tracker show their PanoplyGuide turn-in step. Earlier, skipped and unplanned hand-ins are flagged."] = nil
+L["Show planned turn-ins in its tracker"] = "Mostrar entregas planejadas no rastreador dele" -- (PANOPLY SWAP ptbr-b)
+L["Completed quests in that add-on's tracker show their PanoplyGuide turn-in step. Earlier, skipped and unplanned hand-ins are flagged."] = "Missões concluídas no rastreador desse AddOn mostram a etapa de entrega do PanoplyGuide. Entregas anteriores, puladas e não planejadas são sinalizadas." -- (PANOPLY SWAP ptbr-c)
+-- PANOPLY CHANGE BEGIN (0.9.7 hotfix: no other add-on named)
+-- The title of the settings section for that add-on's tracker (PanoplyGuide's own title named the add-on).
 L["Quest tracker add-on"] = "AddOn de rastreamento de missões"
-L["Show planned turn-ins in its tracker"] = "Mostrar entregas planejadas no rastreador dele"
-L["Completed quests in that add-on's tracker show their PanoplyGuide turn-in step. Earlier, skipped and unplanned hand-ins are flagged."] = "Missões concluídas no rastreador desse AddOn mostram a etapa de entrega do PanoplyGuide. Entregas anteriores, puladas e não planejadas são sinalizadas."
 -- PANOPLY CHANGE END
 
 -- Talents/Builds.lua

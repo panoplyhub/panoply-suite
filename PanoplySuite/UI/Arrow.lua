@@ -1,5 +1,5 @@
 -- Panoply Suite waypoint arrow (own art Media/Arrow.tga, tinted, with Media/ArrowTrim.tga). Hidden in instances.
--- 0.5.0: lock (no drag, clicks go through), own opacity, right-click menu, waypoint queue
+-- lock (no drag, clicks go through), own opacity, right-click menu, waypoint queue
 -- (Waypoints module) between a hand-picked spot and the guide step, hide in combat.
 local ADDON, Panoply = ...
 local Arrow = {}
@@ -8,6 +8,9 @@ local Skin, C, Nav = Panoply.Skin, Panoply.Compat, Panoply.Nav
 
 local NEAR_YARDS = 40
 local HERE_YARDS = 10
+-- Arrival for a hand waypoint or hand-picked spot: a little wider than the "you are here" colour,
+-- so a bridge, a building or a hill in Redridge is not missed at 11 yards.
+Arrow.ARRIVE_YARDS = 18
 
 function Arrow:Create()
   if self.frame then return self.frame end
@@ -23,11 +26,11 @@ function Arrow:Create()
     local p, _, rp, x, y = f:GetPoint(1)
     if Panoply.cdb then Panoply.cdb.arrowPos = { p = p, rp = rp, x = x, y = y, s = f:GetScale() or 1 } end
   end)
-  -- Step 2 B: the arrow has its own size (Guide gear, and Small / Normal / Large on the Guide page)
+  -- The arrow has its own size (Guide gear, and Small / Normal / Large on the Guide page)
   f:SetScale(Panoply.Look.ArrowScale())
   self:ApplySavedPlace()
-  -- 0.6.0 (SPEC 21.12): no soft glow behind the arrow any more; shape and behaviour unchanged.
-  -- 0.6.0 arrow fix: the redrawn arrow (smooth 256 px body, brass trim), same size and place
+  -- No soft glow behind the arrow any more; shape and behaviour unchanged.
+  -- Arrow fix: the redrawn arrow (smooth 256 px body, brass trim), same size and place
   local tex = Skin.NavArrow(f, "ARTWORK", 56)
   tex:SetPoint("TOP", f, "TOP", 0, 0)
   self.tex = tex
@@ -88,7 +91,7 @@ function Arrow:ApplyAlpha()
   if self.combatFaded then return end
   if self.frame then self.frame:SetAlpha(Panoply.db and Panoply.db.arrowAlpha or 1) end
 end
--- 0.5.7: the arrow is its own frame (parented to UIParent, not the guide window) with its own
+-- The arrow is its own frame (parented to UIParent, not the guide window) with its own
 -- setting, "Hide arrow in combat" (off by default), separate from "Hide guide window in combat".
 -- When on it fades (alpha only, never Show/Hide) and comes back at its own opacity afterwards.
 -- When off it stays shown and keeps updating through the fight.
@@ -111,7 +114,7 @@ function Arrow:ResetPosition()
   if Panoply.cdb then Panoply.cdb.arrowPos = nil end
   if self.frame then self.frame:ClearAllPoints(); self.frame:SetPoint("TOP", UIParent, "TOP", 0, -140 / (self.frame:GetScale() or 1)) end
 end
--- 0.7.3.6 (profiles): where the saved place says, or the standard place. The saved offsets are in the scale the arrow had when
+-- Profiles: where the saved place says, or the standard place. The saved offsets are in the scale the arrow had when
 -- they were saved (s; an older save had no s and was made at 100%), so the same spot on screen is the offsets times s / now.
 function Arrow:ApplySavedPlace()
   local f = self.frame
@@ -154,6 +157,8 @@ function Arrow:OpenMenu()
     { text = "Clear this target", tip = "Forget a hand-picked spot or the current waypoint.", func = function()
       if self.manual then self.manual = nil elseif Panoply.Waypoints and Panoply.Waypoints.active then Panoply.Waypoints:RemoveCurrent() end
       self:Retarget() end },
+    { text = "Clear route and pins", tip = "Takes off the travel line, every saved waypoint, and the game's map pin if Panoply placed it.",
+      func = function() if Panoply.ClearRouteAndPins then Panoply:ClearRouteAndPins() end end },
     { text = "Hide the arrow", func = function() Panoply:SetOption("arrowShown", false) end },
     { text = "Reset position", func = function() self:ResetPosition() end },
     { text = "All settings...", tip = "Opens the Guide's settings, on the Arrow.", func = function() Panoply.Menu:OpenGear("guide", "arrow") end },
@@ -165,17 +170,19 @@ end
 -- Waypoints module off) over the waypoint queue (/panoply way, map clicks, quest icons). Nil = the guide
 -- step. Reached spots are dropped here. The route planner plans to this too (Route:Replan), so the
 -- arrow's across-zone aim (RouteAim) works for a clicked quest icon exactly as for a guide step.
--- 0.8.1: a waypoint left over from an earlier session that has nothing to do with the written guide being followed is ignored (kept in
+-- A waypoint left over from an earlier session that has nothing to do with the written guide being followed is ignored (kept in
 -- the list, never followed): the guide card said "In Arathi Highlands" on Zephras Isle for a Refuge Pointe waypoint nobody remembered.
 -- Foreign = not on the step's map (or one of its goals') and not in the guide's own zone (PrimaryMaps; never the guide's whole `zones`
 -- table, which lists the travel-out maps too). A waypoint set this session (Waypoints:Add) is the player's own and is always followed.
--- 0.8.2: the guide is the one the LEVELLING step belongs to when a travel or profession step is in front of it (Engine:Current is
+-- The guide is the one the LEVELLING step belongs to when a travel or profession step is in front of it (Engine:Current is
 -- not a guide step then, and the check used to fail open); the guide is loaded on demand (G:Guide), not assumed to be in G.guides;
 -- a step with no map (mapID nil) never matches a waypoint's map.
 function Arrow:ForeignWaypoint(wp)
   local W, G, E = Panoply.Waypoints, Panoply.Guides, Panoply.Engine
   if not (wp and wp.m and G and E) then return false end
   if W and W.fresh and W.fresh[wp] then return false end
+  -- A Go to stop (wp.go) stays the player's own after a reload, same rule as Route:HandPicked.
+  if wp.go or (W.OnTrip and W.OnTrip(wp)) then return false end
   local cur = E:Current()
   local lvl = E.LevelStep and E:LevelStep()
   local step = (cur and cur.guideID and cur) or (lvl and lvl.guideID and lvl) or nil
@@ -188,24 +195,43 @@ function Arrow:ForeignWaypoint(wp)
   return not G:PrimaryMaps(guide)[wp.m]
 end
 
+-- Always-on arrival check (the 1-second tick, and Retarget): does not depend on the arrow frame being shown.
+-- Leftover / "foreign" waypoints are still cleared when you reach them; they are just not followed as the route.
+function Arrow:CheckArrival()
+  local arrive = self.ARRIVE_YARDS or 18
+  local pm, px, py = C.GetPlayerPos()
+  if not pm then return end
+  if self.manual then
+    local d = Nav.Distance(pm, px, py, self.manual.m, self.manual.x, self.manual.y)
+    if d and d <= arrive then
+      self.manual = nil
+      if C.ClearBlizzWaypoint then C.ClearBlizzWaypoint() end
+    end
+  end
+  local W = Panoply.Waypoints
+  if not (W and W.active and W.List and W.Reached) then return end
+  local list = W:List()
+  for i = #list, 1, -1 do
+    local wp = list[i]
+    if wp and wp.m then
+      local d = Nav.Distance(pm, px, py, wp.m, wp.x, wp.y)
+      if d and d <= arrive then
+        W:Reached(wp)
+        if C.ClearBlizzWaypoint then C.ClearBlizzWaypoint() end
+      end
+    end
+  end
+end
+
 function Arrow:HandTarget()
+  self:CheckArrival()
   local m, x, y, label
   local W = Panoply.Waypoints
   local wp = W and W.active and W:Current()
   if wp and self:ForeignWaypoint(wp) then wp = nil end
-  if wp then
-    local pm, px, py = C.GetPlayerPos()
-    local d = pm and Nav.Distance(pm, px, py, wp.m, wp.x, wp.y)
-    if d and d <= HERE_YARDS then W:Reached(wp) wp = W:Current() end
-    if wp then m, x, y, label = wp.m, wp.x, wp.y, wp.note or "Waypoint" end
-  end
+  if wp then m, x, y, label = wp.m, wp.x, wp.y, wp.note or "Waypoint" end
   local man = self.manual
-  if man then
-    local pm, px, py = C.GetPlayerPos()
-    local d = pm and Nav.Distance(pm, px, py, man.m, man.x, man.y)
-    if d and d <= HERE_YARDS then self.manual = nil
-    else m, x, y, label = man.m, man.x, man.y, man.label end
-  end
+  if man then m, x, y, label = man.m, man.x, man.y, man.label end
   return m, x, y, label
 end
 
@@ -216,7 +242,7 @@ function Arrow:Retarget()
   if hm then m, x, y, label = hm, hx, hy, hl end
   -- WoW Forever with PanoplyGuide's engine: a spot picked by hand is routed by PanoplyGuide too (and let go when it is reached or cleared)
   local PE = Panoply.PanoplyGuideEngine
-  -- Nov 14 2026 (website claim check S2): a profession step shown in front of PanoplyGuide's step (modes Mixed and Professions only) is
+  -- A profession step shown in front of PanoplyGuide's step (modes Mixed and Professions only) is
   -- routed the same way, as long as it is the step in front and no spot was picked by hand (that wins, as on Classic Era); when the
   -- detour ends, nil lets PanoplyGuide go back to its own target. Before this the arrow kept pointing at PanoplyGuide's target.
   if PE and PE:Active() then
@@ -232,7 +258,7 @@ function Arrow:Retarget()
     local R = Panoply.Route
     if R and R.Replan then R:Replan(hand and "waypoint" or "waypoint done") end
   end
-  -- Nov 12 2026 (a player report, Northshire Abbey): the arrow moves on inside a step (one hand-in done, the next one), but the trail was only
+  -- Northshire Abbey: the arrow moves on inside a step (one hand-in done, the next one), but the trail was only
   -- planned again on a step, plan or zone change, so it kept leading to the old place. When the trail no longer ends where the
   -- route should go now, plan it again at once. (Route:Valid compares with the guide's own target, so a flight or boat trip, where
   -- the arrow points at the flight master and the trail at the destination, is left alone.)
@@ -241,7 +267,7 @@ function Arrow:Retarget()
   local same = self.target and m and self.target.m == m and self.target.x == x and self.target.y == y
   if same then return end
   self.target = m and { m = m, x = x, y = y, label = label } or nil
-  -- Nov 13 2026 (play-through, Skyborne): the arrow had pointed nowhere (the quest's pick-up has no map spot) and, once the quest is
+  -- Skyborne: the arrow had pointed nowhere (the quest's pick-up has no map spot) and, once the quest is
   -- taken, points at its objective inside the same step; with no trail at all there was nothing for the check above to compare, so no
   -- trail was planned. A new target with no trail plans one (only here, when the target changes, so it never repeats every frame).
   if m and R and R.Replan and not R.working and not R.current then R:Replan("target appeared") end
@@ -254,7 +280,7 @@ end
 function Arrow:ShouldShow()
   if not (Panoply.db and Panoply.db.arrowShown) or not self.target then return false end
   if self.combatHidden then return false end
-  if self.pausedForCorpse then return false end   -- 0.5.7: the corpse arrow is up (UI/CorpseArrow.lua)
+  if self.pausedForCorpse then return false end   -- the corpse arrow is up (UI/CorpseArrow.lua)
   if C.InInstance() then return false end
   return true
 end
@@ -262,7 +288,7 @@ end
 Arrow.FINDING = "Finding route..."
 Arrow.LOOKAHEAD_YD = 45     -- across zones: aim this far ahead along the route's walk (roads, bridges, passes)
 
--- 0.6.0 arrow fix: the route's next real waypoint for this target, in world coordinates (continent, x, y, name):
+-- Arrow fix: the route's next real waypoint for this target, in world coordinates (continent, x, y, name):
 -- the boarding point of a flight, boat or zeppelin, or a point a little way ahead on the walk (the road
 -- through the pass, the bridge, the zone border). Nil when the route is for another target, you are
 -- far off it (a re-plan is on its way) or on another continent from it.
@@ -292,7 +318,7 @@ function Arrow:RouteAim(pm, px, py, t)
     if not best or d < best then best, bk, qx, qy = d, k, cx, cy end
   end
   if not best or best > 2 * (R.OFF_TRAIL_YD or 60) then return nil end
-  -- 0.7.3.1: the aim point bends towards the player like the minimap trail (Route.NudgeWeight), so the
+  -- The aim point bends towards the player like the minimap trail (Route.NudgeWeight), so the
   -- arrow follows the road you are on when our road line runs beside it
   local s0, len = 0, 0
   for k = 1, #pts - 1 do
@@ -322,19 +348,19 @@ function Arrow:Update()
   self.last = { target = self.target }
   if self:ShouldShow() then f:Show() else f:Hide() end
   local t = self.target
-  if not t and self.dist then self.dist:SetText("") end   -- 0.8.2: no target, no leftover "Head to <zone>" on the pill
+  if not t and self.dist then self.dist:SetText("") end   -- no target, no leftover "Head to <zone>" on the pill
   if not t or C.InInstance() then self.last.target = nil if Panoply.UI and Panoply.UI.UpdateArrow then pcall(Panoply.UI.UpdateArrow, Panoply.UI) end return end
   local PE = Panoply.PanoplyGuideEngine
   if PE and PE:Active() then return self:UpdatePanoplyGuide(t) end
   local m, px, py = C.GetPlayerPos()
   if not m then
-    -- 0.6.0 arrow fix: a loading screen or the moment after a zone change: a calm text, no arrow, no glow
+    -- Arrow fix: a loading screen or the moment after a zone change: a calm text, no arrow, no glow
     self.tex:Hide(); self.dist:SetText(Arrow.FINDING); self.last.target = nil; self.last.finding = true
     if Panoply.UI and Panoply.UI.UpdateArrow then pcall(Panoply.UI.UpdateArrow, Panoply.UI) end
     return
   end
   local bearing, d = Nav.Bearing(m, px, py, t.m, t.x, t.y)
-  -- 0.6.0 arrow fix: in another zone (or on another continent) follow the route's next real waypoint
+  -- Arrow fix: in another zone (or on another continent) follow the route's next real waypoint
   local aimB, aimD, via
   if m ~= t.m or not bearing then
     local c, ax, ay, name = self:RouteAim(m, px, py, t)
@@ -377,7 +403,7 @@ end
 -- WoW Forever with PanoplyGuide's engine: the direction and the distance are the ones PanoplyGuide's own (hidden) arrow would show:
 -- along its walking route, to the flight master or the dock of its travel plan, or straight at the target.
 Arrow.SEE_GUIDE = "See the guide"
-Arrow.IN_AREA = "You're in the area"   -- Nov 28 2026: standing in the game's area for the quest (Engine/QuestArea.lua)
+Arrow.IN_AREA = "You're in the area"   -- standing in the game's area for the quest (Engine/QuestArea.lua)
 function Arrow:UpdatePanoplyGuide(t)
   local st, yards, angle, zone = Panoply.PanoplyGuideEngine:Sample()
   local function done() if Panoply.UI and Panoply.UI.UpdateArrow then pcall(Panoply.UI.UpdateArrow, Panoply.UI) end end
@@ -392,7 +418,7 @@ function Arrow:UpdatePanoplyGuide(t)
   end
   local words = Panoply.PanoplyGuideEngine:StateText(st, yards)
   if words then
-    -- 0.9.9: a walk PanoplyGuide cannot guide says so in PanoplyGuide's own words, on the distance line. 0.9.9.1: as PanoplyGuide's own arrow does
+    -- A walk PanoplyGuide cannot guide says so in PanoplyGuide's own words, on the distance line. As PanoplyGuide's own arrow does
     -- per state: while the walking route is being found ("routing") the arrow points straight at the target (when there is a bearing) with
     -- the words; in every other worded state (unmapped, submerged, water-depth, arrived-underwater) the words and no arrow
     self.dist:SetText(words); self.last.stateText = words; self.last.yards = nil
@@ -407,7 +433,7 @@ function Arrow:UpdatePanoplyGuide(t)
     return done()
   end
   self.last.stateText = nil
-  -- Nov 28 2026: near a quest's objectives, the game's own quest area (Engine/QuestArea.lua): in it, the words and no arrow; close
+  -- Near a quest's objectives, the game's own quest area (Engine/QuestArea.lua): in it, the words and no arrow; close
   -- to it, the arrow points at its centre. Anywhere else (and with no area) the arrow is exactly as before.
   local QA = Panoply.QuestArea
   local how, aYards, aAngle
@@ -436,6 +462,11 @@ function Arrow:UpdatePanoplyGuide(t)
   if angle and (st == "arrived" or Arrow.IsHere(yards)) then angle = 0 end
   if angle then setRotation(self.tex, angle) self.tex:Show() else self.tex:Hide() end
   self.dist:SetText(Panoply.StepText.Distance(yards))
+  -- Farming on the loop, the arrow aims a little ahead along it (Planner.lua PL.Aim): the pill says "On the
+  -- loop" instead of the short distance to that aim; off the loop it says the yards back to it, as for any target
+  local PL = Panoply.FarmFinder and Panoply.FarmFinder.Planner
+  local aim = PL and PL.aim
+  if aim and aim.on and PL.aimT then self.dist:SetText(PL.CARD_WORDS.onLoopShort) end
   self.last.yards, self.last.color, self.last.angle = yards, col, angle
   return done()
 end
@@ -456,7 +487,7 @@ function Arrow:Refresh()
   self:Update()
 end
 
--- 0.6.0 arrow fix: re-resolve the target on every zone change (and after a loading screen) right away; the
+-- Arrow fix: re-resolve the target on every zone change (and after a loading screen) right away; the
 -- 0.05 s update then reads the new position, so the arrow is right again within a second.
 local function zoneChanged()
   if not Arrow.frame then return end

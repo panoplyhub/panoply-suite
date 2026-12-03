@@ -1,4 +1,4 @@
--- Map module, the FAVORITES WINDOW (0.9.5 phase 4G, queue item 1): the list of every map favorite, the form that adds or edits one, the
+-- Map module, the FAVORITES WINDOW: the list of every map favorite, the form that adds or edits one, the
 -- icon picker, and the share and import windows. The engine and the pins are Favorites.lua; this file only draws and asks it.
 --   List     opened from the Places menu on the world map's toolbar ("Favorites"), the pins' right-click menu, the Map page and
 --            /panoply fav. This zone or All zones, By name or By distance, which types show (a tick each), Only mine (this

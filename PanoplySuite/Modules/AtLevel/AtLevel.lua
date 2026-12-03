@@ -1,11 +1,11 @@
--- Panoply Suite 0.8.4: "At your level". One place for what a character of this level can do now: the dungeons in range, the gear it
--- can wear now and soon (one slot grid since 0.9.5), and the class quests and trainer visits still open. It is not a second
+-- "At your level". One place for what a character of this level can do now: the dungeons in range, the gear it
+-- can wear now and soon (one slot grid), and the class quests and trainer visits still open. It is not a second
 -- leveling guide: it lists, the Guide routes.
 -- This file is the facts and the rules (no windows): the page is Modules/AtLevel/Page.lua.
 --
 -- Data: PanoplySuiteQuestData.LootData (PanoplySuite_QuestData/Loot/Loot.lua, built by tools/build_lootdata.py from the VMaNGOS world
 -- database) and PanoplySuiteQuestData.MapData (the instance atlas of the Map module). Both are the classic 1.12 world, which WoW Forever
--- runs too; the dungeons only Forever has are named in LootData.forever.gaps and have no loot here (nothing is guessed); 0.9.5 lists
+-- runs too; the dungeons only Forever has are named in LootData.forever.gaps and have no loot here (nothing is guessed); the page lists
 -- them by level from Data/ForeverDungeons.lua (community data, marked unverified). What
 -- Forever changes goes in LootData.forever.items / bosses / quests (same record formats): on Forever those win, Era never reads them.
 --
@@ -19,7 +19,7 @@
 --   Panoply.AtLevel:LootFor(level, class)       gear this class can wear at this level or within the window's levels, with where it comes from
 --   Panoply.AtLevel:Upgrades(level, class)      the best piece for each slot, as the gear engine ranks it (Panoply.Gear:BestPerSlot with this
 --                                          page's slice: the window's levels ahead, every source but raids). Nothing is ranked here.
---   Panoply.AtLevel:Grid(level, class)          0.9.5: the slot grid, one cell a slot in paper-doll order, from the same engine answer
+--   Panoply.AtLevel:Grid(level, class)          the slot grid, one cell a slot in paper-doll order, from the same engine answer
 --   Panoply.AtLevel:Window() / SetWindow(n)     how many levels ahead the page looks (3, widened to 5 by the top strip's stepper)
 --   Panoply.AtLevel:Instances()                 every dungeon and raid: the atlas, plus on WoW Forever the ones only Forever has
 --   Panoply.AtLevel:ClassQuests(level, class)   the class quests open now or within the window
@@ -31,7 +31,7 @@ local AL = {}
 Panoply.AtLevel = AL
 
 AL.AHEAD = 3          -- "soon" = within this many levels (the window the page opens with)
-AL.WINDOW_MAX = 5     -- 0.9.5: the top strip's stepper widens the window up to this many levels ahead
+AL.WINDOW_MAX = 5     -- the top strip's stepper widens the window up to this many levels ahead
 AL.BELOW = 4          -- a quest this many levels under you is still worth its reward
 AL.LAST_LEVEL = 60
 AL.KEEP = 2           -- seconds LootFor's last answers are kept (quests handed in and levels gained show after that)
@@ -302,7 +302,7 @@ function AL:GoToDoor(inst)
   local _, dest = self:Door(inst)
   if not dest then return false end
   local M = Panoply.Map
-  -- 0.9.5 phase 4K (spec 05 section 6): the door goes in the Map page's Dungeons group
+  -- The door goes in the Map page's Dungeons group
   if M and M.Navigate and M.Navigate.Go then return M.Navigate:Go(dest, "dungeon") and true or false end
   if M and M.PointAt then return M:PointAt(dest.map, dest.x, dest.y, inst.name .. " (door)", "dungeon") and true or false end
   return false
@@ -513,7 +513,7 @@ function AL:GearContext(level, class, opts)
   return Panoply.Gear:GetContext({ class = class, level = level, raceID = opts.raceID or (class == me.class and me.raceID) or nil, done = opts.done }), false
 end
 
--- This page's slice of the engine (docs/specs/page-redesigns-04-gear-engine.md section 6): what can be worn up to the window's
+-- This page's slice of the engine: what can be worn up to the window's
 -- levels from now (AHEAD unless the top strip widened it, or `window`), from every source but raids, with the pieces for later kept
 -- and marked ("At level 17").
 function AL:GearFilter(level, window)
@@ -548,7 +548,7 @@ function AL:Upgrades(level, class, opts)
   return out, best
 end
 
--- The slot grid (spec 01, 4.3): one cell per equipment slot in paper-doll order, from the gear engine's BestPerSlot for this page's
+-- The slot grid: one cell per equipment slot in paper-doll order, from the gear engine's BestPerSlot for this page's
 -- slice. Rings and trinkets are one cell each (the engine weighs a candidate against the weaker of the two worn).
 AL.PAPER = { "head", "neck", "shoulder", "back", "chest", "wrist", "hands", "waist", "legs", "feet", "finger", "trinket", "mainhand", "offhand", "ranged" }
 
@@ -564,7 +564,7 @@ function AL:Grid(level, class, opts)
   level = tonumber(level) or self:Level()
   local ctx, mine = self:GearContext(level, class, opts)
   local out = { cells = {}, now = 0, later = 0, byDungeon = {}, mine = mine }
-  -- (0.9.5 phase 4H: opts.filter is another page's slice of the same engine: the Class page's Gear tab, up to five levels ahead)
+  -- (opts.filter is another page's slice of the same engine: the Class page's Gear tab, up to five levels ahead)
   local best = ctx and Panoply.Gear:BestPerSlot(ctx, (opts and opts.filter) or self:GearFilter(level)) or nil
   out.best = best
   if best then out.weighedFor, out.noWeights, out.working = best.weighedFor, best.noWeights, best.working and true or false end
@@ -778,12 +778,12 @@ function AL:OpenSpelunker(key)
   local L = Panoply.Legacy
   if not (L and L.Open) then return false end
   if key and type(L.open) == "table" then L.open[key] = true end
-  -- 0.9.5 phase 4G (spec 01 section 8): the page opens at the Dungeons section, on this band
+  -- The page opens at the Dungeons section, on this band
   L.focus = { section = "dungeons", tier = key }
   return L:Open("challenges") and true or false
 end
 
--- 0.9.5 phase 4G (spec 01 section 8): the camp Blueprints a dungeon drops for one of this character's professions that it does not
+-- The camp Blueprints a dungeon drops for one of this character's professions that it does not
 -- have yet (WoW Forever; the drop sources are the unverified notes of Data/ProfForever.lua). { { prof, name, boss } } in the
 -- professions' order; empty on Classic Era, for a profession not learned, or once the object is known.
 local function instKey(n) return tostring(n or ""):lower():gsub("^the ", "") end

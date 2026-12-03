@@ -1,5 +1,5 @@
--- Panoply Suite 0.8.4 class pages: the Warlock. Panoply Suite's own words; the game facts are Blizzard's.
--- "f" paragraphs are WoW Forever facts from logs/research/forever-class-pages-research.md (Blizzard's Warlock article S11, the
+-- Class pages: the Warlock. Panoply Suite's own words; the game facts are Blizzard's.
+-- "f" paragraphs are WoW Forever facts (Blizzard's Warlock article S11, the
 -- launch notes S14, the 6 Nov hotfixes S15, the class comparison C8, the race table S1), read 8 Nov 2026 and NOT checked in the
 -- live game. Corrections that must stay: Banes (Agony, Doom) are a separate thing from Curses; Curse of Shadows is gone; nothing
 -- here assumes the modern game's demons. Paragraphs for both games say "Agony", never "Curse of Agony" (a Bane on Forever). The level-20 incubus quest is a player report (S16) and is worded as such. The 10 Nov

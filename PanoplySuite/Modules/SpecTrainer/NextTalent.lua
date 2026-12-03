@@ -1,4 +1,4 @@
--- Spec & Trainer: the next talent (SPEC 22.5). A small card says which talent your plan takes
+-- Spec & Trainer: the next talent. A small card says which talent your plan takes
 -- next and why, and a thin outline marks it in the game's talent window.
 --
 -- Panoply Suite NEVER learns a talent: the talent learning API is not called anywhere in Panoply Suite.
@@ -31,7 +31,7 @@ function ST:TalentTabShown(f, name)
 end
 
 -- The button for a talent in the shown tree (by its index in that tree), or nil.
--- 0.9.9.4 review: on WoW Forever the game's talent buttons are trait nodes, and which PlayerTalentFrameTalent<n> shows which node is
+-- On WoW Forever the game's talent buttons are trait nodes, and which PlayerTalentFrameTalent<n> shows which node is
 -- not known (our row and column order is not the game's index), so without the game's own index for the talent no button is named and
 -- no outline is drawn: no outline rather than one on the wrong talent. Classic Era: the game's index, else the talent's place in our list.
 function ST:TalentButton(tal)
@@ -126,7 +126,7 @@ function ST:CardText(n, plan)
   local T = self:Trees(plan.class)
   local lines = {
     head = "Next talent",
-    -- (0.9.9.4: "Level 12, from your Survival leveling build")
+    -- (for example "Level 12, from your Survival leveling build")
     sub = ("Level %d, from %s"):format(n.level, self:BuildWords() or ("your plan \"" .. (self:ShownName(plan.name) or "your plan") .. "\"")),
     name = n.tal.name,
     rank = ("Point %d of %d, %s, row %d"):format(n.rank, n.tal.ranks, T.tabs[n.tal.tab].name, n.tal.tier + 1),
@@ -139,11 +139,11 @@ function ST:CardText(n, plan)
   return lines
 end
 
--- Places the level-up toast and the next-talent card (SPEC 22.5: one stacked pair).
+-- Places the level-up toast and the next-talent card (one stacked pair).
 -- Talent window closed: the toast is at the top, the card right under it; when the two do not fit
 -- above the bottom of the screen (big text, small window) they sit side by side.
--- Talent window open (0.7.0 fix, "the level-up message may overlap the talent window on small
--- screens"): neither ever covers it. Both go into the free column beside the window (the wider side),
+-- Talent window open (the level-up message could overlap the talent window on small
+-- screens): neither ever covers it. Both go into the free column beside the window (the wider side),
 -- toast on top and card under it, or side by side when that fits better; the toast narrows to the
 -- column (down to TOAST_MIN_W). When there is still no room the toast waits, hidden, and comes back
 -- with its time left as soon as the talent window closes. The card has priority: it is about talents.

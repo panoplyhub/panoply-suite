@@ -84,20 +84,9 @@ function C.rewardEquip()
 end
 function C.hideQuestTracker()
 	return { kind = "toggle", key = "qol.hideQuestTracker", label = L["Hide the game's quest tracker"],
-		help = L["Hides the game's tracker on the right of the screen, with its quests, achievements and professions, as Questie can. Not with the gamepad interface."],
+		help = L["Hides the game's tracker on the right of the screen, with its quests, achievements and professions, as some quest add-ons can. Not with the gamepad interface."], -- (PANOPLY SWAP opt-87)
 		search = "tracker, objectives, objective tracker, quest watch, watch frame" }
 end
--- PANOPLY CHANGE BEGIN (0.9.7 hotfix: no Questie text)
--- The help no longer names another add-on. PanoplyGuide's function above is kept as written and wrapped.
-do
-	local panoplyguideHideQuestTracker = C.hideQuestTracker
-	function C.hideQuestTracker()
-		local c = panoplyguideHideQuestTracker()
-		c.help = L["Hides the game's tracker on the right of the screen, with its quests, achievements and professions, as some quest add-ons can. Not with the gamepad interface."]
-		return c
-	end
-end
--- PANOPLY CHANGE END
 function C.itemButton()
 	return { kind = "toggle", key = "qol.itemButton", label = L["Quest item button"],
 		help = L["A button for the current step's quest item, with count, cooldown and range. Bind it under Key Bindings > AddOns."],

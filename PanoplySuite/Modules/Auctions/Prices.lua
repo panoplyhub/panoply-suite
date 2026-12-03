@@ -1,10 +1,10 @@
--- Prices (SPEC 19.7): THE price service (0.7.3). Tooltips, the profession window and the profession
+-- Prices: THE price service. Tooltips, the profession window and the profession
 -- planner all ask this file; there is no other price lookup in Panoply Suite.
 -- Sources, all optional and feature-detected:
 --   yours       prices you typed with /panoply price (Panoply.db.prices); they win for crafting costs
 --   scan        Panoply Suite's own auction scans (PanoplySuiteAuctionDB, per realm + faction)
---   companion   the companion add-on Hearthpath_Data (HearthpathPrices, made outside the game)
---   Blizzard    0.9.5, WoW Forever: free auction prices from Blizzard's game data API that Panoply Hub writes into
+--   companion   the companion add-on PanoplySuite_Data (PanoplySuitePrices, made outside the game)
+--   Blizzard    WoW Forever: free auction prices from Blizzard's game data API that Panoply Hub writes into
 --               PanoplySuite_Plans/Prices.lua (PanoplySuiteHubPrices). Read only, never copied into saved data, and
 --               nothing older than 30 days is used (Blizzard's terms).
 -- Auto picks the newest of scan / Blizzard / companion file (realm + faction), then the region average
@@ -28,13 +28,22 @@ for k, v in pairs({ tooltipVendor = true, tooltipAuction = true, priceSource = "
 
 local function now() return (_G.time and time()) or 0 end
 P.Now = now
+-- A whole number as saved text, the same digits "%d" writes. The game's "%d" stops with an error above 2,147,483,647 (one
+-- auction of 214,749 gold or more stopped the work after a scan); "%.0f" writes every whole number of a price, however large.
+-- Cut toward zero like "%d"; no number (nil, not a number, endless) is 0.
+function P.Dec(v)
+  v = tonumber(v) or 0
+  if v ~= v or v == math.huge or v == -math.huge then return "0" end
+  v = v < 0 and math.ceil(v) or math.floor(v)
+  return ("%.0f"):format(v + 0)
+end
 
 -------------------------------------------------------------------------------
 -- Realm + faction key. Characters on the same realm (or connected realms) and faction share data.
 -------------------------------------------------------------------------------
 local function norm(s) return s and (tostring(s):gsub("[%s%-']", "")) or nil end
 P.Norm = norm
--- 0.9.9.5: WoW Forever's client stopped naming the realm to add-ons in its 1.60.1 hotfix (November 2026): GetRealmName and
+-- WoW Forever's client stopped naming the realm to add-ons in its 1.60.1 hotfix: GetRealmName and
 -- GetNormalizedRealmName read "". The key is then realm-less ("-Alliance"), the key that client's saves already use, so nothing
 -- saved under it is left behind. A name the game gave earlier in this session is kept and used instead, so an empty read never
 -- files anything under the realm-less key while a better one is known.
@@ -52,7 +61,7 @@ function P.RealmName()
   return n or "Unknown"
 end
 -- Connected realms: all share one key, the alphabetically first normalised name of the group.
--- 0.9.9.7: what was saved realm-less is never left behind. WoW Forever (1.60.1) names no realm, so everything since is saved
+-- What was saved realm-less is never left behind. WoW Forever (1.60.1) names no realm, so everything since is saved
 -- under the realm-less keys ("-Alliance"; the character records under ""). If a later client names the realm again, the key would
 -- change to "Name-Alliance" and all of that would be out of reach. So the first realm name the game gives while realm-less data
 -- is saved is written down (PanoplySuiteAuctionDB.realmless = { v = 1, name, t }: a new key) and that realm keeps using the
@@ -107,7 +116,117 @@ function P.Faction()
   local f = C.pc(_G.UnitFactionGroup, "player")
   return f or "Neutral"
 end
-function P.Key(faction) return P.RealmGroup() .. "-" .. (faction or P.Faction()) end
+-- the WoW Forever ruleset in the key. "<group>-<faction>" stays the key of a Normal realm, of a client that
+-- names no ruleset, of the setting "off" and of Classic Era; a ruleset the game names adds "@<ruleset>" ("-Alliance@pvp"). That is a
+-- NEW key beside the old one: nothing is renamed or copied, and reads that find nothing under the new key read the old ones
+-- (P.ReadKeys, P.ReadRealm, Record.lua R.Snap). Panoply Hub has the same functions in C++ (PanoplyHub/core/include/hp/house_key.hpp); the
+-- shared test tests/fixtures/house_keys.txt fails if the two disagree (HP_ONLY="housekey1:", core/tests/test_house_key.cpp).
+-- C.Ruleset gives a fixed token (normal / pvp / rp / rppvp / hc / unknown, Core/Compat.lua) and the
+-- key part is that token: "@pvp", "@rp", "@rppvp", "@hc" (normal and unknown add none). Keys written before are still READ, never
+-- renamed: the old plain key, "@hardcore" (the word for hardcore before "hc") and Blizzard's member names ("@PvPRuleset",
+-- "@PvPRuleset,RPRuleset", "@HardcoreRuleset", ...). Classic Era keeps its old keys (the realm name already tells its type apart).
+-- The RP-PvP reading (both rules on) is NOT CHECKED in the game; the account setting rulesetOverride corrects it. auctionRulesetSource =
+-- "game" (default) or "off" (old keys only). Whether two rulesets share one auction house is not checked either (in-game check 7).
+P.RULESET_SEP = "@"
+if Panoply.defaults.account.auctionRulesetSource == nil then Panoply.defaults.account.auctionRulesetSource = "game" end
+local TOKENS = { normal = true, pvp = true, rp = true, rppvp = true, hc = true, unknown = true }
+local KEY_TAGS = { pvp = true, rp = true, rppvp = true, hc = true }
+-- Any ruleset text -> one of the tokens (see hp/house_key.hpp ruleset_token: the same rule). The tokens stay as they are; the old
+-- words read as: "hardcore" -> hc, "era" -> unknown; a list of Blizzard's member names: HardcoreRuleset -> hc, RPPvPRuleset or RP and
+-- PvP both -> rppvp, RPRuleset -> rp, PvPRuleset -> pvp, other members only -> unknown. Nothing, or anything else -> unknown.
+function P.RulesetToken(raw)
+  if type(raw) ~= "string" then return "unknown" end
+  local t = raw:gsub("%s", "")
+  if TOKENS[t] then return t end
+  if t == "hardcore" then return "hc" end
+  if t == "" or not t:find("Ruleset") then return "unknown" end
+  local on = {}
+  for part in t:gmatch("[^,]+") do on[part] = true end
+  if on.HardcoreRuleset then return "hc" end
+  if on.RPPvPRuleset or (on.RPRuleset and on.PvPRuleset) then return "rppvp" end
+  if on.RPRuleset then return "rp" end
+  if on.PvPRuleset then return "pvp" end
+  return "unknown"
+end
+-- Any ruleset text -> the key's ruleset part: "hc", "rppvp", "rp", "pvp" or "" (normal, unknown) (hp::ruleset_tag)
+function P.RulesetTag(raw)
+  local t = P.RulesetToken(raw)
+  return KEY_TAGS[t] and t or ""
+end
+-- this character's ruleset part ("" off WoW Forever, with the setting "off", or for normal / unknown). C.Ruleset keeps its own
+-- reading (re-read on PLAYER_LOGIN and GAME_RULES_CHANGED) and applies the player's override.
+function P.Ruleset()
+  if not C.IsForever() then return "" end
+  if Panoply.db and Panoply.db.auctionRulesetSource == "off" then return "" end
+  local ok, raw = pcall(C.Ruleset)
+  return P.RulesetTag(ok and raw or nil)
+end
+function P.HouseKey(group, faction, tag)
+  local k = tostring(group or "") .. "-" .. tostring(faction or "")
+  if type(tag) == "string" and tag ~= "" then k = k .. P.RULESET_SEP .. tag end
+  return k
+end
+-- the shared-test step: the game's realm name, faction and C.Ruleset text -> the key (hp::addon_house_key_for)
+function P.HouseKeyFor(realm, faction, raw) return P.HouseKey(norm(realm or "") or "", faction, P.RulesetTag(raw)) end
+-- "Greybeard-Horde@pvp" -> "Greybeard", "Horde", "pvp" (hp::parse_addon_house_key): the ruleset part as written
+function P.SplitKey(key)
+  key = tostring(key or "")
+  local group, rest = key:match("^(.*)%-([^%-]*)$")
+  if not group then return key, "", "" end
+  local faction, tag = rest:match("^([^@]*)@(.*)$")
+  if faction then return group, faction, tag end
+  return group, rest, ""
+end
+-- a key's ruleset part read as today's key part: "@hardcore" and "@HardcoreRuleset" -> "hc", "@PvPRuleset,RPRuleset" -> "rppvp"
+-- (hp::addon_key_ruleset)
+function P.KeyRuleset(key)
+  local _, _, tag = P.SplitKey(key)
+  return P.RulesetTag(tag)
+end
+function P.Key(faction) return P.HouseKey(P.RealmGroup(), faction or P.Faction(), P.Ruleset()) end
+-- the key as it was before the ruleset (where older saves are)
+function P.BaseKey(faction) return P.HouseKey(P.RealmGroup(), faction or P.Faction(), "") end
+-- The keys to READ a key's data from, in order: the key itself; then (a key with a ruleset part) the keys older add-ons wrote for
+-- the same group, faction and ruleset ("@hardcore", Blizzard's member names), sorted so the order is the same every time; then
+-- the plain old key. `map` is the saved table looked in (realms, snaps, ...); nothing is renamed, copied or written.
+function P.ReadKeys(map, key)
+  local out = { key }
+  local g, f, tag = P.SplitKey(key)
+  if tag == "" then return out end
+  local want = P.RulesetTag(tag)
+  local old = {}
+  if type(map) == "table" then
+    local prefix = P.HouseKey(g, f, "") .. P.RULESET_SEP
+    for k in pairs(map) do
+      if type(k) == "string" and k ~= key and k:sub(1, #prefix) == prefix then
+        local g2, f2, t2 = P.SplitKey(k)
+        if g2 == g and f2 == f and want ~= "" and P.RulesetTag(t2) == want then old[#old + 1] = k end
+      end
+    end
+  end
+  table.sort(old)
+  for _, k in ipairs(old) do out[#out + 1] = k end
+  out[#out + 1] = P.HouseKey(g, f, "")
+  return out
+end
+-- the saved realm entry to READ prices from: the key's own, else (nothing saved under a new ruleset key yet) the first older key
+-- with prices (P.ReadKeys), else the first older entry at all
+function P.ReadRealm(key)
+  local realms = P.DB().realms
+  key = key or P.Key()
+  local r = realms[key]
+  if type(r) == "table" and type(r.items) == "table" and next(r.items) ~= nil then return r end
+  local keys = P.ReadKeys(realms, key)
+  local first
+  for i = 2, #keys do
+    local o = realms[keys[i]]
+    if type(o) == "table" then
+      if type(o.items) == "table" and next(o.items) ~= nil then return o end
+      first = first or o
+    end
+  end
+  return first or r
+end
 
 -------------------------------------------------------------------------------
 -- Own price DB. Compact per-item string: "cur,t,q;day,min,n;day,min,n..."
@@ -141,9 +260,10 @@ function P.Decode(s)
   return e
 end
 function P.Encode(e)
-  local out = { ("%d,%d,%d"):format(e.cur or 0, e.t or 0, e.q or 0) }
+  local dec = P.Dec
+  local out = { dec(e.cur) .. "," .. dec(e.t) .. "," .. dec(e.q) }
   table.sort(e.hist, function(x, y) return x[1] < y[1] end)
-  for _, h in ipairs(e.hist) do out[#out + 1] = ("%d,%d,%d"):format(h[1], h[2], h[3] or 0) end
+  for _, h in ipairs(e.hist) do out[#out + 1] = dec(h[1]) .. "," .. dec(h[2]) .. "," .. dec(h[3]) end
   return table.concat(out, ";")
 end
 local function prune(e, today)
@@ -192,22 +312,64 @@ function P.Prune(t)
   end
   return n
 end
+-- a trimmed average, never the plain mean. The values are sorted, a fifth of them (at least one) is
+-- dropped from each end, and the rest are averaged; with one or two values (nothing to trim) it is their median. nil for none.
+P.TRIM = 0.2
+function P.Trimmed(values)
+  local v = {}
+  for _, x in ipairs(type(values) == "table" and values or {}) do x = tonumber(x) if x and x > 0 then v[#v + 1] = x end end
+  local n = #v
+  if n == 0 then return nil end
+  table.sort(v)
+  if n <= 2 then return (v[1] + v[n]) / 2 end
+  local cut = math.max(1, math.floor(n * P.TRIM))
+  local sum, k = 0, 0
+  for i = cut + 1, n - cut do sum = sum + v[i] k = k + 1 end
+  return sum / k
+end
+
+
+-- THE time every auction screen shows beside an item's scan price (History's "seen", the Sell card's LAST SCAN, My auctions' "scan as of", the
+-- tooltip's "as of"). An item in the latest scan shows that scan's time: Record.ScanTime, the one number Home and the scan strip
+-- show (the saved scan, else the last full scan). A search since then may refresh the item's price (Auctions.lua OnBrowse records
+-- what a search shows), but a search is not a scan and does not move the stamp: before, History read the item's own price
+-- time, so after a Buy search it said "seen 1m ago" while every other screen said the scan was 10 minutes ago. An item NOT in the
+-- latest scan shows when it was last seen. Returns the time and whether it is the latest scan's; nil with no price time.
+function P.ScanStamp(e, r, key)
+  local t = e and tonumber(e.t)
+  if not t then return nil end
+  local Rec = Panoply.Auctions and Panoply.Auctions.Record
+  local scanT = (Rec and Rec.ScanTime and tonumber(Rec.ScanTime(key or P.Key()))) or tonumber(r and r.lastScan) or 0
+  if scanT > 0 and t >= scanT then return scanT, true end
+  return t, false
+end
+
 -- Our own scan for an item: price, age, and whether it was in the latest full scan.
+-- Stamp / stampAge are the scan stamp above (P.ScanStamp), what the screens show; at / age stay the price's own time, which
+-- P.Lookup compares with the other sources' ages (newest wins).
 function P.FromScan(key)
-  local r = P.DB().realms[P.Key()]
+  local r = P.ReadRealm()
   local e = r and P.Decode(r.items[key])
   if not e or not e.cur then return nil end
   local t = now()
   local res = { source = "scan", label = "scan", price = e.cur, at = e.t, age = t - (e.t or 0), qty = e.q }
   res.listed = (e.t or 0) >= (r.lastScan or 0)
-  local hi, sum, n = 0, 0, 0
+  res.stamp = P.ScanStamp(e, r)
+  res.stampAge = res.stamp and math.max(0, t - res.stamp) or nil
+  -- 1e:the house the scan came from (saved with the scan; an older save: a "-Neutral" key is a neutral house's)
+  local _, fac = P.SplitKey(P.Key())
+  res.house = (r.house == "neutral" or r.house == "faction") and r.house or (fac == "Neutral" and "neutral" or "faction")
+  local hi, lows = 0, {}
   for _, h in ipairs(e.hist) do
-    if h[1] > math.floor(t / P.DAY) - P.HISTORY_DAYS then hi = math.max(hi, h[2]) sum = sum + h[2] n = n + 1 end
+    if h[1] > math.floor(t / P.DAY) - P.HISTORY_DAYS then hi = math.max(hi, h[2]) lows[#lows + 1] = h[2] end
   end
   res.high = hi > 0 and hi or nil
-  res.avg = n > 0 and math.floor(sum / n + 0.5) or nil
+  -- the 30-day figure is a TRIMMED average of the daily lows (P.Trimmed), never the plain mean, so one
+  -- odd day (a mispriced or manipulated listing) does not move it. The field keeps its name (avg) for its readers.
+  local tr = P.Trimmed(lows)
+  res.avg = tr and math.floor(tr + 0.5) or nil
   res.lastSeen, res.lastSeenAt = e.cur, e.t
-  -- 0.9.5 (spec 7.2): the saved scan's summary of the item: its market price and the scan's age
+  -- The saved scan's summary of the item: its market price and the scan's age
   local Rec = Panoply.Auctions and Panoply.Auctions.Record
   if Rec and Rec.Snap and Rec.Item then
     local ok, snap = pcall(Rec.Snap, P.Key())
@@ -221,15 +383,14 @@ function P.FromScan(key)
 end
 
 -------------------------------------------------------------------------------
--- Companion file Hearthpath_Data: HearthpathPrices
+-- Companion file PanoplySuite_Data: PanoplySuitePrices
 --   realms[realm][faction] = { updated, items = { [id] = { market, minBuyout, historical[, recent] } } }
 --   region = { updated, items = { [id] = { market, historical, avgSalePrice } } }
 -- Copper; minBuyout 0 = none listed; historical 0 = unknown (Era files); recent may be missing.
 -------------------------------------------------------------------------------
 local function pos(v) v = tonumber(v) return (v and v > 0) and v or nil end
--- The prices file keeps its old name (Hearthpath_Data / HearthpathPrices: the helper writes it on players'
--- computers). A later helper may write PanoplySuite_Data / PanoplySuitePrices instead: that one is read
--- first when it is there, the old one otherwise.
+-- PanoplySuite_Data / PanoplySuitePrices is read first. For this release the file a helper wrote under the earlier
+-- name is still read when the new one is missing; it is never written.
 function P.CompanionFile()
   local new = _G.PanoplySuitePrices
   if type(new) == "table" then return new end
@@ -275,13 +436,13 @@ function P.FromRegion(id)
 end
 
 -------------------------------------------------------------------------------
--- 0.9.5: WoW Forever auction prices from Blizzard's game data API (PanoplySuite_Plans/Prices.lua, written by Panoply
+-- WoW Forever auction prices from Blizzard's game data API (PanoplySuite_Plans/Prices.lua, written by Panoply
 -- Hub outside the game; PanoplyHub/SAVEDVARS-CONTRACT.md "Auction prices"). Read as untrusted data:
 --   PanoplySuiteHubPrices = { format = 1, realms = { [realm] = { Alliance = id, Horde = id, Neutral = id, All = id } },
 --     commodities = id?, houses = { [id] = { faction, updated, items = { [itemID] = { lowest, market, qty } } } } }
 -------------------------------------------------------------------------------
 P.HUB_KEEP = 30 * 86400    -- Blizzard's terms: a price older than this is never used
--- the exact credit and disclaimer of the price feed (.lane/CONTRACT-V2.md; PanoplyHub/core/include/hp/prices.hpp)
+-- the exact credit and disclaimer of the price feed (PanoplyHub/core/include/hp/prices.hpp)
 P.HUB_CREDIT = "Market data via the Blizzard Developer API."
 P.HUB_DISCLAIMER = "Panoply Suite and Panoply Hub are not affiliated with or endorsed by Blizzard Entertainment. World of Warcraft and Warcraft are trademarks or registered trademarks of Blizzard Entertainment, Inc., in the U.S. and/or other countries."
 -- the same, short enough for a tooltip at 1.3x text on a 1024x668 screen (and naming no Panoply Hub there)
@@ -308,10 +469,25 @@ local function hubRealm(f)
   local want = {}
   for _, n in ipairs(tries) do if n then want[norm(n):lower()] = true end end
   for k, v in pairs(f.realms) do if type(k) == "string" and type(v) == "table" and want[norm(k):lower()] then return v, k end end
-  -- 0.9.9.5: the realm-less entry: the house of each faction for a realm the game does not name (WoW Forever since 1.60.1) or
+  -- The realm-less entry: the house of each faction for a realm the game does not name (WoW Forever since 1.60.1) or
   -- names otherwise than Panoply Hub knows it (Hub knows realms from the character folders)
   if type(f.realms[""]) == "table" then return f.realms[""], "" end
   return nil
+end
+-- the house of this character's faction ON ITS RULESET when Panoply Hub names one ("Alliance@pvp", a new key
+-- of the realms map beside "Alliance"), else the faction's house as before. Returns the house id and the key it was found under.
+function P.HubFactionHouse(entry, faction)
+  if type(entry) ~= "table" then return nil end
+  faction = faction or P.Faction()
+  local tag = P.Ruleset()
+  if tag ~= "" then
+    -- A Hub file from before "hc" names Hardcore's house "<faction>@hardcore"
+    for _, t in ipairs(tag == "hc" and { "hc", "hardcore" } or { tag }) do
+      local k = faction .. P.RULESET_SEP .. t
+      if type(entry[k]) == "string" then return entry[k], k end
+    end
+  end
+  return entry[faction], faction
 end
 function P.HubHouses()
   local f = P.HubFile()
@@ -319,7 +495,7 @@ function P.HubHouses()
   local entry = hubRealm(f)
   local out = {}
   if entry then
-    local h, at = hubHouse(f, entry[P.Faction()])
+    local h, at = hubHouse(f, (P.HubFactionHouse(entry)))
     if not h then h, at = hubHouse(f, entry.All) end
     if h then out[#out + 1] = { h, at } end
   end
@@ -327,7 +503,7 @@ function P.HubHouses()
   if c then out[#out + 1] = { c, cat } end
   return out
 end
--- 0.9.9.2: has Panoply Hub found this character's auction house? Panoply Hub works it out from the scans saved in the game (Record.lua,
+-- Has Panoply Hub found this character's auction house? Panoply Hub works it out from the scans saved in the game (Record.lua,
 -- house[...]) and lists the house in the realms map; a house it only guessed (the busiest of the faction) is named in the file's
 -- `guessed` table and does not count. Returns the line for the Auctions page and whether the house was found.
 P.HOUSE_FOUND = "Your auction house: %s, %s"
@@ -344,14 +520,14 @@ function P.HubHouseLine()
   if f then realm, name = hubRealm(f) end
   if realm then
     local faction = P.Faction()
-    local id = realm[faction]
+    local id, under = P.HubFactionHouse(realm, faction)
     local shownFaction = faction
-    if not id then id, shownFaction = realm.All, nil end
-    local guessed = type(f.guessed) == "table" and type(f.guessed[name]) == "table" and f.guessed[name][shownFaction or "All"]
+    if not id then id, shownFaction, under = realm.All, nil, "All" end
+    local guessed = type(f.guessed) == "table" and type(f.guessed[name]) == "table" and f.guessed[name][under]
     if id and not guessed and hubHouse(f, id) then
       local shown = P.RealmLabel()
       local line
-      if shown == "" then line = P.HOUSE_FOUND_ONE:format(shownFaction or P.Faction())   -- no realm name to show (0.9.9.5)
+      if shown == "" then line = P.HOUSE_FOUND_ONE:format(shownFaction or P.Faction())   -- no realm name to show
       -- WoW Forever has one house per faction, not per realm, and what the game calls the realm there is a server name
       -- ("CAMWOW US1 Realm 7 PvE"): the faction alone
       elseif shownFaction and C.IsForever() then line = P.HOUSE_FOUND_ONE:format(shownFaction)
@@ -360,7 +536,7 @@ function P.HubHouseLine()
     end
   end
   local db = _G.PanoplySuiteAuctionDB
-  if type(db) == "table" and type(db.house) == "table" and type(db.house[P.Key()]) == "table" then
+  if type(db) == "table" and type(db.house) == "table" and (type(db.house[P.Key()]) == "table" or type(db.house[P.BaseKey()]) == "table") then
     return P.HOUSE_SCANNED, false, P.HOUSE_SCANNED_SHORT, "scanned"
   end
   return P.HOUSE_NOT_FOUND, false, P.HOUSE_NOT_FOUND_SHORT, "none"
@@ -376,7 +552,7 @@ function P.FromHub(id)
       if price then
         local at = hh[2]
         return { source = "hub", label = "Blizzard", price = price, listed = true, market = market, qty = qty,
-                 at = at, age = math.max(0, now() - at) }
+                 at = at, age = math.max(0, now() - at), house = P.OpenHouse() }   -- 1e: P.HubHouses reads the open house's
       end
     end
   end
@@ -438,7 +614,7 @@ end
 
 
 -------------------------------------------------------------------------------
--- The one price service (0.7.3). Everything that needs "what does this cost" asks here:
+-- The one price service. Everything that needs "what does this cost" asks here:
 --   item tooltips (P:AddLines), the profession window (P.CraftLine), the profession planner
 --   (PD.Price calls P.Yours / P.Market), the shopping, selling and cancelling tabs.
 -------------------------------------------------------------------------------
@@ -465,7 +641,7 @@ function P.Unit(id, link, name, market)
   if y then return y, "you", "your prices" end
   if market == false then return nil end
   local c, rec = P.Market(id, link)
-  if c then return c, "auction", rec.label end
+  if c then return c, "auction", rec.label, rec end   -- 1e: the record too (its house's cut, P.Profit)
   return nil
 end
 
@@ -486,16 +662,45 @@ function P.CraftCost(row, market)
 end
 
 -- The Auction House keeps 5% of a sale (15% at the neutral houses in Booty Bay, Gadgetzan and Everlook).
-function P.AHCut() return P.ahFaction == "Neutral" and 0.15 or 0.05 end
+-- the cut of the house a price CAME FROM. Every scan saves its house's kind beside its prices (realm
+-- entry `house` = "faction" | "neutral", a new field; Auctions.lua Commit), and P.FromScan / P.FromHub hand it on as rec.house.
+-- P.AHCut(rec) uses that house's cut; with no record (a price you typed, the Sell tab posting right now) it is the cut of the house
+-- that is open now (a neutral one while it is open), as before. WoW Forever's cuts are NOT CHECKED in the game (in-game checks 4
+-- and 5): the setting auctionForeverCuts ("5-15" by default: faction house 5%, neutral house 15%; "<faction>-<neutral>" in percent)
+-- changes them. Classic Era keeps 5% and 15%.
+P.CUTS_CHECKED = { forever = false }
+if Panoply.defaults.account.auctionForeverCuts == nil then Panoply.defaults.account.auctionForeverCuts = "5-15" end
+-- the faction house's and the neutral house's cut (fractions)
+function P.Cuts()
+  local f, n = 0.05, 0.15
+  if C.IsForever() then
+    local s = Panoply.db and Panoply.db.auctionForeverCuts
+    local a, b
+    if type(s) == "string" then a, b = s:match("^%s*(%d+%.?%d*)%s*%-%s*(%d+%.?%d*)%s*$") end
+    a, b = tonumber(a), tonumber(b)
+    if a and b and a < 100 and b < 100 then f, n = a / 100, b / 100 end
+  end
+  return f, n
+end
+-- the kind of house open now: "neutral" while a neutral auction house is open, else "faction"
+function P.OpenHouse() return P.ahFaction == "Neutral" and "neutral" or "faction" end
+function P.AHCut(rec)
+  local f, n = P.Cuts()
+  local house = type(rec) == "table" and rec.house or nil
+  if house ~= "neutral" and house ~= "faction" then house = P.OpenHouse() end
+  return house == "neutral" and n or f
+end
 -- Profit of selling `count` of the crafted item at its unit price, after the cut, minus the cost.
--- Returns profit (may be negative), the sale price, or nil when the crafted item has no known price.
+-- Returns profit (may be negative), the sale price and the cut used (1e: the cut of the house the price came from), or nil when
+-- the crafted item has no known price.
 function P.Profit(itemID, link, count, cost)
   if not itemID or not cost then return nil end
-  local unit = P.Unit(itemID, link)
+  local unit, _, _, rec = P.Unit(itemID, link)
   if not unit then return nil end
   count = (count and count > 0) and count or 1
   local sale = unit * count
-  return math.floor(sale * (1 - P.AHCut()) + 0.5) - cost, sale
+  local cut = P.AHCut(rec)
+  return math.floor(sale * (1 - cut) + 0.5) - cost, sale, cut
 end
 -- The text the profession window shows under a recipe: "Materials: ... (source)" and a Profit line.
 -- (row.numMade = how many one craft makes, default 1.) nil when no price is known.
@@ -504,17 +709,17 @@ function P.CraftLine(row, market)
   if not cost then return nil end
   local out = ("Materials: %s%s (%s)"):format(C.FormatMoney(cost), known and "" or "+", src)
   if known and market ~= false and row.itemID then
-    local profit, sale = P.Profit(row.itemID, row.itemLink, row.numMade, cost)
+    local profit, sale, cut = P.Profit(row.itemID, row.itemLink, row.numMade, cost)
     if profit then
       out = out .. ("\n%s: %s (sells for %s, after the %d%% auction house cut)"):format(profit >= 0 and "Profit" or "Loss",
-        C.FormatMoney(math.abs(profit)), C.FormatMoney(sale), math.floor(P.AHCut() * 100 + 0.5))
+        C.FormatMoney(math.abs(profit)), C.FormatMoney(sale), math.floor((cut or P.AHCut()) * 100 + 0.5))
     end
   end
   return out
 end
 
 -------------------------------------------------------------------------------
--- 0.7.4 (auctions redesign): the cost of one bag item, for the Sell tab's verdict and profit.
+-- Auctions redesign: the cost of one bag item, for the Sell tab's verdict and profit.
 --   crafted item (Panoply Suite's recipe data says a recipe makes it): the cost to make = the materials priced by
 --   P.CraftCost (the same numbers the profession window shows), divided by how many one craft makes; with
 --   several recipes the cheapest one whose materials ALL have a price is used.
@@ -570,7 +775,7 @@ end
 -- Price history of one item key on this realm: { cur, t, q, hist = { { day, min, qty } ... } } with the
 -- days oldest first, or nil. At most P.HISTORY_DAYS days are kept.
 function P.History(key)
-  local r = P.DB().realms[P.Key()]
+  local r = P.ReadRealm()
   local e = r and P.Decode(r.items[key])
   if not e or not e.cur then return nil end
   table.sort(e.hist, function(a, b) return a[1] < b[1] end)
@@ -578,7 +783,7 @@ function P.History(key)
 end
 -- Every item key this realm has a price for.
 function P.Known()
-  local r = P.DB().realms[P.Key()]
+  local r = P.ReadRealm()
   local out = {}
   for k in pairs(r and r.items or {}) do out[#out + 1] = k end
   return out
@@ -606,24 +811,14 @@ end
 -------------------------------------------------------------------------------
 -- Formatting
 -------------------------------------------------------------------------------
-local ICON = { g = "Interface\\MoneyFrame\\UI-GoldIcon", s = "Interface\\MoneyFrame\\UI-SilverIcon", c = "Interface\\MoneyFrame\\UI-CopperIcon" }
-function P.Money(c)
-  c = math.floor((c or 0) + 0.5)
-  -- 0.6.1: C_CurrencyInfo.GetCoinTextureString on Forever and Era 1.15.9; the old global as fallback
-  local CI = _G.C_CurrencyInfo
-  local f = (CI and CI.GetCoinTextureString) or _G.GetCoinTextureString
-  if f then
-    local ok, s = pcall(f, c)
-    if ok and type(s) == "string" and s ~= "" then return s end
-  end
-  local g, s, cc = math.floor(c / 10000), math.floor(c / 100) % 100, c % 100
-  local out = {}
-  local function add(v, k) out[#out + 1] = v .. "|T" .. ICON[k] .. ":0:0:2:0|t" end
-  if g > 0 then add(g, "g") end
-  if s > 0 or (g > 0 and cc > 0) then add(s, "s") end
-  if cc > 0 or #out == 0 then add(cc, "c") end
-  return table.concat(out, " ")
-end
+-- ONE money
+-- text for every auction screen, the tooltip and every message. Gold with a thousands comma, one space between the parts, only the
+-- parts that are not zero ("50s", "1g 5c"), never squeezed ("2599g99s99c") and never cut with "...". Trade.lua's T.MoneyText and
+-- P.Money below are this.
+-- The one money text (Core/Util.lua U.FormatMoney); it lives in Core so the whole add-on shares it
+function P.GoldCommas(n) return Panoply.Util.GoldCommas(n) end
+function P.MoneyText(c) return Panoply.Util.FormatMoney(c) end
+function P.Money(c) return P.MoneyText(c) end
 function P.Age(sec)
   if not sec then return "age unknown" end
   if sec < 3600 then return ("%dm ago"):format(math.max(1, math.floor(sec / 60))) end
@@ -656,9 +851,81 @@ function P.CountFor(tt)
   return (n and n > 1) and n or 1
 end
 
-local GREY, ORANGE = "|cff8f99a6", "|cffe8a04a"
+local GREY, ORANGE, LIGHT = "|cff8f99a6", "|cffe8a04a", "|cffd9d2bf"
 local function line(tt, left, right)
   if tt.AddDoubleLine then tt:AddDoubleLine(left, right, 0.85, 0.80, 0.62, 1, 1, 1) else tt:AddLine(left .. "  " .. right) end
+end
+
+-------------------------------------------------------------------------------
+-- the tooltip's market price and its age.
+-- The market price is the MIDDLE of the listings, never the plain mean, so a few odd listings cannot move it:
+--   own scan    the saved scan's median of the each-prices, weighted by quantity (Record.lua R.Market, worked out at scan time
+--               and saved with the scan; no raw listings are kept); a browse scan saves only lowest prices, and an item missing
+--               from the saved scan has only its daily lows: then the trimmed average of the daily lows (P.Trimmed)
+--   Blizzard    Panoply Hub's quantity-weighted middle of the house's listings (SAVEDVARS-CONTRACT "Auction prices": market)
+--   companion / US avg   that file's own market figure (made outside the game; named by its source on the line)
+-- With no market figure at all, the lowest buyout, and the basis says so.
+-- The age always shows ("as of 2 h"): muted under 1 day, the ordinary colour up to 7 days, the warning colour and "old" over 7.
+-------------------------------------------------------------------------------
+P.AGE_FRESH = P.DAY          -- under this: muted
+P.AGE_WARN = 7 * P.DAY       -- over this: warning colour and "old"
+-- the market price of a price record: copper each, its basis ("median" | "trimmed" | "market" | "lowest"), the age of that figure
+-- and how many listings it came from (own scan only)
+function P.MarketOf(rec)
+  if type(rec) ~= "table" then return nil end
+  if rec.source == "scan" then
+    -- The age shown is the scan stamp's (P.ScanStamp), the same as every auction screen's
+    if rec.market and rec.market > 0 then return rec.market, "median", rec.scanAge or rec.stampAge or rec.age, rec.listings end
+    if rec.avg and rec.avg > 0 then return rec.avg, "trimmed", rec.stampAge or rec.age end
+    return rec.price, "lowest", rec.stampAge or rec.age
+  end
+  if rec.market and rec.market > 0 then return rec.market, rec.source == "hub" and "median" or "market", rec.age end
+  return rec.price, "lowest", rec.age
+end
+P.BASIS = { median = "middle of the listings", trimmed = "trimmed average of daily lows", market = "the file's market price",
+            lowest = "lowest buyout (no market figure)" }
+-- "as of 15 min", "as of 2 h", "as of 3 days"; "age unknown"
+function P.AsOf(sec)
+  if not sec then return "age unknown" end
+  sec = math.max(0, sec)
+  if sec < 3600 then return ("as of %d min"):format(math.max(1, math.floor(sec / 60))) end
+  if sec < 86400 then return ("as of %d h"):format(math.floor(sec / 3600)) end
+  local d = math.floor(sec / 86400)
+  return d == 1 and "as of 1 day" or ("as of %d days"):format(d)
+end
+-- the colour code for an age: muted under a day, ordinary up to 7 days, warning over 7 or when unknown
+function P.AgeColour(sec)
+  if not sec or sec > P.AGE_WARN then return ORANGE end
+  return sec < P.AGE_FRESH and GREY or LIGHT
+end
+-- the age text in its colour: muted under a day, ordinary up to 7 days, warning (and "old") over 7 or when unknown
+function P.AgeText(sec)
+  if not sec then return ORANGE .. "age unknown|r" end
+  if sec < P.AGE_FRESH then return GREY .. P.AsOf(sec) .. "|r" end
+  if sec <= P.AGE_WARN then return LIGHT .. P.AsOf(sec) .. "|r" end
+  return ORANGE .. P.AsOf(sec) .. ", old|r"
+end
+-- "Needed for": the profession plans that use the item, read from the profession guide's plans already worked out
+-- (Engine/ProfGuide.lua G.plans; nothing is planned from a tooltip) and their shopping lists. Returns { "Tailoring (12)", ... }.
+-- A Farm goal is not read: this branch has no Farm module that keeps goals.
+function P.NeededFor(id)
+  local out = {}
+  local G = Panoply.ProfGuide
+  local plans = G and type(G.plans) == "table" and G.plans
+  if not plans or not id then return out end
+  local names = {}
+  for name in pairs(plans) do names[#names + 1] = name end
+  table.sort(names)
+  for _, name in ipairs(names) do
+    local c = plans[name]
+    local s = type(c) == "table" and type(c.plan) == "table" and type(c.plan.shopping) == "table" and c.plan.shopping[id]
+    local need = type(s) == "table" and tonumber(s.need)
+    if need and need > 0 then out[#out + 1] = ("%s (%d)"):format(name, need) end
+  end
+  return out
+end
+for k, v in pairs({ tooltipAccount = true, tooltipNeeded = true }) do
+  if Panoply.defaults.account[k] == nil then Panoply.defaults.account[k] = v end
 end
 -- The tooltip lines. Returns the number of lines added.
 function P:AddLines(tt, id, link, count)
@@ -678,35 +945,41 @@ function P:AddLines(tt, id, link, count)
   if Panoply.db.tooltipAuction ~= false then
     local best, _, scan = P.Lookup(id, link)
     if best then
-      local old = best.age and best.age > P.OLD
-      local tag = GREY .. best.label .. ", " .. P.Age(best.age) ..
-        (old and (" " .. ORANGE .. "old|r") or "") .. "|r"
       if best.source == "scan" and not best.listed then
-        line(tt, "Last seen " .. GREY .. P.Date(best.lastSeenAt) .. ", " .. P.Old(best.age) .. "|r", P.Money(best.lastSeen))
+        -- (its age in the same colours as the market price's: muted under a day, warning over 7 days)
+        line(tt, "Last seen " .. GREY .. P.Date(best.lastSeenAt) .. ", |r" .. P.AgeColour(best.age) .. P.Old(best.age) .. "|r", P.Money(best.lastSeen))
         added = added + 1
         if best.high then line(tt, "Highest recent " .. GREY .. "(30 days)|r", P.Money(best.high)) added = added + 1 end
       else
-        local head = best.region and "US avg" or "Auction"
+        -- the market price (the middle of the listings, P.MarketOf) with its age always shown
+        local mkt, basis, mage = P.MarketOf(best)
+        local tag = GREY .. best.label .. " · |r" .. P.AgeText(mage)
+        local head = best.region and "US avg" or "Market price"
         if count > 1 and not shift then
-          line(tt, head .. " " .. tag, P.Money(best.price) .. GREY .. " ea|r  " .. P.Money(best.price * count))
+          -- Money with the same spacing everywhere: "55c each · 11s", one separator, not "55c ea  11s"
+          line(tt, head .. " " .. tag, P.Money(mkt) .. GREY .. " each · |r" .. P.Money(mkt * count))
         else
-          line(tt, head .. " " .. tag, P.Money(best.price))
+          line(tt, head .. " " .. tag, P.Money(mkt))
         end
         added = added + 1
-        -- the saved scan's market price of the item, with the scan's age ("Market · 7 days old   2s 40c")
-        if best.source == "scan" and best.market and best.market > 0 then
-          local mold = best.scanAge and best.scanAge > P.OLD
-          line(tt, "Market " .. GREY .. "· " .. P.Old(best.scanAge) .. (mold and (" " .. ORANGE .. "old|r") or "") .. "|r", P.Money(best.market))
+        -- the lowest buyout now, when it is not the figure above (with its own age when that differs)
+        if basis ~= "lowest" and best.price and best.price ~= mkt then
+          local own = best.age ~= mage and (" " .. P.AgeText(best.age)) or ""
+          line(tt, "  Lowest buyout" .. own, P.Money(best.price))
           added = added + 1
         end
       end
       if shift then
-        if count > 1 then line(tt, ("  Stack of %d"):format(count), P.Money(best.price * count)) added = added + 1 end
+        local mkt, basis, _, listings = P.MarketOf(best)
+        if count > 1 then line(tt, ("  Stack of %d"):format(count), P.Money((mkt or best.price) * count)) added = added + 1 end
+        if basis then
+          line(tt, "  Market from", GREY .. P.BASIS[basis] .. ((listings and listings > 0) and (", %d listings"):format(listings) or "") .. "|r")
+          added = added + 1
+        end
         local s = scan or (best.source == "scan" and best)
         local ageW = GREY .. ", " .. (best.age and P.Old(best.age) or "age unknown") .. "|r"
-        if s and s.avg then line(tt, "  30-day average", P.Money(s.avg)) added = added + 1 end
+        if s and s.avg then line(tt, "  30-day average " .. GREY .. "(trimmed)|r", P.Money(s.avg)) added = added + 1 end
         if s and s.high and s.listed then line(tt, "  Highest recent " .. GREY .. "(30 days)|r", P.Money(s.high)) added = added + 1 end
-        if best.market and best.market ~= best.price and best.source ~= "scan" then line(tt, "  Market (" .. best.label .. ")" .. ageW, P.Money(best.market)) added = added + 1 end
         if best.historical then line(tt, "  Historical" .. ageW, P.Money(best.historical)) added = added + 1 end
       end
       -- Blizzard's prices always carry their credit and disclaimer (Blizzard's API terms)
@@ -715,6 +988,25 @@ function P:AddLines(tt, id, link, count)
         tt:AddLine(GREY .. P.HUB_TIP_DISCLAIMER .. "|r", 1, 1, 1, true)
         added = added + 2
       end
+    end
+  end
+  -- how many the account holds (Panoply.Have, Core/Inventory.lua; the bag store's saved counts, never a
+  -- scan of its own), with the age of its oldest count
+  if Panoply.db.tooltipAccount ~= false and Panoply.Have then
+    local total, src = Panoply.Have(id, "account")
+    if total and total > 0 then
+      local age = src.oldest and math.max(0, now() - src.oldest) or nil
+      line(tt, "On your account " .. P.AgeText(age), tostring(total))
+      added = added + 1
+    end
+  end
+  -- "Needed for: Tailoring (12)": the profession plans that use it (read only from the profession guide)
+  if Panoply.db.tooltipNeeded ~= false then
+    local need = P.NeededFor(id)
+    if #need > 0 then
+      local more = #need > 2 and (", +%d more"):format(#need - 2) or ""
+      line(tt, "Needed for", (need[2] and (need[1] .. ", " .. need[2]) or need[1]) .. more)
+      added = added + 1
     end
   end
   -- a price you typed with /panoply price: its own line, so the market line above stays honest
@@ -744,7 +1036,9 @@ if Panoply.Bags and Panoply.Bags.options then
   local o = Panoply.Bags.options
   o[#o + 1] = { type = "heading", label = "Tooltips" }
   o[#o + 1] = { type = "check", key = "tooltipVendor", label = "Show vendor price", tip = "What a vendor pays for the item, times the stack you point at." }
-  o[#o + 1] = { type = "check", key = "tooltipAuction", label = "Show auction price", tip = "The lowest buyout per item, the stack total and how old the price is. Hold Shift for more." }
+  o[#o + 1] = { type = "check", key = "tooltipAuction", label = "Show auction price", tip = "The market price (the middle of the listings), the lowest buyout, the stack total and its age. Shift: more." }   -- one plain help line (Cat.HELP_MAX 110; HP_ONLY="ease:")
+  o[#o + 1] = { type = "check", key = "tooltipAccount", label = "Show how many you have", tip = "How many your characters hold in their bags and banks, as last saved, and how old that count is." }
+  o[#o + 1] = { type = "check", key = "tooltipNeeded", label = "Show \"Needed for\"", tip = "The profession plans whose shopping list uses the item, and how many each needs." }
   o[#o + 1] = { type = "choice", key = "priceSource", label = "Price source", values = P.SOURCES,
     tip = "Auto uses the newest of your own scan, Blizzard's free WoW Forever prices (fetched about once an hour by Panoply Hub, never older than 30 days), and the companion file; then the US average; then just the vendor price. A price you set with /panoply price always has its own line and is used for crafting costs." }
 end

@@ -1,5 +1,5 @@
--- Panoply Suite level times (2 Nov 2026: "a real-game measuring tool ... records my actual time per level and
--- per zone ... so /panoply levelstats compares real vs simulated"). Own code.
+-- Panoply Suite level times: the real time each level and each zone took, so /panoply levelstats can compare real
+-- play with the simulated times. Own code.
 --
 -- Recorded quietly for the character you are playing, in PanoplySuiteCharDB.levelStats (plain numbers, no
 -- internet, no chat messages, no protected calls). Per level:

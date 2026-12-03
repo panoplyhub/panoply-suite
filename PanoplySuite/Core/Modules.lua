@@ -1,4 +1,4 @@
--- Panoply Suite modules (SPEC section 19): optional parts of the suite (merchant, bags, item glow,
+-- Panoply Suite modules: optional parts of the suite (merchant, bags, item glow,
 -- gathering, profession window, waypoints). Each one lives in Modules/<Name>/, can be switched
 -- off in Settings > Modules without errors.
 local ADDON, Panoply = ...

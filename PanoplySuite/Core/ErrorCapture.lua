@@ -1,4 +1,4 @@
--- Panoply Suite reports (SPEC-REPORTS.md): the report store, Panoply Suite's own Lua error capture and the
+-- Panoply Suite reports: the report store, Panoply Suite's own Lua error capture and the
 -- breadcrumb of recent internal events. Original code for Panoply Suite. No third-party code.
 --
 -- Loads right after Core/Init.lua so errors in the files after it are caught too.
@@ -6,18 +6,18 @@
 --   { schema, installId, nextSeq, settings = { send, includeName, chatNotice, captureErrors },
 --     reports = { <report>, ... }  (newest last, at most MAX_REPORTS)
 --     errors  = { [sig] = <error>, ... } (at most MAX_ERRORS signatures),
---     queuedNotice = true  (0.9.4: a "Report queued" notice is owed; removed once shown) }
--- 0.9.4 adds these keys on a report (Core/Reports.lua): credit (text the player typed in "Credit me as", at most 40 characters,
+--     queuedNotice = true  (a "Report queued" notice is owed; removed once shown) }
+-- More keys on a report (Core/Reports.lua): credit (text the player typed in "Credit me as", at most 40 characters,
 -- absent when empty) and, once the companion app has recorded a ticket (PanoplySuite_Plans/Tickets.lua): ticket ("PS-0042"),
 -- ticketN, ticketStatus, fixedIn, toldReceived, toldFixed. kind is "step", "general" or "feedback".
--- 0.9.9.7 adds one more key on a report: toldReply (which reply to the report was last shown as a notice: its length and a
+-- One more key on a report: toldReply (which reply to the report was last shown as a notice: its length and a
 -- checksum, "31:1234567890", never the reply's text; the text itself is only ever read from Tickets.lua).
 -- The game never sends anything. Panoply Hub (PanoplyHub/) reads the saved file when it runs and sends the
 -- confirmed reports that are waiting, unless settings.send is off. With World of Warcraft closed it writes
 -- sent = true (and sentAt) back on the reports it sent, through its write journal; nothing else is changed.
 --
--- Privacy (SPEC-REPORTS 3): never chat, whispers, the account name, BattleTag, email, or another
--- add-on's data. 0.9.4: neither a saved REPORT nor an error record ever carries the character's name, realm, race or class. The old
+-- Privacy: never chat, whispers, the account name, BattleTag, email, or another
+-- add-on's data. Neither a saved REPORT nor an error record ever carries the character's name, realm, race or class. The old
 -- settings.includeName key stays in the saved data untouched and is never read (no switch for it exists any more); what older
 -- versions saved is scrubbed once per character (R:ScrubStored, marker db.scrubbed094).
 local ADDON, Panoply = ...
@@ -35,7 +35,7 @@ R.MAX_CRUMBS = 30
 R.MAX_MSG = 400
 R.MAX_STACK_LINES = 12
 R.MAX_LINE = 160
--- 0.9.5 phase 4A4: send is the sharing setting (Core/Sharing.lua) and its standard is OFF (06b section 2); Reset puts it back to off
+-- Send is the sharing setting (Core/Sharing.lua) and its standard is OFF (06b section 2); Reset puts it back to off
 R.SETTINGS = { send = false, includeName = false, chatNotice = true, captureErrors = true }
 
 R.crumbs = {}                    -- this session's breadcrumb (strings, newest last)
@@ -91,7 +91,7 @@ R.Cut = cut
 -- Remove anything personal from free text Panoply Suite did not write itself (error messages, stack
 -- lines, the player's note): emails, BattleTags, other add-ons' names in paths, and the character
 -- name and realm (whole words only). keepName = true skips ONLY the name and realm step; the one caller that passes it is
--- R:ScrubAll for Panoply Suite's own data titles (0.9.4 review K4), never free text, an error or a note.
+-- R:ScrubAll for Panoply Suite's own data titles, never free text, an error or a note.
 function R:Scrub(s, keepName)
   s = tostring(s or "")
   s = s:gsub("[%w%._%%%+%-]+@[%w%.%-]+%.%a%a+", "<email>")
@@ -106,7 +106,7 @@ function R:Scrub(s, keepName)
   s = s:gsub("/Users/[^/\n]+/[^:\n]-/(AddOns/)", "%1")
   if not keepName then
     for _, w in ipairs(R.Identity()) do
-      -- whole words only ("we" must not turn "Edit" into "<character>it"), in any capitalisation ("zorvandel", "ZORVANDEL")
+      -- whole words only ("Al" must not turn "Also" into "<character>so"), in any capitalisation ("zorvandel", "ZORVANDEL")
       local pat = w:gsub("%p", "%%%0"):gsub("%a", function(c) return "[" .. c:lower() .. c:upper() .. "]" end)
       s = s:gsub("%f[%w\128-\255]" .. pat .. "%f[^%w\128-\255]", "<character>")
     end
@@ -134,7 +134,7 @@ function R:InitDB()
   if type(db.reports) ~= "table" then db.reports = {} end
   if type(db.errors) ~= "table" then db.errors = {} end
   self.db = db
-  -- 0.9.5 phase 4A4: the one sharing setting (Core/Sharing.lua): settings.share, OFF to start; settings.send follows it
+  -- The one sharing setting (Core/Sharing.lua): settings.share, OFF to start; settings.send follows it
   if Panoply.Sharing then Panoply.Sharing:Migrate(db) end
   self:ScrubStored()
   self:MarkFixed()
@@ -146,7 +146,7 @@ function R:InitDB()
   return db
 end
 
--- 0.9.4 (review B1): what 0.9.3 and earlier saved may hold the character's name and realm (the old account-wide "Include my
+-- What 0.9.3 and earlier saved may hold the character's name and realm (the old account-wide "Include my
 -- character name and realm" setting kept them in noted error records and in the player block and text of reports). Scrub it once
 -- per character, in place: only VALUES change; no key is renamed or removed, quest recordings and Skyborne records are not in this
 -- table. The marker is db.scrubbed094 = { [hash of this character's name and realm] = true } (a hash, never the name): another
@@ -203,7 +203,7 @@ function R:Setting(key)
 end
 function R:SetSetting(key, value)
   if not self.db then return end
-  -- 0.9.5 phase 4A4: "send" is the sharing setting now (Core/Sharing.lua keeps settings.share and settings.send together)
+  -- "send" is the sharing setting now (Core/Sharing.lua keeps settings.share and settings.send together)
   if key == "send" and Panoply.Sharing then Panoply.Sharing:Set(value) return end
   local old = self.db.settings[key]
   self.db.settings[key] = value
@@ -283,7 +283,7 @@ function R:SendCounts()
   return sent, waiting, refused
 end
 
--- 0.9.5 phase 4L (spec 06 section 6): Noted problems' Clear: every noted problem goes; saved reports stay.
+-- Noted problems' Clear: every noted problem goes; saved reports stay.
 function R:ClearErrors()
   if not self.db then return end
   self.db.errors = {}
@@ -390,7 +390,7 @@ local normalize = R.Normalize
 -- itself and logged), "blocked" / "forbidden" (ADDON_ACTION_BLOCKED / _FORBIDDEN).
 function R:NoteError(kind, msg, stack, where)
   if self.db and not self:Setting("captureErrors") then return nil end
-  -- 0.9.4 (review B1): the character name and realm are ALWAYS removed from an error record (message, stack lines, where, crumbs),
+  -- The character name and realm are ALWAYS removed from an error record (message, stack lines, where, crumbs),
   -- whatever the old account-wide settings.includeName says: the consent notice promises it and the companion app uploads these
   -- records on its own. That saved key is kept in the data and is never read.
   local clean = cut(self:Scrub(msg, false), R.MAX_MSG)
@@ -416,7 +416,7 @@ function R:StoreError(rec)
     e.count = (e.count or 1) + 1
     e.last = rec.at
     e.version = Panoply.version
-    e.fixedIn = self:FixedIn(e)   -- 0.9.5: seen again in a version with the fix: it is not fixed after all
+    e.fixedIn = self:FixedIn(e)   -- seen again in a version with the fix: it is not fixed after all
   else
     local C = Panoply.Compat
     local v, b
@@ -431,12 +431,12 @@ function R:StoreError(rec)
   return e
 end
 
--- 0.9.5 phase 4A4 (spec 06 section 0.2): problems a later version fixed. A noted problem whose message matches and that was last seen
+-- Problems a later version fixed. A noted problem whose message matches and that was last seen
 -- in a version before the fix gets fixedIn (a NEW key on the record; nothing else changes), so Noted problems can say it is fixed
 -- instead of showing an old count as if it were still happening. Seen again in a fixed version, it is a new problem and loses the mark.
---   bb7adf08 (and the same error under the old Hearthpath folder: 22794f78, b37b3d2e, 63e15326): WoW Forever handed GetUnitSpeed's run
+--   bb7adf08 (and the same error under the add-on's earlier folder: 22794f78, b37b3d2e, 63e15326): WoW Forever handed GetUnitSpeed's run
 --   speed back as a secret number while add-ons were restricted, and Route:LearnSpeed compared it, once per bag-cooldown event (about once
---   a second). Fixed in 0.8.3: C.Readable turns a secret into nil before the compare (Engine/Route.lua, test "bugs06:").
+--   a second). The fix: C.Readable turns a secret into nil before the compare (Engine/Route.lua, test "bugs06:").
 R.KNOWN_FIXES = {
   { match = "Engine[\\/]Route%.lua:%d+: attempt to compare local 'run' %(a secret", fixedIn = "0.8.3" },
 }

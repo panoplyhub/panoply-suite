@@ -1,4 +1,4 @@
--- Panoply Suite 0.8.4: the XP horizon mark. A small brass mark on the experience bar at the spot your pace takes you
+-- The XP horizon mark. A small brass mark on the experience bar at the spot your pace takes you
 -- to in the next 30 minutes (Engine/Pace.lua, Pace:Horizon). It is drawn in two places, both optional and both switched
 -- by one setting (Miscellaneous > This session > "Mark where my pace takes me on the XP bar"):
 --   * on the level bar of the Guide page (our own bar; placed by the Guide page's layout through Menu.levelingBlocks);

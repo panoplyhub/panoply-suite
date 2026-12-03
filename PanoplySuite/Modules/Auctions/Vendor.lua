@@ -1,9 +1,9 @@
--- Auctions: the Panoply Suite Vendor tab (0.7.4). docs/auctions/AUCTIONS-REDESIGN-SPEC.md section 5a.
+-- Auctions: Buy's "Flip to vendor" filter (a filter of the Buy tab, Host.lua).
 -- After a scan: every live auction whose BUYOUT is below what a vendor pays for the same items, so the player can buy it
 -- and sell it to a vendor at a profit. Profit = vendor price x count - buyout (a vendor sale has no auction house cut).
 -- Auctions with only a bid are never listed (a bid can be outbid); items the game gives no vendor price for are never listed.
 -- The list is what the last scan kept (Auctions.lua, Auc.deals: replaced by every scan, capped).
--- 0.9.9.7: the last scan's deals are saved (Auctions.lua, Auc.SavedDeals), so after a reload or on another character the tab
+-- The last scan's deals are saved (Auctions.lua, Auc.SavedDeals), so after a reload or on another character the tab
 -- still lists them, marked as the last scan's. A saved deal has no position in the game's list, so it is never bought: Buy
 -- (the button reads "Scan to buy") refuses and asks for a new scan; nothing is sent. The empty states say which of these it is:
 -- no scan yet, a scan with no auction below the vendor price, deals that are all under the "Hide deals under" amount, deals
@@ -42,7 +42,7 @@ function D.HideUnder()
   return c or 10
 end
 
--- The deals to show: this session's scan, else the ones saved from the last scan of this realm + faction (0.9.9.7).
+-- The deals to show: this session's scan, else the ones saved from the last scan of this realm + faction.
 function D.Deals()
   return Auc.deals or (Auc.SavedDeals and Auc.SavedDeals()) or nil
 end
@@ -71,9 +71,20 @@ function D.Say(text, bad)
   tint(ui.note, bad and "warn" or "inkSoft")
 end
 
+-- 1b: the game's item key for a deal row (nil when this client has no MakeItemKey). A random-suffix item's key keeps its suffix
+-- (Prices.ItemKey "id:suffix"); item level 0 = the item's own (UNVERIFIED in the game).
+function D.MakeKey(d)
+  local CAH = _G.C_AuctionHouse
+  if not (type(CAH) == "table" and CAH.MakeItemKey and d and d.id) then return nil end
+  local suffix = type(d.key) == "string" and tonumber(d.key:match("^%d+:(%-?%d+)$")) or nil
+  local ok, k
+  if suffix then ok, k = pcall(CAH.MakeItemKey, d.id, 0, suffix) else ok, k = pcall(CAH.MakeItemKey, d.id) end
+  return (ok and type(k) == "table") and k or nil
+end
+
 function D.RowClick(d)
   if not d then return end
-  -- 0.9.9.7: a deal saved from the last scan has no position in the game's list any more: nothing is sent, the player scans again
+  -- A deal saved from the last scan has no position in the game's list any more: nothing is sent, the player scans again
   if d.saved then D.Say(D.RESCAN, true) D.Refresh() return end
   local modern = T.Kind() == "modern"
   local cur = T.buy
@@ -94,6 +105,14 @@ function D.RowClick(d)
   else
     if modern then
       d.limitFor = function(qty) return d.vendor * qty - 1 end         -- the game's price must still be under the vendor value
+      -- A weapon, a piece of armor or any other item that is not a commodity is bought as ONE auction, as on
+      -- the Buy tab (T:ItemBuyClick: click 1 sends one search for the item, click 2 one PlaceBid). A full scan's rows carry no item
+      -- key (C_AuctionHouse.GetReplicateItemInfo names none), so the key is made from the item: MakeItemKey(itemID[, 0, suffix])
+      -- (tests/clientapi/api_forever.txt). UNVERIFIED in the game: that such a key finds the item's auctions (a random-suffix item
+      -- "of the Bear" carries its suffix from the link), and that the cheapest one the game answers is still under the vendor price
+      -- (limitFor stops it when not).
+      if not d.itemKey then d.itemKey = D.MakeKey(d) end
+      d.isItem = T.IsItemRow(d) == true or nil
     end
     ok, why = T.Click(function() return T:BuyClick(d, modern and d.count or nil) end)
     if ok then D.Say(modern and "Asking the game for a price..." or "Check the profit, then click Confirm buy.")
@@ -108,14 +127,18 @@ end
 -- columns are laid out from the right edge: x and width of each, for a row IW - 12 wide (the item name takes what is left)
 local function columns(rowW)
   local c, x = {}, rowW - 2
-  x = x - 98; c.buy = { x, 98 }
-  -- 0.9.9.7: the profit column is 8 wider (the item name 8 narrower), so a profit in gold, silver and copper is not cut at 1.3x text
-  x = x - 4 - 104; c.profit = { x, 104 }
-  x = x - 4 - 84; c.age = { x, 84 }
-  x = x - 4 - 100; c.vendor = { x, 100 }
-  x = x - 4 - 96; c.buyout = { x, 96 }
-  x = x - 4 - 56; c.count = { x, 56 }
-  c.name = { 34, x - 4 - 34 }
+  -- The gaps before the money columns and the button widened (4 to 8 or 12), so two figures are never closer than the
+  -- layout checker's column gap (16 px); the item name gives the room
+  x = x - 110; c.buy = { x, 110 }   -- "Confirm buy" / "Scan to buy" with room on both sides (tests/uirender.lua)
+  -- The profit column is 8 wider (the item name 8 narrower), so a profit in gold, silver and copper is not cut at 1.3x text
+  -- The profit column 10 wider (from the item name), so "+26g 91s 20c" fits with the font's rounding to spare
+  x = x - 12 - 114; c.profit = { x, 114 }
+  -- No price-age column (every deal is from the one scan whose age heads the list: "Last scan 10 minutes ago"); its room
+  -- goes to the item name, so "Heavy Grinding Stone" shows whole
+  x = x - 8 - 100; c.vendor = { x, 100 }
+  x = x - 12 - 96; c.buyout = { x, 96 }
+  -- The row button names its count, "Buy 5": no Count column, the button says it; its room goes to the item name
+  c.name = { 34, x - 12 - 34 }
   return c
 end
 local COL
@@ -138,7 +161,7 @@ local function build(body, W, H)
   ui.last = U.Text(card, 0, 0, 140, 11, "done", "semi", "RIGHT")
   ui.last:ClearAllPoints(); ui.last:SetPoint("TOPRIGHT", card, "TOPRIGHT", -10, -13)
   ui.sum = U.Text(card, 12, -36, IW - 4, 11, "inkSoft")
-  -- the mail notice: always shown (our instruction), not only the first time
+  -- the mail notice: always shown, not only the first time
   ui.mail = CreateFrame("Frame", nil, card)
   ui.mail:SetPoint("TOPLEFT", card, "TOPLEFT", 10, -58); ui.mail:SetSize(IW, 26)
   ui.mail.bg, ui.mail.rim = Skin.Box(ui.mail, "S", { fill = Skin.colors.accent, fillA = 0.14, line = Skin.colors.accent, lineA = 0.55 })
@@ -146,27 +169,25 @@ local function build(body, W, H)
   ui.mail.text:SetText(D.MAIL)
   -- headers
   local hy = -92
-  local heads = { name = "ITEM", count = "COUNT", buyout = "BUYOUT", vendor = "VENDOR PAYS", age = "PRICE AGE", profit = "PROFIT v" }
+  local heads = { name = "ITEM", buyout = "BUYOUT", vendor = "VENDOR PAYS", profit = "PROFIT v" }
   for k, text in pairs(heads) do
     local c = COL[k]
     local fs = U.Text(card, 10 + c[1], hy, c[2], 10, k == "profit" and "highlight" or "inkSoft", "label", k == "name" and "LEFT" or "RIGHT")
     fs:SetText(text)
   end
   local ly = hy - 20
-  -- 0.9.9.7: the list stops above the note in the footer (two lines, 16 to 48 from the bottom): a full list ran under it
+  -- The list stops above the note in the footer (two lines, 16 to 48 from the bottom): a full list ran under it
   local listH = H - 2 * PAD - (-ly) - 52
   ui.list = Auc.Panel.List(card, IW, listH, D.ROW_H, function(parent)
     local r = Auc.Panel.Row(parent)
     r.slot = U.ItemSlot(r, 24)
     r.slot:SetPoint("LEFT", r, "LEFT", 4, 0)
     r.name = U.Text(r, COL.name[1], -5, COL.name[2], 12, "text", "semi")
-    r.count = U.Text(r, COL.count[1], -5, COL.count[2], 12, "text", nil, "RIGHT")
     r.buyout = U.Text(r, COL.buyout[1], -5, COL.buyout[2], 12, "text", nil, "RIGHT")
     r.vendor = U.Text(r, COL.vendor[1], -5, COL.vendor[2], 12, "text", nil, "RIGHT")
-    r.age = U.Text(r, COL.age[1], -5, COL.age[2], 11, "inkSoft", nil, "RIGHT")
     r.profit = U.Text(r, COL.profit[1], -5, COL.profit[2], 12, "done", "semi", "RIGHT")
-    r.buy = Skin.Button(r, "Buy", COL.buy[2], 24, function(self) D.RowClick(self:GetParent().item) end, "Buy",
-      "Buy: select this auction. Confirm buy: re-check it and buy it. Two clicks, one purchase.")
+    r.buy = Skin.Button(r, "Buy 1", COL.buy[2], 24, function(self) D.RowClick(self:GetParent().item) end, "Buy",
+      "Buy: select this auction (the button says how many it holds). Confirm buy: re-check it and buy it. Two clicks, one purchase.")
     r.buy:SetPoint("LEFT", r, "LEFT", COL.buy[1], 0)
     return r
   end)
@@ -179,10 +200,10 @@ local function build(body, W, H)
   if ui.emptyText.SetWordWrap then ui.emptyText:SetWordWrap(true) end
   ui.emptyText:SetHeight(60)
   -- the footer: Hide deals under
-  ui.hideL = U.Text(card, 0, 0, 120, 11, "inkSoft")
+  ui.hideL = U.Text(card, 0, 0, 128, 11, "inkSoft")   -- 8 wider (the font's rounding: tests/uirender.lua no room)
   ui.hideL:ClearAllPoints(); ui.hideL:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 12, 14)
   ui.hideL:SetText("Hide deals under")
-  ui.hide = Auc.Panel.Box(card, 84, 26, "10c", function(self, user) if user then D.SetHide(self:GetText()) end end)
+  ui.hide = Auc.Panel.PlainBox(card, 84, 26, "10c", function(self, user) if user then D.SetHide(self:GetText()) end end)
   ui.hide:SetPoint("LEFT", ui.hideL, "RIGHT", 8, 0)
   Auc.Panel.SetBox(ui.hide, T.MoneyText(D.HideUnder()))
   ui.hidden = U.Text(card, 0, 0, 190, 11, "inkSoft")
@@ -203,13 +224,13 @@ function D.SetHide(text)
   D.Refresh()
 end
 
--- 0.9.6.2 launch fix (Nov 18 2026, screenshot new-26): most rows read "item 2072" with a red ? for good. A deal keeps the name
+-- Launch fix: most rows read "item 2072" with a red ? for good. A deal keeps the name
 -- and icon the game had when the scan read it, and an item the game had not loaded then was never asked for again. Now a row with
 -- no name or icon asks the game for the item (Classic and WoW Forever: C.ItemInfo, then C_Item.RequestLoadItemDataByID where the
 -- client has it), and the list is drawn again when the game sends it (GET_ITEM_INFO_RECEIVED / ITEM_DATA_LOAD_RESULT, below).
 -- "item <id>" shows only until then. Same pattern as ProfWindow.lua's PW.waiting.
 D.waiting = {}
--- 0.9.7 in-game hotfix: a picture that is the game's own "?" is not a picture (Panoply.Icons, Core/CompatModules.lua), and the
+-- A picture that is the game's own "?" is not a picture (Panoply.Icons, Core/CompatModules.lua), and the
 -- picture no longer waits for the item's full information: the game can give it by item id at once.
 function D.Resolve(d)
   local I = Panoply.Icons
@@ -237,30 +258,30 @@ end
 Panoply:On("GET_ITEM_INFO_RECEIVED", function(_, id, ok) D.OnItemInfo(id, ok) end)
 Panoply:On("ITEM_DATA_LOAD_RESULT", function(_, id, ok) D.OnItemInfo(id, ok) end)
 
+
+-- The resting label is the auction's count ("Buy 5"); Scan to buy / Asking... / Confirm buy are its other states
+function D.BuyLabel(d) return "Buy " .. Auc.Commas(d.count or 1) end
 local function fillRow(r, d)
   r.item = d
   D.Resolve(d)
   r.slot:Set(d.icon, d.quality, d.link or d.id)
   Auc.Panel.Put(r.name, d.name or ("item " .. tostring(d.id)))
-  r.count:SetText("x" .. d.count)
   local cur = T.buy
   local mine = cur and cur.row == d
   local paid = d.buyout
   if mine and cur.quote then paid = cur.quote.total end
   local profit = d.vendor * d.count - paid
-  if mine and cur.quote then r.buyout:SetText(money(paid)) else r.buyout:SetText(money(d.buyout)) end
-  r.vendor:SetText(money(d.vendor * d.count))
-  local age = math.max(0, P.Now() - (d.t or P.Now()))
-  r.age:SetText(V.Ago(age, true)); tint(r.age, age > P.OLD and "warn" or "inkSoft")
-  r.profit:SetText(V.Signed(profit)); tint(r.profit, profit > 0 and "done" or "loss")
+  Auc.Panel.PutMoney(r.buyout, money((mine and cur.quote) and paid or d.buyout))     -- whole, never cut
+  Auc.Panel.PutMoney(r.vendor, money(d.vendor * d.count))
+  Auc.Panel.PutMoney(r.profit, V.Signed(profit)); tint(r.profit, profit > 0 and "done" or "loss")
   local armed = mine and (cur.state == "armed" or cur.state == "quoted")
-  r.buy.label:SetText(d.saved and "Scan to buy" or (mine and cur.state == "asking") and "Asking..." or armed and "Confirm buy" or "Buy")
+  r.buy.label:SetText(d.saved and "Scan to buy" or (mine and cur.state == "asking") and "Asking..." or armed and "Confirm buy" or D.BuyLabel(d))
   r.buy:SetSelected(armed and true or false)
   r.buy:SetEnabledLook(not (T:Busy() or (mine and cur.state == "asking")))
   r:SetSelected(armed and true or false)
 end
 
--- 0.9.9.7: the words of the empty list: the heading, the text and which state it is. `deals` is the scan record (nil: no scan
+-- The words of the empty list: the heading, the text and which state it is. `deals` is the scan record (nil: no scan
 -- yet), `hidden` the deals the "Hide deals under" amount hides. The scan's own counts (deals.stats, Auctions.lua) tell an auction
 -- house with nothing below the vendor price from deals that are hidden or bought, and from a scan that could not be checked.
 function D.Empty(deals, hidden)
@@ -327,5 +348,18 @@ function D.Refresh()
   if T.ParseMoney(typed) ~= D.HideUnder() and not focused then Auc.Panel.SetBox(ui.hide, T.MoneyText(D.HideUnder())) end
 end
 
-Host:AddPanel("vendor", "Panoply Suite Vendor", "Auctions listed for less than a vendor pays: buy them and sell them to a vendor for a profit.", build, function() D.Refresh() end)
+Host:AddPanel("vendor", "Flip to vendor", "Auctions listed for less than a vendor pays: buy them and sell them to a vendor for a profit.", build, function() D.Refresh() end)
 Host.panels.vendor.say = function(text, bad) D.Say(text, bad) end
+
+-- 1b: what the game answered to the Buy click of a single-item deal (WoW Forever; T:OnItemResults). Only words: nothing is sent.
+D.ITEM_WORDS = { unavailable = "The game has no auction of that under the vendor price right now. Scan again.",
+  timeout = "The game did not answer. Click Buy again." }
+Panoply:Listen("AUCTION_TRADE_BUY", function(what, row)
+  if not (D.ui and Host.current == "vendor" and row and row.isItem) then return end
+  local b = T.buy
+  if what == "quoted" and b and b.item and b.row == row and b.quote then
+    D.Say(("Cheapest now: %s (a vendor pays %s). Click Confirm buy to buy it."):format(money(b.quote.total), money(row.vendor * (b.quote.qty or 1))))
+  elseif what == "stale" then D.Say(D.WHY.stale, true)
+  elseif what == "yours" then D.Say(D.WHY.yours, true)
+  elseif D.ITEM_WORDS[what] then D.Say(D.ITEM_WORDS[what], true) end
+end)

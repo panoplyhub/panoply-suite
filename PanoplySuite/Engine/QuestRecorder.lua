@@ -1,5 +1,5 @@
--- Panoply Suite quest recorder for WoW Forever (3 Nov 2026: "quietly save quest id, name, level, giver/turn-in NPC
--- and position, objectives and where they were done ... /panoply recorded shows what was captured"). Own code.
+-- Panoply Suite quest recorder for WoW Forever: it quietly saves each quest's id, name and level, its giver and turn-in
+-- NPC with their positions, and the objectives with where they were done; /panoply recorded shows what was captured. Own code.
 --
 -- WoW Forever has quests the 1.12 data does not know: the new zones (Mount Hyjal, Riverglades, Zephras Isle, the
 -- Darkspear Islands, Shen'dralas) and the Skyborne races. The only source for them is the game client itself while
@@ -104,7 +104,7 @@ local function safe(tag, fn, ...)
 end
 
 -- Forever only, and the player did not switch it off. Era never records.
--- 0.7.4.1: in an area without a guide (Engine/NoGuide.lua) "Record mode" is the switch, on either client.
+-- In an area without a guide (Engine/NoGuide.lua) "Record mode" is the switch, on either client.
 local function noGuideRecording()
   local NG = Panoply.NoGuide
   return NG ~= nil and NG:Active() and NG:Recording()
@@ -211,7 +211,7 @@ function FR:Reason(qid, map, noZone)
   if d.quests and d.quests[qid] then return "data" end
   local QD = Panoply.QuestData
   if QD and QD.Available and QD:Available() and QD.GetQuest and not QD:GetQuest(qid) then return "new" end
-  -- 0.7.4.1: where Panoply Suite has no guide and Record mode is on, every other quest is saved too (an old-zone quest taken there, say)
+  -- Where Panoply Suite has no guide and Record mode is on, every other quest is saved too (an old-zone quest taken there, say)
   if not noZone and noGuideRecording() then return "noguide" end   -- (a quest found in the log was not necessarily taken here)
   return nil
 end
@@ -593,7 +593,7 @@ function FR:Register()
   self:Hook()
 end
 
--- 0.7.4.1: register the quest events once. Forever does it at login; Classic Era only when Record mode is on in an area without a guide.
+-- Register the quest events once. Forever does it at login; Classic Era only when Record mode is on in an area without a guide.
 function FR:Hook()
   if self.registered then return end
   self.registered = true

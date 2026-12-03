@@ -1,8 +1,8 @@
--- Panoply Suite 0.9.5 phase 4H: the talents WoW Forever added to the class trees, as the class pages' own WoW Forever notes name them
+-- The talents WoW Forever added to the class trees, as the class pages' own WoW Forever notes name them
 -- ("New in the trees: ..." in Data/Hunter.lua, Mage.lua, Priest.lua and Warlock.lua, from Blizzard's class articles as read on 8 Nov
--- 2026: logs/research/forever-class-pages-research.md). The Talents tab badges these "New in Forever", with the note in the tooltip
--- (spec 03 section 4); the notes moved here from the How to play text.
--- 0.9.9.4 hotfix: WoW Forever's trees now come from Blizzard's own tables (Modules/SpecTrainer/Data/ForeverTalentData.lua), which
+-- 2026). The Talents tab badges these "New in Forever", with the note in the tooltip;
+-- the notes moved here from the How to play text.
+-- WoW Forever's trees now come from Blizzard's own tables (Modules/SpecTrainer/Data/ForeverTalentData.lua), which
 -- names these talents itself, so the badge matches by our own name too (and still by the game's own name, ST:LiveTalent).
 -- true = no note of its own; a string = the note.
 local ADDON, Panoply = ...

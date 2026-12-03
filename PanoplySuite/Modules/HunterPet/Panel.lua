@@ -1,6 +1,6 @@
--- Panoply Suite, the hunter's pet (0.8.4): the panel. Panoply.HunterPet:BuildPanel(parent) builds it into a frame and fills it.
--- 0.9.1 (11 Nov 2026: "Flatten professions yes but why a diff page for hunters? Should be in the class page"; no third menu
--- level, only the left list plus ONE row of top tabs): the panel is the Pet tab of the Hunter's Class Guide (Modules/ClassPages,
+-- Panoply Suite, the hunter's pet: the panel. Panoply.HunterPet:BuildPanel(parent) builds it into a frame and fills it.
+
+-- No third menu level, only the left list plus ONE row of top tabs: the panel is the Pet tab of the Hunter's Class Guide (Modules/ClassPages,
 -- CP:Mount), one tab on that page's one row. It has no tabs of its own: its four parts are collapsible sections of ONE list, so the
 -- Class Guide row stays one row of short names and nothing sits under it but sections. There is no window, page or slash command
 -- of its own; Panoply.HunterPet:OpenPage() opens the Hunter Class Guide on the Pet tab.
@@ -31,7 +31,7 @@ P.SECTIONS = {
   { "tame", "To tame", "The beasts to tame for the missing ranks, by zone, with map markers." },
   { "points", "Training points", "What the plan costs in training points." },
 }
-P.SECTION_KEY = "hunterpet/pet"      -- where the open sections are saved (sectionState; the 0.9.0 lists per tab sit unused)
+P.SECTION_KEY = "hunterpet/pet"      -- where the open sections are saved (sectionState; the older lists per tab sit unused)
 P.SCROLL_KEY = "hunterpet/pet"       -- where the list was scrolled, for this play session (Skin.KeepScroll)
 P.DEFAULT_W, P.DEFAULT_H = 640, 440
 P.PAD = 12
@@ -121,8 +121,8 @@ end
 
 
 -------------------------------------------------------------------------------
--- 0.9.1: the Pet tab is ONE list of collapsible sections under a fixed bar (UI/Sections.lua). Every section starts closed; what the
--- player opens is kept in PanoplySuiteDB.pageState.class.open["pet/..."] (0.9.4; before, per character in sectionState). An open section is a flat list: it never
+-- The Pet tab is ONE list of collapsible sections under a fixed bar (UI/Sections.lua). Every section starts closed; what the
+-- player opens is kept in PanoplySuiteDB.pageState.class.open["pet/..."] (before, per character in sectionState). An open section is a flat list: it never
 -- holds another section (no nested accordions).
 -------------------------------------------------------------------------------
 local function sectionsChanged()
@@ -130,7 +130,7 @@ local function sectionsChanged()
     if f:IsVisible() then f:Refresh() end
   end
 end
--- Step 20 fix round: a Kit.SectionList on the Class Guide page ("class"): the kit's chevron header, open or closed remembered in
+-- Fix round: a Kit.SectionList on the Class Guide page ("class"): the kit's chevron header, open or closed remembered in
 -- PanoplySuiteDB.pageState.class.open["pet/<section>"] (the per-character sectionState above is read as the default until a section is changed).
 P.list = Panoply.Kit.SectionList({ key = P.SECTION_KEY, page = "class", prefix = "pet/", onChange = sectionsChanged, placeholder = "Search families, abilities, beasts and zones" })
 
@@ -795,7 +795,7 @@ Panoply:Listen("HUNTERPET_CHANGED", function()
 end)
 
 -------------------------------------------------------------------------------
--- 0.9.1: the door. The pet is the Pet tab of the Hunter's Class Guide (Modules/ClassPages); this opens the menu there, for anyone
+-- The door. The pet is the Pet tab of the Hunter's Class Guide (Modules/ClassPages); this opens the menu there, for anyone
 -- (a Mage can read the Hunter page too). Returns the class page, or nil when the menu or the class pages are not in this build.
 -------------------------------------------------------------------------------
 function P:OpenPage()

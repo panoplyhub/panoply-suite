@@ -96,7 +96,7 @@ Goals.eval = {
   objective = function(g, s)
     if s:IsCompleted(g.questID) then return DONE end
     if not s:InLog(g.questID) then return TODO end
-    -- After 0.8.2: a quest the game calls complete has every objective done. Forever-only quests often list no objective at
+    -- A quest the game calls complete has every objective done. Forever-only quests often list no objective at
     -- the guide's index (or none at all), which left the kill pin on the step after the kills were finished.
     local e = s.log[g.questID]
     if e and e.isComplete then return DONE end
@@ -105,7 +105,7 @@ Goals.eval = {
       if o and (o.finished or (o.numRequired > 0 and o.numFulfilled >= o.numRequired)) then return DONE end
       return TODO
     end
-    -- Nov 12 2026: a goal PanoplyGuide names by its item or creature (no objective number) is done when THAT part is: the item in the
+    -- A goal PanoplyGuide names by its item or creature (no objective number) is done when THAT part is: the item in the
     -- bags, as many as the quest asks for, or the game's own objective line that names it finished. Never objective 1's state.
     if g.itemID and C.ItemCount(g.itemID) >= (g.count or Goals.ItemsNeeded(g.questID, g.itemID) or 1) then return DONE end
     local o = Goals.ObjectiveNamed(s, g.questID, g.partName)
@@ -117,7 +117,7 @@ Goals.eval = {
     return TODO
   end,
   ["goto"] = function(g, s)
-    -- Nov 13 2026 (play-through, Undead: Gordo's road): a spot once reached stays reached. It counted only while the player stood on
+    -- Undead: Gordo's road: a spot once reached stays reached. It counted only while the player stood on
     -- it, so with several spots in a row (a road to walk) the arrow swung back to the first one as soon as the player walked on.
     if g.reached then return DONE end
     if s.onTaxi or not s.pos or not g.mapID then return TODO end
@@ -160,11 +160,11 @@ Goals.eval = {
 Goals.eval.kill = Goals.eval.objective
 Goals.eval.buy = Goals.eval.collect
 
--- 0.5.8: goals about a quest that is too hard right now (red, or an elite above level + 2;
+-- Goals about a quest that is too hard right now (red, or an elite above level + 2;
 -- the lower partner's level in partner mode) are deferred: hidden until a level-up makes them safe.
 Goals.DEFERRABLE = { accept = true, complete = true, objective = true, kill = true, turnin = true }
 
--- Nov 13 2026 ("the guide never asks to finish a quest it didn't have you pick up"): the quest work that follows a pick-up the
+-- The quest work that follows a pick-up the
 -- guide moved past untaken (Engine:NoteNotTaken). Hidden until the quest is in the log; once it is (or is handed in), forgotten.
 local AFTER_PICKUP = { complete = true, objective = true, turnin = true }
 local function notTaken(g, s)
@@ -181,7 +181,7 @@ function Goals.Status(g, s)
   if g.ps then return g.status or TODO end
   if g.onlyIf and not g.onlyIf(s) then return HIDDEN end
   if notTaken(g, s) then return HIDDEN end
-  -- Nov 13 2026: work for a quest the step only may start (its pick-up is optional: an item that starts it may not drop) waits for it
+  -- Work for a quest the step only may start (its pick-up is optional: an item that starts it may not drop) waits for it
   if g.needsLog and g.questID and not s:InLog(g.questID) and not s:IsCompleted(g.questID) then return HIDDEN end
   local f = Goals.eval[g.type]
   if not f then return TODO end
@@ -216,7 +216,7 @@ function Goals.StepComplete(step, s)
       end
     end
   end
-  -- Nov 13 2026: "Go to" pointers written before a goal that is already done were the way to it, and are passed (Undead: once Gordo's
+  -- "Go to" pointers written before a goal that is already done were the way to it, and are passed (Undead: once Gordo's
   -- quest is taken, the arrow goes on to the Gloom Weed, not along the rest of his road). The guide's own order is kept.
   local lastDone = 0
   for i, g in ipairs(step.goals) do if g.status == DONE and not g.hint and not g.optional then lastDone = i end end
@@ -226,7 +226,7 @@ function Goals.StepComplete(step, s)
   end
   step.deferred = nil
   if requiredOpen then return false end
-  -- 0.5.8: nothing left to do here but quests that are too hard now: the step is put off
+  -- Nothing left to do here but quests that are too hard now: the step is put off
   if required == 0 and deferred > 0 then step.deferred = true return false, true end
   if required == 0 then
     if hints == 0 then return true end  -- everything hidden
@@ -252,7 +252,7 @@ function Engine:SetSteps(steps, title, keepIndex)
   Panoply:Fire("STEPS_CHANGED")
 end
 
--- 0.6.0 M5: a travel step ("Fly to X", "Take the boat to Y") comes before the levelling step when the
+-- A travel step ("Fly to X", "Take the boat to Y") comes before the levelling step when the
 -- fastest way there uses it (Panoply.Travel decides; it never changes the plan itself).
 -- Dungeon helper: inside a dungeon the run's own step (Engine/Dungeon.lua) is in front of everything; the levelling route stays
 -- in self.steps at self.index, untouched, and is the step again the moment the player leaves or the dungeon steps are done.
@@ -261,14 +261,14 @@ function Engine:LevelStep() return self.steps[self.index] end
 
 -- A profession step shown in place of the levelling step (ProfGuide decides when).
 function Engine:SetDetour(step)
-  if Panoply:PlayAlong() or Panoply:NoGuideHere() then step = nil end   -- 0.7.1: no guide, so no profession step in it either (0.7.4.1: nor in an area without one)
+  if Panoply:PlayAlong() or Panoply:NoGuideHere() then step = nil end   -- no guide, so no profession step in it either (nor in an area without one)
   local old = self.detour
   self.detour = step
   if (old and old.key) ~= (step and step.key) then Panoply:Fire("STEP_CHANGED", self.index, "detour")
   elseif step then self:Updated() end
 end
 
--- 0.9.5 phase 4A4 (spec 06 section 0.3): everything the STEP_UPDATED listeners show (the guide window, the arrow, the profession tracker),
+-- Everything the STEP_UPDATED listeners show (the guide window, the arrow, the profession tracker),
 -- as one string: the step in front and the levelling step with their goals' states, the next few steps, where the player is, the level
 -- and XP, and the quest log, skills, completed quests and bags (each a table read again, or a counter, when the game says they changed).
 -- The arrow's distance is not in it: the arrow draws that itself several times a second.
@@ -309,7 +309,7 @@ end
 
 -- Target point for arrow: first unfinished goal with coordinates, else step coordinates.
 function Engine:Target(step)
-  if not step and Panoply:PlayAlong() then return nil end   -- 0.7.1: no guide target; waypoints still work
+  if not step and Panoply:PlayAlong() then return nil end   -- no guide target; waypoints still work
   step = step or self:Current()
   -- PanoplyGuide's step (or its travel step): the guide's target is where PanoplyGuide's own waypoint is
   if step and step.ps then return Panoply.PanoplyGuideEngine:Target() end
@@ -317,16 +317,16 @@ function Engine:Target(step)
   if not step then return nil end
   if step.isDungeon then return nil end   -- nothing inside an instance has a spot the arrow could point at (no player position there)
   local stale = false   -- a goal that supplied the step's own coordinates is already done
-  local anyShown = false   -- Nov 13 2026: a step none of whose goals is for this character has no point of its own either
+  local anyShown = false   -- A step none of whose goals is for this character has no point of its own either
   for _, g in ipairs(step.goals) do
     if g.status ~= HIDDEN then anyShown = true end
-    -- Nov 13 2026 (play-through, Skyborne: "Accept The Fate of Zephras" has no map spot, so the arrow went on to Talaanis, the quest's
-    -- objective, before the quest was taken): work for a quest that is not in the log cannot count yet, so the arrow never points at
+    -- Skyborne: "Accept The Fate of Zephras" has no map spot, so the arrow went on to Talaanis, the quest's
+    -- objective, before the quest was taken: work for a quest that is not in the log cannot count yet, so the arrow never points at
     -- it. The pick-up comes first; when it has no spot either, the step says so (StepText.NoSpotNote).
     local notYet = AFTER_PICKUP[g.type] and g.questID and not g.direct and not State:InLog(g.questID) and not State:IsCompleted(g.questID)
     if notYet then
       -- nothing to point at for this goal; and when it is the goal the step's own point was taken from, that point is not one either
-      -- (Nov 13 2026, PanoplyGuide 0.3.7.2 Skyborne "The Al'Aketh camp": the step's point was the item of a quest still to be taken)
+      -- (PanoplyGuide 0.3.7.2 Skyborne "The Al'Aketh camp": the step's point was the item of a quest still to be taken)
       if g.mapID and g.mapID == step.mapID and g.x == step.x and g.y == step.y then stale = true end
     elseif g.mapID and g.status ~= DONE and g.status ~= HIDDEN then
       -- indoor target, you outside: the building's entrance first when we know it
@@ -337,7 +337,7 @@ function Engine:Target(step)
       end
       return g.mapID, g.x, g.y, g.text
     elseif not g.mapID and g.questID and g.status ~= DONE and g.status ~= HIDDEN and not g.hint then
-      -- After 0.8.2: an unfinished quest goal our data cannot place (a Forever quest, a turn-in with no known
+      -- An unfinished quest goal our data cannot place (a Forever quest, a turn-in with no known
       -- spot) asks the game where it points. Only a quest in the log has a waypoint; a turn-in only once complete.
       local e = State.log[g.questID]
       if e and (g.type ~= "turnin" or e.isComplete) then
@@ -350,7 +350,7 @@ function Engine:Target(step)
   end
   -- The step's own point is its first goal's. Once that goal is done it is a stale pin (the kill spot of a
   -- finished quest), never a place to send the player for the hand-ins that follow.
-  -- (Nov 13 2026, PanoplyGuide 0.3.7.2 Teldrassil ends on a "Fishers only" step: a character without Fishing was pointed 3800 yd away at
+  -- (PanoplyGuide 0.3.7.2 Teldrassil ends on a "Fishers only" step: a character without Fishing was pointed 3800 yd away at
   -- Gubber Blump while the window said "Plan complete!")
   if step.mapID and not stale and anyShown then return step.mapID, step.x, step.y, step.title end
   return nil
@@ -398,7 +398,7 @@ function Engine:IsComplete(i)
   return step and Goals.StepComplete(step, State) or false
 end
 
--- 0.5.8: complete, or put off because its quests are too hard right now (then also remembered).
+-- Complete, or put off because its quests are too hard right now (then also remembered).
 function Engine:Passable(i)
   local step = self.steps[i]
   if not step then return false end
@@ -407,7 +407,7 @@ function Engine:Passable(i)
   return done or deferred or false, deferred
 end
 
--- Nov 13 2026: the player moves on from a step (it was done, put off as too hard, or skipped) while one of its pick-ups was never
+-- The player moves on from a step (it was done, put off as too hard, or skipped) while one of its pick-ups was never
 -- taken (not in the log, not handed in): that quest is remembered for this character, so the guide never asks later to finish it,
 -- get its items or kills, or hand it in (Goals.Status). Called only when the route moves on in play (Check, Next, FastForward), never
 -- when a route is set or restored at login, so a quest log the game has not sent yet cannot mark anything.
@@ -471,7 +471,7 @@ end
 
 -- Called by events and a 1s safety ticker.
 function Engine:Check()
-  if Panoply:PlayAlong() then return end   -- 0.7.1: no guide steps to check
+  if Panoply:PlayAlong() then return end   -- no guide steps to check
   -- Dungeon helper: while the run's steps are up, the levelling route (and a profession step) waits where it is
   if Panoply.Dungeon and Panoply.Dungeon:Tick() then return end
   local d = self.detour
@@ -497,7 +497,7 @@ function Engine:Check()
   if not step then return end
   local complete, deferred = Goals.StepComplete(step, State)
   if deferred then
-    -- 0.5.8: too hard right now: move on quietly (no "step done" toast); it comes back on level-up
+    -- Too hard right now: move on quietly (no "step done" toast); it comes back on level-up
     self:NoteDeferred(step)
     self.waiting = nil
     if self.index < #self.steps then self:NoteNotTaken(step); self:Goto(self.index + 1, "deferred"); self:FastForward()

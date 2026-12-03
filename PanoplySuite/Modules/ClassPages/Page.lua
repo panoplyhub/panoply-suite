@@ -1,4 +1,4 @@
--- Panoply Suite 0.9.5 phase 4H: the Class page (docs/specs/page-redesigns-03-class.md, 03a and 05a). Class & Spec and the Class Guide
+-- The Class page. Class & Spec and the Class Guide
 -- are one page; this file is its frame: the header, the plan and "Written for" controls, the tabs, reading another class, and the
 -- Overview and How to play tabs. Talents, Spells and Gear are Page*.lua beside this file; Pet is Modules/HunterPet/PetTab.lua.
 --
@@ -100,7 +100,7 @@ function U.Icon(parent, x, y, size, tex, desat)
 end
 
 -- an ITEM's picture (an id or a link): Panoply.Icons finds it and paints it again when the game sends the item, so a
--- late-loading item is not left as the game's "?" (0.9.7 icons)
+-- late-loading item is not left as the game's "?"
 function U.ItemIcon(parent, x, y, size, item, desat)
   local t = U.Icon(parent, x, y, size, nil, desat)
   Panoply.Icons:Apply(t, item)
@@ -153,7 +153,7 @@ function U.OpenCard(holder, w, label, closed, sectionId)
     local bh = Skin.FlowButtons(self, list, PAD, self.y, self.inner, SP.s, 90)
     self.y = self.y - bh - SP.s
   end
-  -- a "WoW Forever" note as a small badge before the words (spec 03 section 6: a badge, not coloured inline text)
+  -- a "WoW Forever" note as a small badge before the words (a badge, not coloured inline text)
   function c:Tagged(tag, text)
     local chip = Kit.StatusChip(self, "state.idle", tag)
     local cw, ch = chip:Set("state.idle", tag)
@@ -262,7 +262,7 @@ function CP:ShowMacroText(box, b)
 end
 
 -------------------------------------------------------------------------------
--- The words of the header (the tests and the previews read these too)
+-- The words of the header (the tests read these too)
 -------------------------------------------------------------------------------
 -- "Talon · level 15 · Beast Mastery": the character, its level and the tree of the plan (else of its talents); another class: what it is
 function CP:WhoLine()
@@ -335,7 +335,7 @@ end
 CP.PLAN_PAGE = 12
 function CP:OpenPlanList(owner, page)
   local s = ST()
-  -- 0.9.9.4: the builds grouped by spec, each with its kind and source on a second line, then Plan by hand and your own plans
+  -- The builds grouped by spec, each with its kind and source on a second line, then Plan by hand and your own plans
   local all = s:PlanMenuItems()
   local per = self.PLAN_PAGE
   local pages = math.max(1, math.ceil(#all / per))
@@ -574,7 +574,7 @@ function Page:Render(p)
   end
   p.writtenDD:Fit(200, min(320, W - 60))
   row2[#row2 + 1] = p.writtenDD; row2[#row2 + 1] = p.pageMore
-  -- Wide and Medium: one line when it fits; Narrow: Plan on the first line, Written for on the second (spec 03 section 9)
+  -- Wide and Medium: one line when it fits; Narrow: Plan on the first line, Written for on the second
   local all = {}
   for _, f in ipairs(row1) do all[#all + 1] = f end
   for _, f in ipairs(row2) do all[#all + 1] = f end
@@ -643,7 +643,7 @@ function Page:Render(p)
     CP.Seq.dirty, CP.dirty = true, true
     sig = sigOf()
   end
-  -- spec 03 section 1.8: the outgoing tab's frames are hidden before the new one shows
+  -- The outgoing tab's frames are hidden before the new one shows
   for k, h in pairs(p.built) do if k ~= sig and h then h:Hide() end end
   local holder = p.built[sig]
   if not holder then
@@ -683,7 +683,7 @@ Panoply:On("PLAYER_LEVEL_UP", function() if not C.InCombat() then C.After(0.2, r
 -------------------------------------------------------------------------------
 -- Overview
 -------------------------------------------------------------------------------
--- The Now list (spec 03 section 3.2): up to five rows, each one action with the tab that handles it. Only rows that apply.
+-- The Now list: up to five rows, each one action with the tab that handles it. Only rows that apply.
 -- A row: { key, icon, icons = { textures }, title, sub, tab, go = { fn, tip, body } }
 function CP:NowRows()
   local out = {}
@@ -840,7 +840,7 @@ local function firstRun(p, holder, w)
   -- 2
   local s = ST()
   local answeredPlan = s and s:Tracked() ~= nil
-  -- 0.9.9.4 (the builds are part of the new user setup too): the same question and the same build cards as setup's talent step
+  -- The builds are part of the new user setup too: the same question and the same build cards as setup's talent step
   y = y - U.Text(holder, 0, y, w, 13, "text.primary", "2. How do you want to level?", true, true) - SP.s
   p.firstPlans = {}
   if s and Panoply.Modules:IsOn("spectrainer") then
@@ -992,7 +992,7 @@ local function drawSection(p, holder, x, w, v, key)
     end
   end
   close()
-  -- What to press: the next ability display under the words, then your own rotations (spec 03a section 4)
+  -- What to press: the next ability display under the words, then your own rotations
   if key == "press" and CP.Seq and (v.seqState == "on" or v.seqState == "off") then
     -- (the tab's holder is the sequencer's and the editor's: it is what shows and hides with the tab, and where they keep their parts)
     local sc = open(CP.Seq.TITLE)

@@ -1,4 +1,4 @@
--- Hearth Hall (Modules/Alts, SPEC 20.2): every character you have played with Panoply Suite, in one
+-- Hearth Hall (Modules/Alts): every character you have played with Panoply Suite, in one
 -- window, across the whole account. This file is the data: what is saved for each character, when
 -- it is saved, and the questions the window asks of it (lists, totals, "which character has X").
 --
@@ -8,8 +8,8 @@
 --              resting, money, zone, sub, t (last seen, time()), played = { total, level, at },
 --              profs = { prim = { {name, rank, max}... }, sec = { ... } },
 --              guide = { i, n, title, goal }, mail = { t, n, total, money, items = { [itemID] = n },
---              expires (0.9.5: when the first letter runs out), cod (0.9.5: letters to pay for) } }
---   NEW fields in 0.9.5 phase 4I (docs/specs/page-redesigns-02-muster.md; nothing above is renamed):
+--              expires (when the first letter runs out), cod (letters to pay for) } }
+--   NEW fields in 0.9.5 (nothing above is renamed):
 --     gear = { [inventory slot id] = item link }  what the character wore (the gear engine's saved-character source reads it)
 --     plan = { key, from, name, topTree }  the talent plan it follows (the gear engine weighs a saved character with it)
 --     ilvl (average item level of what it wore), hearth (its hearthstone's place), spec (the talent tree with the most points)
@@ -27,6 +27,8 @@
 --       h = the header it sits under }, ... }  every reputation the game lists, in its order, at most MAX_REPS (v and mx are left
 --       out when the game does not say)
 --     Both are read with the slower readings and at logout; a list the game could not show whole leaves the last saved one.
+--   NEW field in 0.9.9.8: guid = the game's id for the character (UnitGUID("player"), "Player-<server>-<id>"), saved on every save;
+--     the same field is saved in its inventory record (PanoplySuiteDB.inventory[realm][name].guid)
 --   NEW key PanoplySuiteDB.musterGold = { v = 1, chars = { [realm] = { [name] = { { day, copper }, ... } } } }: one gold point per
 --     character a day (the last of the day wins), written at login and logout, kept 35 days (the 30-day chart and the 7-day change).
 -- Only the character being played is ever written, and only its own record. Bags and bank are not
@@ -115,31 +117,10 @@ local function section(name, fn)
 end
 
 -- copper -> "12,840g" (silver or copper when under 1 gold)
-local function commas(n)
-  local s = tostring(math.floor(n))
-  local out = s:reverse():gsub("(%d%d%d)", "%1,"):reverse()
-  return (out:gsub("^,", ""))
-end
-Alts.Commas = commas
-function Alts.MoneyShort(copper)
-  copper = math.floor(tonumber(copper) or 0)
-  if copper < 0 then copper = 0 end
-  local g = math.floor(copper / 10000)
-  if g > 0 then return commas(g) .. "g" end
-  local s = math.floor(copper / 100)
-  if s > 0 then return s .. "s" end
-  return copper .. "c"
-end
-function Alts.MoneyFull(copper)
-  copper = math.floor(tonumber(copper) or 0)
-  if copper < 0 then copper = 0 end
-  local g, s, k = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
-  local out = {}
-  if g > 0 then out[#out + 1] = commas(g) .. "g" end
-  if s > 0 or g > 0 then out[#out + 1] = s .. "s" end
-  out[#out + 1] = k .. "c"
-  return table.concat(out, " ")
-end
+Alts.Commas = Panoply.Util.GoldCommas          -- the one thousands comma (Core/Util.lua)
+-- The one money text (Core/Util.lua U.FormatMoney) (never negative here)
+function Alts.MoneyShort(copper) return Panoply.Util.FormatMoney(math.max(0, math.floor(tonumber(copper) or 0)), "coarse") end
+function Alts.MoneyFull(copper) return Panoply.Util.FormatMoney(math.max(0, math.floor(tonumber(copper) or 0))) end
 
 -- seconds -> "6d 2h", "14h 20m", "35m"
 function Alts.Duration(sec)
@@ -184,10 +165,10 @@ function Alts.FactionColor(f)
   return { 0.6, 0.65, 0.7 }
 end
 
--- Rested XP as a share of the level bar. offline guess (SPEC 20.2): 5% of a level per 8 hours when
+-- Rested XP as a share of the level bar. offline guess: 5% of a level per 8 hours when
 -- the character logged out in an inn or a city, a quarter of that anywhere else, never past 150%.
 -- Returns percent (or nil when the character has no XP bar) and whether it was estimated.
--- 0.9.5 phase 4I: on WoW Forever the Well Rested Legacy perk (rec.wellRested, read from the game when it shows it) raises both the
+-- On WoW Forever the Well Rested Legacy perk (rec.wellRested, read from the game when it shows it) raises both the
 -- rate and the cap by 4% a rank (Modules/Legacy/Data.lua). UNVERIFIED on the live client: the rates are the long-standing rule.
 Alts.REST_CAP = 150
 Alts.WELL_RESTED_STEP = 0.04
@@ -205,7 +186,7 @@ function Alts.RestedPercent(rec, now, guess)
   if guess and rec.t and now and now > rec.t then
     local hours = (now - rec.t) / 3600
     local gain = hours * (rec.resting and (5 / 8) or (5 / 32)) * boost
-    -- 0.9.5 phase 17 (spec 02: rested shows an estimate marked ~): away more than a minute is an estimate, however small the gain
+    -- Rested shows an estimate marked ~: away more than a minute is an estimate, however small the gain
     -- (it waited for a 1% gain: 1.6 hours in an inn, 6.4 outside, shown without the ~ until then)
     if hours * 60 >= 1 then pct, guessed = pct + gain, true end
   end
@@ -216,7 +197,7 @@ end
 -- Saved data
 -------------------------------------------------------------------------------
 -- create: only a save makes the saved table. A read (the roster, search, "who can craft" for the gear engine on the Class page) before
--- anything was saved gets an empty table that is not kept, so reading never adds a saved key (0.9.5 phase 17).
+-- anything was saved gets an empty table that is not kept, so reading never adds a saved key.
 function Alts:Data(create)
   local db = Panoply.db
   if not db then return nil end
@@ -252,10 +233,91 @@ function Alts:Rec(realm, name, create)
   return rec
 end
 
+-- A realm the game does not name ("", WoW Forever 1.60.1) is a realm key too: the same one the inventory store uses
+-- (Store.RealmKey), so Muster and the saved bags agree. Before, nothing was saved for any character while the realm read "".
 function Alts:Me()
   local p = C.PlayerInfo()
-  if not (p.name and p.realm) or p.name == "" or p.realm == "" then return nil end
-  return p.realm, p.name, p
+  local S = Panoply.Inventory
+  local realm = (S and S.RealmKey) and S.RealmKey(p) or p.realm
+  if not (p.name and realm) or p.name == "" then return nil end
+  return realm, p.name, p
+end
+
+-- While the game names no realm, a record this character left under the realm's old name (saved before the game stopped
+-- naming it) is folded into the one being saved now, so it shows once. Only the same name AND the same class, never two game ids that
+-- differ. The newer values win, the gold days are merged (one point a day), the saved bank is kept when the new record has none; then
+-- the old entry is removed. Only alts, inventory and musterGold are touched.
+local function emptyT(t) return type(t) ~= "table" or next(t) == nil end
+function Alts:FoldOld(realm, name, classFile, guid)
+  local db = Panoply.db
+  if realm ~= "" or not db or type(name) ~= "string" or type(classFile) ~= "string" or classFile == "" then return 0 end
+  local folded = 0
+  local function same(old, cls)
+    if type(old) ~= "table" or cls ~= classFile then return false end
+    return not (guid and type(old.guid) == "string" and old.guid ~= guid)
+  end
+  local a = type(db.alts) == "table" and type(db.alts.realms) == "table" and db.alts.realms
+  if a then
+    for rk, chars in pairs(a) do
+      local old = rk ~= realm and type(chars) == "table" and chars[name]
+      if old and same(old, old.classFile) then
+        local cur = self:Rec(realm, name, true)
+        local oldNewer = (tonumber(old.t) or 0) > (tonumber(cur.t) or 0)
+        for k, v in pairs(old) do
+          if k == "played" then
+            local cp, op = type(cur.played) == "table" and cur.played, type(v) == "table" and v
+            if op and (not cp or (tonumber(op.at) or 0) > (tonumber(cp.at) or 0)) then cur.played = v end
+          elseif k ~= "name" and k ~= "realm" and k ~= "guid" and (cur[k] == nil or oldNewer) then cur[k] = v end
+        end
+        chars[name] = nil
+        if next(chars) == nil then a[rk] = nil end
+        folded = folded + 1
+      end
+    end
+  end
+  local inv = type(db.inventory) == "table" and db.inventory
+  if inv then
+    for rk, chars in pairs(inv) do
+      local old = rk ~= realm and type(chars) == "table" and chars[name]
+      if old and same(old, old.class) then
+        inv[realm] = type(inv[realm]) == "table" and inv[realm] or {}
+        local cur = inv[realm][name]
+        if type(cur) ~= "table" then cur = { bags = {}, bank = {} } inv[realm][name] = cur end
+        local oldNewer = (tonumber(old.t) or 0) > (tonumber(cur.t) or 0)
+        for k, v in pairs(old) do
+          if k == "bank" then
+            if emptyT(cur.bank) and not emptyT(v) then cur.bank, cur.bankSeen = v, old.bankSeen end
+          elseif k ~= "bankSeen" and k ~= "guid" and (cur[k] == nil or (oldNewer and k ~= "bags") or (k == "bags" and emptyT(cur.bags))) then
+            cur[k] = v
+          end
+        end
+        chars[name] = nil
+        if next(chars) == nil then inv[rk] = nil end
+        if Panoply.Inventory then Panoply.Inventory.cache = nil end
+        folded = folded + 1
+      end
+    end
+  end
+  local g = type(db.musterGold) == "table" and type(db.musterGold.chars) == "table" and db.musterGold.chars
+  if g and folded > 0 then
+    for rk, chars in pairs(g) do
+      local old = rk ~= realm and type(chars) == "table" and chars[name]
+      if type(old) == "table" then
+        g[realm] = type(g[realm]) == "table" and g[realm] or {}
+        local list = type(g[realm][name]) == "table" and g[realm][name] or {}
+        g[realm][name] = list
+        local have = {}
+        for _, pt in ipairs(list) do if type(pt) == "table" and pt[1] then have[pt[1]] = true end end
+        for _, pt in ipairs(old) do
+          if type(pt) == "table" and tonumber(pt[1]) and not have[pt[1]] then list[#list + 1] = { pt[1], pt[2] } have[pt[1]] = true end
+        end
+        table.sort(list, function(x, y) return (tonumber(x[1]) or 0) < (tonumber(y[1]) or 0) end)
+        chars[name] = nil
+        if next(chars) == nil then g[rk] = nil end
+      end
+    end
+  end
+  return folded
 end
 
 function Alts:MineRec(create)
@@ -274,10 +336,13 @@ function Alts:Collect(first, final)
   if not self.active or self:ReadOnly() then return false end
   local realm, name, p = self:Me()
   if not realm then return false end
+  local guid = C.PlayerGUID and C.PlayerGUID()
+  if first then section("fold", function() Alts:FoldOld(realm, name, p.classFile, guid) end) end
   local rec = self:Rec(realm, name, true)
   if not rec then return false end
   rec.v = Alts.VERSION
   rec.name, rec.realm = cut(name, 40), cut(realm, 60)
+  setIf(rec, "guid", guid)   -- NEW field, the game's id for this character
   section("identity", function()
     setIf(rec, "faction", cut(p.faction, 12))
     setIf(rec, "race", cut(p.race, 40)); setIf(rec, "raceFile", cut(p.raceFile, 40))
@@ -321,8 +386,8 @@ function Alts:Collect(first, final)
     local goal = Panoply.Planner and Panoply.Planner.lastStats and num(Panoply.Planner.lastStats.goalLevel, 1, 200)
     rec.guide = { i = idx, n = #E.steps, title = cut(type(step) == "table" and type(step.title) == "string" and step.title or "", 90), goal = goal }
   end)
-  -- the slower readings (gear, recipes, spellbook, cooldowns, lockouts): once a minute while playing, and always at logout. 0.9.5 phase
-  -- 17: gear and recipes moved here from every save (a save runs every few seconds while XP, gold or the zone change)
+  -- the slower readings (gear, recipes, spellbook, cooldowns, lockouts): once a minute while playing, and always at logout.
+  -- Gear and recipes moved here from every save (a save runs every few seconds while XP, gold or the zone change)
   local t = Alts.Now()
   if final or not self.slowAt or t - self.slowAt >= Alts.SLOW then
     self.slowAt = t
@@ -343,7 +408,7 @@ function Alts:Collect(first, final)
 end
 
 -------------------------------------------------------------------------------
--- 0.9.5 phase 4I: the readings Muster's detail tabs need (each a NEW field of the record; see the top of the file)
+-- The readings Muster's detail tabs need (each a NEW field of the record; see the top of the file)
 -------------------------------------------------------------------------------
 Alts.GEAR_SLOTS = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19 }
 Alts.ILVL_SKIP = { [4] = true, [19] = true }        -- shirt and tabard do not count toward the average item level
@@ -403,7 +468,7 @@ end
 
 -- the talent tree with the most points ("Beast Mastery"); nil when no points are spent or the game does not say
 function Alts.ReadSpec()
-  -- WoW Forever (0.9.9.4 hotfix): the talents are a trait tree; the tree with the most points comes from Class & Spec's reading of it
+  -- WoW Forever: the talents are a trait tree; the tree with the most points comes from Class & Spec's reading of it
   -- (Classic Era's GetTalentTabInfo is not in that game and is never called there)
   if C.IsForever and C.IsForever() then
     local ST = Panoply.SpecTrainer
@@ -515,7 +580,7 @@ function Alts:ReadLockouts(rec)
 end
 
 -------------------------------------------------------------------------------
--- 0.9.9.7: every skill line and every reputation (NEW fields rec.skills and rec.rep; see the top of the file)
+-- Every skill line and every reputation (NEW fields rec.skills and rec.rep; see the top of the file)
 -------------------------------------------------------------------------------
 -- The game shows both as a list with headers that can be folded shut, and a folded header hides its rows. So each folded header is
 -- opened, its rows are read, and it is folded again afterwards: the player's lists end up exactly as they were. Nothing is opened in
@@ -841,7 +906,7 @@ function Alts:ReadMail()
     id, c = tonumber(id), num(c, 1, 1000000)
     if id and c and count < Alts.MAX_MAIL_ITEMS then items[id] = c count = count + 1 end
   end
-  -- the gold waiting in letters; 0.9.5 (NEW fields, phase 4A3 alerts): when the first letter runs out (the game's days left) and how
+  -- the gold waiting in letters; NEW fields for the alerts: when the first letter runs out (the game's days left) and how
   -- many letters are cash on delivery
   local money, soonest, cod = 0, nil, 0
   local letters, ahSold, ahExpired = {}, 0, 0
@@ -857,7 +922,7 @@ function Alts:ReadMail()
       local d = ok and tonumber(C.Readable(days))   -- a fraction of a day matters here: not rounded
       if d and (d ~= d or d < 0 or d > 31) then d = nil end
       if d and (not soonest or d < soonest) then soonest = d end
-      -- 0.9.5 phase 4I (NEW fields): one row a letter for the Mail tab, and the auction house's letters for the alerts
+      -- NEW fields: one row a letter for the Mail tab, and the auction house's letters for the alerts
       if ok then
         subject = C.Readable(subject)
         local ah = Alts.AuctionMail(subject)
@@ -931,7 +996,7 @@ for _, ev in ipairs({ "PLAYER_LEVEL_UP", "PLAYER_XP_UPDATE", "UPDATE_EXHAUSTION"
                       "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED" }) do
   Alts:On(ev, function() Alts:Touch() end)
 end
--- 0.9.9.7: a skill or a reputation changed. Not while Muster itself has a folded header open to read under it (Alts.WalkFolded), nor
+-- A skill or a reputation changed. Not while Muster itself has a folded header open to read under it (Alts.WalkFolded), nor
 -- in the two seconds after: that is the game answering the fold, not the player's skills or standing changing.
 for _, ev in ipairs({ "SKILL_LINES_CHANGED", "UPDATE_FACTION" }) do
   Alts:On(ev, function()
@@ -1245,7 +1310,7 @@ function Alts:Search(text)
     for name, rec in pairs(type(chars) == "table" and chars or {}) do
       local m = type(rec) == "table" and rec.mail
       if m and type(m.items) == "table" then for id, n in pairs(m.items) do add(tonumber(id), realm, name, "mail", n) end end
-      -- 0.9.5 phase 4I: what it wears, and what it has listed on the auction house
+      -- What it wears, and what it has listed on the auction house
       if type(rec) == "table" and type(rec.gear) == "table" then
         for _, link in pairs(rec.gear) do local id = C.ItemIDFromLink(link) if id then add(id, realm, name, "worn", 1) end end
       end
@@ -1255,7 +1320,7 @@ function Alts:Search(text)
     end
   end
   local results = {}
-  -- 0.9.5 phase 17: the characters looked up once per search (Find built the whole list again for every match)
+  -- The characters looked up once per search (Find built the whole list again for every match)
   local chars = {}
   for _, e in ipairs(self:List()) do chars[e.realm .. "\1" .. e.name] = e end
   for id, byId in pairs(per) do
@@ -1296,7 +1361,7 @@ function Alts.PartText(p)
   if p.listed and p.listed > 0 then t[#t + 1] = "auctions " .. p.listed end
   return table.concat(t, ", ")
 end
--- spec 02 2.3: "12 bank, 3 mail" (the number first), for the search rows
+-- "12 bank, 3 mail" (the number first), for the search rows
 function Alts.WhereText(p)
   local t = {}
   for _, k in ipairs({ "bags", "bank", "mail", "worn", "listed" }) do
@@ -1306,7 +1371,7 @@ function Alts.WhereText(p)
 end
 
 -------------------------------------------------------------------------------
--- 0.9.5 phase 4I: the auction house (Modules/Auctions/Record.lua, the history the Auctions page shows) and "who can craft"
+-- The auction house (Modules/Auctions/Record.lua, the history the Auctions page shows) and "who can craft"
 -------------------------------------------------------------------------------
 -- the Auctions record of a character: its realm group's key, or its realm's own (the record keys a character by its realm group)
 function Alts:AuctionRec(entry)
@@ -1331,7 +1396,7 @@ function Alts:AuctionRec(entry)
     if type(c) == "table" then return c, k end
   end
   -- a realm group named after another realm of the group (the group's key is the first of its realm names, Prices.RealmGroup): the one
-  -- record of that name. 0.9.5 phase 17: never a record that is another character's: a key after this realm's name cannot be its group,
+  -- record of that name. Never a record that is another character's: a key after this realm's name cannot be its group,
   -- and a key that is a realm where Muster knows a character of the same name is that character's
   local function nrm(s) return (tostring(s or ""):gsub("[%s%-']", "")) end   -- as Prices.Norm
   local own = nrm(entry.realm)
@@ -1359,6 +1424,9 @@ function Alts:Listings(entry)
   for _, row in ipairs(c.listed) do
     local okD, r = pcall(R.Decode, "listed", row)
     if okD and type(r) == "table" then
+      -- a row saved before the real hours were recorded carries a tier code (12 / 24 / 48): read it as real hours
+      local Tr = Panoply.Auctions.Trade
+      if (r.hours or 0) ~= 0 and Tr and Tr.RowHours then r.hours = Tr.RowHours(r) end
       r.ends = (r.t or 0) + (r.hours or 0) * 3600
       if r.hours == 0 or r.ends > t then out[#out + 1] = r end
     end
@@ -1434,5 +1502,6 @@ function Alts:ResultText(r, color)
     if color then nm = Alts.ColorCode(Alts.ClassColor(p.classFile)) .. nm .. "|r" end
     bits[#bits + 1] = nm .. " (" .. Alts.PartText(p) .. ")"
   end
-  return ("You have %d %s: %s"):format(r.total, r.name, table.concat(bits, ", "))
+  local item = (r.itemID and C.ItemListText({ { id = r.itemID, n = r.total, name = r.name } })) or ((r.total .. " ") .. r.name)
+  return ("You have %s: %s"):format(item, table.concat(bits, ", "))
 end

@@ -1,17 +1,17 @@
--- Panoply Suite 0.9.5, phase 4A4: the shared setup answers (docs/specs/page-redesigns-06-help.md section 3.2; 06a section 2.2).
+-- The shared setup answers.
 -- Original code for Panoply Suite.
 --
 -- Setup owns four questions about the character: how much the player has played (experience), the class plan, group quests and
 -- the partner. Each answer is stored ONCE, in the saved value that already holds it, and every page reads it from there:
 --   experience  PanoplySuiteCharDB.classExperience (1 to 4; the four levels of the Class page, CP.LEVELS). The Class page header's
---               "Written for" and the class write-ups read it; setup's new experience step (phase 4L) and the Class page's picker write it.
+--               "Written for" and the class write-ups read it; setup's new experience step and the Class page's picker write it.
 --   plan        the plan the character follows (Panoply.SpecTrainer:Tracked()); the Class header's "Plan" reads it.
---   style       0.9.7: the answer to "Group quests" (PanoplySuiteDB.groupQuests: "ask", "do" or "skip"; Engine/Difficulty.lua). The
+--   style       the answer to "Group quests" (PanoplySuiteDB.groupQuests: "ask", "do" or "skip"; Engine/Difficulty.lua). The
 --               answer keeps its old name "style" in A.KEYS so the pages that ask Answers:Missing() need no change; the levelling
 --               styles themselves are gone and PanoplySuiteDB.levellingStyle is not read.
 --   partner     PanoplySuiteDB.syncPartner and syncWaitForPartner.
 -- One NEW per-character key: PanoplySuiteCharDB.setupSkipped = true when the player skipped setup on that character. The Class page's
--- first-run card (phase 4H) shows only then (or when setup has never run), and asks only Answers:Missing().
+-- first-run card shows only then (or when setup has never run), and asks only Answers:Missing().
 local ADDON, Panoply = ...
 local A = {}
 Panoply.Answers = A

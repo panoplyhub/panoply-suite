@@ -1,5 +1,5 @@
--- Panoply Suite: the Legacy page (WoW Forever only). 0.8.4; rebuilt in 0.9.5 phase 4C (docs/specs/page-redesigns-v1.md section 3)
--- with the shared visual system (UI/KitParts.lua): surfaces with no borders, gold only on titles, explanations in ? tooltips,
+-- Panoply Suite: the Legacy page (WoW Forever only).
+-- Built with the shared visual system (UI/KitParts.lua): surfaces with no borders, gold only on titles, explanations in ? tooltips,
 -- icon cells, pips, a progress bar with the reward marks, talent nodes, underlined text tabs.
 --
 --   The top strip (pinned)   the account's points on a bar to 65 with the four rewards at their marks (owned = full colour with a
@@ -546,7 +546,7 @@ local function classSection(p, holder, W, band, states, info)
     levels = L.CLASS_LEVELS, icon = function(cell, r) crest(cell, r.class) end, accent = function(r) return "class." .. r.class end })
 end
 
--- 0.9.9.4: the talent build each character follows (saved when it plays: Legacy.lua L:Collect, cache.build), on the shared build card
+-- The talent build each character follows (saved when it plays: Legacy.lua L:Collect, cache.build), on the shared build card
 -- (Modules/SpecTrainer/BuildCard.lua). This character's comes from its plan now. A character that follows none says so.
 L.HELP.builds = "The talent build each character follows, saved when you play it. Builds come from public guides."
 local function buildFactsOf(e)
@@ -662,7 +662,7 @@ local function dungeonSection(p, holder, W, band, states, info)
     local open = L.open[r.tier.key] and true or false
     local label = ("%s (levels %d to %d)"):format(r.label, r.tier.from, r.tier.to)
     local rowY = y
-    -- 0.9.5 phase 4G: reached from At Your Level's Spelunker badge: the page scrolls to this band
+    -- Reached from At Your Level's Spelunker badge: the page scrolls to this band
     if L.focus and L.focus.section == "dungeons" and L.focus.tier == r.tier.key then Page.focusRow = { id = r.id, y = rowY } end
     y = y - stateRow(p, holder, { x = 4, y = y, w = W - 8, label = (open and "- " or "+ ") .. label, st = st, slot = "icon.instance.dungeon", accent = "legacy.resourcefulness",
       onClick = function() L.open[r.tier.key] = not L.open[r.tier.key] p.sig = nil Menu:RefreshCurrent() end,

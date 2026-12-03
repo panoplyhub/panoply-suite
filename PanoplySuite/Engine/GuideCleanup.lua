@@ -1,9 +1,11 @@
--- Panoply Suite 0.9.9.7: the guide's clean-up list. The quests in the log that the guide you follow has moved past, skips or does
+-- The guide's clean-up list. The quests in the log that the guide you follow has moved past, skips or does
 -- not use, and the quest items that only those quests use, each with a checkbox, in the guide window (UI/GuideCleanup.lua draws it,
 -- UI/MainFrame.lua docks it as a section). This file decides what is on the list and does the cleaning.
 -- What is on the list:
 --  * a quest is listed only when the route itself has it: a step of it that is behind you, that you skipped, or that the guide does
---    not use for this character. A quest the route never names is yours and is never listed. A quest any step still to come needs,
+--    not use for this character. A quest the route never names is listed when it is gray for your level, of a zone the guide has
+--    left, or, while the guide still has steps to come, simply not in your guide (GC:OwnReason); a class, profession,
+--    dungeon or holiday quest (GC:CategoryQuest) is never listed as not in your guide. A quest any step still to come needs,
 --    a quest a later guide hands in, a quest listed "along the way" or pinned, a quest another open guide still has, and a quest put
 --    off by the difficulty guard are never listed;
 --  * an item is listed only when it is a quest item of a listed quest (the rules of Engine/DropQuests.lua: the game names the quest,
@@ -30,6 +32,9 @@ GC.WHY = {
   skipped = "You skipped this in your guide",
   passed = "Your guide has moved past this quest",
   unused = "Your guide does not use this quest for this character",
+  low = "Too low for your level now",           -- A gray quest the route does not name
+  zoneLeft = "Your guide has left this zone",    -- A quest the route does not name, of a zone no step still to come is in
+  notInGuide = "Not in your guide",              -- A quest the route does not name, of no category, any zone
 }
 GC.READY = ". Ready to hand in"
 GC.ITEM_WHY = "Quest item, only for %s"
@@ -239,7 +244,30 @@ function GC:EngineRoute(logSet)
     end
     return not found
   end
-  return { left = left, needsItem = needsItem, source = "engine" }
+  -- What the route names or holds anywhere (a quest it names is judged above, never by the own-quest reasons), and the
+  -- quests named on a step still to come (of this guide and the other open ones), whose zones are the zones still to come
+  local named, aheadQ = {}, {}
+  for q in pairs(refs) do named[q] = true end
+  for q in pairs(held) do named[q] = true end
+  for s = from, #steps do
+    for _, goal in ipairs(type(steps[s].goals) == "table" and steps[s].goals or {}) do
+      if type(goal.quest) == "number" then aheadQ[goal.quest] = true end
+    end
+  end
+  for _, o in ipairs(others) do
+    for s = o.from, #o.steps do
+      for _, goal in ipairs(type(o.steps[s].goals) == "table" and o.steps[s].goals or {}) do
+        if type(goal.quest) == "number" then aheadQ[goal.quest] = true end
+      end
+    end
+  end
+  -- pinned, or a hand-in the engine would do now: kept (an engine that does not answer keeps it too)
+  local function keeps(q)
+    local okP, pinned = pcall(E.IsPinned, q)
+    local okW, wants = pcall(E.WantsQuest, "turnin", q)
+    return not okP or not okW or pinned == true or wants == true
+  end
+  return { left = left, needsItem = needsItem, source = "engine", named = named, aheadQuests = aheadQ, keeps = keeps }
 end
 
 -- Panoply Suite's own step list (Engine/Steps.lua): the steps before the one you are on are passed, the rest are still to come.
@@ -282,7 +310,13 @@ function GC:StepsRoute(logSet)
     end
     return ahead[itemID] == true
   end
-  return { left = left, needsItem = needsItem, source = "steps" }
+  -- What the route names anywhere or plans, and the quests still to come (see GC:OwnReason)
+  local named, aheadQ = {}, {}
+  for q in pairs(need) do named[q] = true aheadQ[q] = true end
+  for q in pairs(passed) do named[q] = true end
+  for q in pairs(P and P.planSet or {}) do named[q] = true if not passed[q] then aheadQ[q] = true end end
+  for _, s in ipairs(P and P.skippedLog or {}) do if type(s.questID) == "number" then named[s.questID] = true end end
+  return { left = left, needsItem = needsItem, source = "steps", named = named, aheadQuests = aheadQ }
 end
 
 function GC:Route(logSet)
@@ -364,6 +398,17 @@ function GC:Scan()
         auto = not rec.isComplete }    -- a quest ready to hand in starts unticked
     end
   end
+  -- The quests the route does not name at all: gray for your level, of a zone the guide has left, or not in your guide
+  for q, rec in pairs(byID) do
+    local reason = not route.left[q] and self:OwnReason(q, rec, route)
+    local deferred = (P and P.deferredSet and P.deferredSet[q]) or (E and E.deferred and E.deferred[q])
+    local waits = PP and PP.Waiting and PP:Waiting(q)
+    if reason and not deferred and not partner[q] and not waits then
+      left[q] = true
+      entries[#entries + 1] = { kind = "quest", key = questKey(q), questID = q, title = rec.title or ("Quest " .. q), ready = rec.isComplete and true or false,
+        reason = reason, why = self.WHY[reason] .. (rec.isComplete and self.READY or ""), auto = not rec.isComplete }
+    end
+  end
   table.sort(entries, function(a, b) if a.title ~= b.title then return tostring(a.title) < tostring(b.title) end return a.questID < b.questID end)
   -- items: of the listed quests, and of the quests abandoned from this list since login (the game may leave their items behind)
   local gone, all = {}, {}
@@ -399,6 +444,118 @@ function GC:Scan()
   end
   for _, e in ipairs(items) do entries[#entries + 1] = e end
   return entries
+end
+
+-- A level 12 quest stayed in a level 21 character's log: why a quest of the log that the route does not name may go,
+-- or nil. "low": the game says it is gray for you (GC:Gray). "zoneLeft": its zone (GC:QuestZones) is none of the zones of the quests
+-- of the steps still to come. "notInGuide" (auto-accept had filled the log with quests the guide never takes, in the
+-- zone the guide is still in): any other quest the route does not name, of any zone or of none known, but never a class, profession,
+-- dungeon or holiday quest (GC:CategoryQuest). Never a quest the route names, holds, plans, pins or would hand in now, and never by
+-- zone or as not in your guide while no step still to come names a quest (the guide's place unknown, or the guide over).
+function GC:OwnReason(q, rec, route)
+  if type(route.named) ~= "table" or route.named[q] or route.aheadQuests[q] then return nil end
+  if route.keeps and route.keeps(q) then return nil end
+  if self:Gray(q, rec) == true then return "low" end
+  if not next(route.aheadQuests) then return nil end
+  if self:CategoryQuest(q) then return nil end
+  local QD = Panoply.QuestData
+  local mine = QD and QD.Available and QD:Available() and self:QuestZones(q, true)
+  if mine then
+    if not route.zonesAhead then
+      route.zonesAhead = {}
+      for a in pairs(route.aheadQuests) do for k in pairs(self:QuestZones(a, false) or {}) do route.zonesAhead[k] = true end end
+    end
+    local ahead = not next(route.zonesAhead)
+    for k in pairs(mine) do if route.zonesAhead[k] then ahead = true break end end
+    if not ahead then return "zoneLeft" end
+  end
+  return "notInGuide"
+end
+
+-- One game answer through pcall and Compat.Readable: the value, or nil when the call is missing, fails or is hidden.
+local function ask(path, ...)
+  local f = C.G(path)
+  if type(f) ~= "function" then return nil end
+  local ok, v = pcall(f, ...)
+  if not ok then return nil end
+  return C.Readable(v)
+end
+local function level(v) v = tonumber(v) return v and v > 0 and v or nil end
+
+-- Whether a quest is gray for you: true, false, or nil when the game cannot say (then it is not listed as gray, and nothing is ever
+-- dropped by itself). The game's own answers first, in this order: the difficulty the quest title is coloured by
+-- (C_PlayerInfo.GetContentDifficultyQuestForPlayer, gray = Enum.RelativeContentDifficulty.Trivial, 0), then
+-- C_QuestLog.IsQuestTrivial; else the game's sum: your level (UnitEffectiveLevel) less the quest's difficulty level is more than the
+-- green range (UnitQuestTrivialLevelRange, else C_QuestLog.GetTrivialRange, else GetQuestGreenRange). Exactly the green range below
+-- you is still green (the game's own test is "more than"), so it is not listed: a quest still worth its XP is never offered.
+function GC:Gray(q, rec)
+  local d = ask("C_PlayerInfo.GetContentDifficultyQuestForPlayer", q)
+  if type(d) == "number" then
+    local E = _G.Enum and _G.Enum.RelativeContentDifficulty
+    local trivial = type(E) == "table" and C.Readable(E.Trivial)
+    return d == (type(trivial) == "number" and trivial or 0)
+  end
+  local t = ask("C_QuestLog.IsQuestTrivial", q)
+  if type(t) == "boolean" then return t end
+  local me = level(ask("UnitEffectiveLevel", "player")) or level((C.XPKnown()))
+  local ql = level(ask("C_QuestLog.GetQuestDifficultyLevel", q)) or level(rec and rec.difficultyLevel) or level(rec and rec.level)
+  local range = ask("UnitQuestTrivialLevelRange", "player")
+  if type(range) ~= "number" then range = ask("C_QuestLog.GetTrivialRange") end
+  if type(range) ~= "number" then range = ask("GetQuestGreenRange") end
+  if not (me and ql and type(range) == "number" and range >= 0) then return nil end
+  return me - ql > range
+end
+
+-- Whether a quest of your log is a category quest (a class, a profession, a dungeon, a holiday): our quest data's "zone" is
+-- below 0, or the log header it sits under names none of the maps given (maps; when not given: the game's map for the quest, its
+-- map in our quest data and the map you are on). No header and no category in our data: not a category (an unknown zone is not one).
+function GC:CategoryQuest(q, maps)
+  local QD = Panoply.QuestData
+  local r = QD and QD.GetQuest and QD:GetQuest(q)
+  local area = type(r) == "table" and tonumber(r.zone) or nil
+  if area and area < 0 then return true end
+  local hi = level(ask("C_QuestLog.GetHeaderIndexForQuest", q))
+  local h = hi and ask("C_QuestLog.GetInfo", hi)
+  local title = type(h) == "table" and C.Readable(h.title)
+  if type(title) ~= "string" or title == "" then return false end
+  if not maps then
+    maps = {}
+    local m = level(ask("C_QuestLog.GetQuestUiMapID", q)) or level(ask("GetQuestUiMapID", q))
+    if m then maps[#maps + 1] = m end
+    m = area and area > 0 and QD.UiMapForArea and QD:UiMapForArea(area)
+    if m then maps[#maps + 1] = m end
+    m = level(ask("C_Map.GetBestMapForUnit", "player"))
+    if m then maps[#maps + 1] = m end
+  end
+  for _, m in ipairs(maps) do
+    local info = ask("C_Map.GetMapInfo", m)
+    if type(info) == "table" and C.Readable(info.name) == title then return false end
+  end
+  return true
+end
+
+-- The zones of a quest, as keys ("m<map id>" / "a<area id>"), or nil when not known. From our quest data (its area and that area's
+-- map). For a quest of your log (live) the game's map for it (GetQuestUiMapID, 0 = unknown) is added, and the log header it sits
+-- under is checked (GC:CategoryQuest with those maps): a header that is not the quest's zone is a category (a class, a profession, a
+-- dungeon, a holiday), and a quest under a category is never said to be of a zone you left. A quest data "zone" below 0 is such a
+-- category too.
+function GC:QuestZones(q, live)
+  local QD, keys = Panoply.QuestData, {}
+  local r = QD and QD.GetQuest and QD:GetQuest(q)
+  local area = type(r) == "table" and tonumber(r.zone) or nil
+  if area and area < 0 then return nil end
+  local maps = {}
+  if area and area > 0 then
+    keys["a" .. area] = true
+    local m = QD.UiMapForArea and QD:UiMapForArea(area)
+    if m then keys["m" .. m] = true maps[#maps + 1] = m end
+  end
+  if live then
+    local m = level(ask("C_QuestLog.GetQuestUiMapID", q)) or level(ask("GetQuestUiMapID", q))
+    if m then keys["m" .. m] = true table.insert(maps, 1, m) end
+    if self:CategoryQuest(q, maps) then return nil end
+  end
+  return next(keys) and keys or nil
 end
 
 local function signature(entries)

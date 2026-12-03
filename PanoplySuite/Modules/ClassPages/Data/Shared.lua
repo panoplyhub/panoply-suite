@@ -1,7 +1,7 @@
--- Panoply Suite 0.8.4 class pages: what all nine classes share on a topic. "before" comes ahead of the class's own words,
+-- Class pages: what all nine classes share on a topic. "before" comes ahead of the class's own words,
 -- "after" follows them. Written by Panoply Suite; the game facts are Blizzard's.
 -- FOREVER facts here (talents from 10, a second specialization from the class trainer at 40, Legacy's Talented perk) are from
--- Blizzard's own articles as read on 8 Nov 2026 (logs/research/forever-class-pages-research.md, S2, S8, S13); not checked in game.
+-- Blizzard's own articles as read on 8 Nov 2026; not checked in game.
 -- The macro commands are the ones Classic Era 1.15 has; none was tried on WoW Forever (the "f" paragraph under Macros says so).
 -- Focus: Classic Era has no focus target, so every @focus macro in Data/<Class>.lua is WoW Forever only. That the Forever client
 -- has one is read from its API list in tests/clientapi/api_forever.txt (FocusUnit, FocusFrame_OpenMenu); the [@focus] macro

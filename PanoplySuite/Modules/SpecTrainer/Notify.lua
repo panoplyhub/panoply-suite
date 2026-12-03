@@ -1,4 +1,4 @@
--- Spec & Trainer away from the trainer (SPEC 22.6.3): the level-up message and the Trainer line
+-- Spec & Trainer away from the trainer: the level-up message and the Trainer line
 -- on the Guide page. Nothing here buys anything; the only action is pointing the
 -- Panoply Suite arrow at a trainer, and only when you click for it.
 local ADDON, Panoply = ...
@@ -114,7 +114,7 @@ ST:On("PLAYER_REGEN_ENABLED", function()
   if ST.pendingCard then ST.pendingCard = nil if ST.ShowNextCard then ST:ShowNextCard() end end
 end)
 ST:On("PLAYER_MONEY", function() ST:RefreshMenu() if ST.atTrainer then ST:Refresh() end end)
--- 0.7.0 on 0.6.2: LEARNED_SPELL_IN_SKILL_LINE (both clients); LEARNED_SPELL_IN_TAB is in neither API dump (0.6.1 audit)
+-- LEARNED_SPELL_IN_SKILL_LINE (both clients); LEARNED_SPELL_IN_TAB is in neither API dump
 ST:On("LEARNED_SPELL_IN_SKILL_LINE", function() ST:RefreshMenu() end)
 ST:Listen("SPEC_PLAN_CHANGED", function() ST:RefreshMenu() end)
 ST:Listen("SPEC_TRAINER_CHANGED", function() ST:RefreshMenu() end)

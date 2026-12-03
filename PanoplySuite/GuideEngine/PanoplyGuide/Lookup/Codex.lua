@@ -178,7 +178,7 @@ end
 -- Same letters as FROM in tools/lib/codex/pack.js.
 local FROM = {
 	a = "atlasloot", c = "client", d = "dungeons", g = "guides", j = "journal", l = "recordings",
-	p = "pfquest", q = "questie", r = "rarescanner", u = "curated", w = "web", e = "forever",
+	p = "pfquest", q = "questdb", r = "rarescanner", u = "curated", w = "web", e = "forever", -- (PANOPLY SWAP cod-181)
 }
 
 -- letter -> { type, fields }; same layout as SOURCE in pack.js.

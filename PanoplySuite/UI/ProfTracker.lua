@@ -20,7 +20,7 @@ function T:Create()
     f:StopMovingOrSizing()
     Panoply.cdb.trackerPos = Panoply.Windows:Place(f)      -- { p, rp, x, y, s }: s is the scale the offsets are in
   end)
-  -- Window size (0.7.3.7): the tracker is one of the windows the setting reaches; a place it saved is saved again after a rescale.
+  -- Window size: the tracker is one of the windows the setting reaches; a place it saved is saved again after a rescale.
   -- It is taken in before it is placed, so a saved place is put on at the scale the window has now (Windows:Offsets).
   Panoply.Windows:Register(f, { save = function(fr)
     local tp = Panoply.cdb and Panoply.cdb.trackerPos
@@ -57,7 +57,7 @@ function T:Create()
   self.menuBtn = Skin.Button(f, "Plan", 52, 20, function() Panoply.Menu:Open("professions") end, "Open the profession plan",
     "Your full plan: shopping list, trainers, segments and where to gather.")
   for _, ev in ipairs({ "PROF_UPDATED", "STEP_CHANGED", "STEP_UPDATED", "OPTION_CHANGED" }) do Panoply:Listen(ev, function() T:Refresh() end) end
-  -- Nov 2026: a resize grip. The tracker is as tall as what it says (Refresh sets the height), so the grip changes its width
+  -- A resize grip. The tracker is as tall as what it says (Refresh sets the height), so the grip changes its width
   -- and the words wrap to it; the width is remembered.
   Skin.Resizable(f, { key = "profTracker", minW = T.MIN_W, maxW = T.MAX_W, minH = 60, onSize = function(_, _, done) if done then T:Refresh() end end })
   self:Refresh()
@@ -85,7 +85,7 @@ function T:Cycle()
   G:SetTracked(list[i % #list + 1])
 end
 
--- 0.7.3.6 (profiles): where the saved place says; else beside the guide window, as when it is made
+-- Profiles: where the saved place says; else beside the guide window, as when it is made
 function T:ApplySavedPlace()
   local f = self.frame
   if not f then return end
@@ -104,7 +104,7 @@ function T:Refresh()
   local G = Panoply.ProfGuide
   local name = G and G:Tracked()
   if not (Panoply.db and Panoply.db.profTracker ~= false) or not name then f:Hide() return end
-  -- 0.9.5 phase 4K (spec 06a section 3.3): while the guide window shows, the card is a docked section of it (UI/MainFrame.lua); this
+  -- While the guide window shows, the card is a docked section of it (UI/MainFrame.lua); this
   -- window is for when the guide window is hidden
   if Panoply.UI and Panoply.UI.DocksProfession and Panoply.UI:DocksProfession() then f:Hide() return end
   f:Show()
@@ -114,7 +114,7 @@ function T:Refresh()
   self.step:SetWidth(WIDTH - 24); self.sub:SetWidth(WIDTH - 24)
   local rank, max = Panoply.Professions:CurrentSkill(name)
   self.title:SetText(rank and ("%s  %d / %d"):format(name, rank, max or 0) or name)
-  -- 0.5.5: measured layout; the title stays left of Switch and close, and every line below is
+  -- Measured layout; the title stays left of Switch and close, and every line below is
   -- placed from the height the text really takes.
   local SP = Skin.SP
   local multi = #G:Chosen() > 1
@@ -132,7 +132,7 @@ function T:Refresh()
   else
     self.bar:SetProgress(0, "Not learned yet")
   end
-  -- 0.6.0: the bar label sits above the bar, never on the fill
+  -- The bar label sits above the bar, never on the fill
   top = top + Skin.BarLabelSpace(self.bar)
   self.bar:ClearAllPoints()
   self.bar:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -top); self.bar:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, -top)
@@ -143,7 +143,7 @@ function T:Refresh()
   self.step:ClearAllPoints(); self.step:SetPoint("TOPLEFT", f, "TOPLEFT", 12, y)
   y = y - Skin.TextHeight(self.step, WIDTH - 24) - SP.xs
   local sub = ""
-  local along = Panoply:PlayAlong()   -- 0.7.1: no guide window: Go points the arrow instead
+  local along = Panoply:PlayAlong()   -- no guide window: Go points the arrow instead
   self.go.label:SetText(along and "Point arrow" or "Show in guide")
   if st then
     if along then sub = st.mapID and "Click Point arrow to head there." or ""
@@ -160,6 +160,30 @@ function T:Refresh()
   self.go:SetEnabledLook(st ~= nil and (along and st.mapID ~= nil or not along and not inGuide))
   self.later:SetEnabledLook(st ~= nil)
   f:SetHeight(-y + bh + SP.m)
+  self:Hold()
+end
+
+-- Wholly on the screen
+-- once its height is known. A saved place is held on the screen as it is (Windows:KeepOn). With none, it hangs under the guide window
+-- (its first place) when there is room there, else beside it to the left, foot to foot, else above it.
+T.HANG_GAP = 8
+function T:Hold()
+  local f = self.frame
+  if not (f and f:IsShown()) then return end
+  local W = Panoply.Windows
+  local tp = Panoply.cdb and Panoply.cdb.trackerPos
+  local g = Panoply.UI and Panoply.UI.frame
+  if (tp and tp.p) or not g then W:KeepOn(f) return end
+  local l, t, w, h = W:Rect(g)
+  local sw = W:ScreenSize()
+  if not (l and sw) then return end
+  local s = (f.GetScale and f:GetScale()) or 1
+  local fw, fh = (f:GetWidth() or 0) * s, (f:GetHeight() or 0) * s
+  local gap, cap = T.HANG_GAP, 2 * Skin.CAP_OUT
+  f:ClearAllPoints()
+  if (t - h) - gap - fh - cap >= 0 then f:SetPoint("TOPRIGHT", g, "BOTTOMRIGHT", 0, -gap)
+  elseif l - gap - fw - cap >= 0 then f:SetPoint("BOTTOMRIGHT", g, "BOTTOMLEFT", -gap, 0)
+  else f:SetPoint("BOTTOMRIGHT", g, "TOPRIGHT", 0, gap) end
 end
 
 Panoply.optionHooks.profTracker = function(v) T:Create(); T:Refresh() end

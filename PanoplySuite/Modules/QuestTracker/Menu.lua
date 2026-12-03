@@ -1,4 +1,4 @@
--- Quest tracker (SPEC 23.2): the small v3 right-click menu (quest actions, tracker options).
+-- Quest tracker: the small v3 right-click menu (quest actions, tracker options).
 local ADDON, Panoply = ...
 local C, QT = Panoply.Compat, Panoply.QuestTracker
 local M = { rows = {} }
@@ -7,7 +7,7 @@ M.WIDTH = 210
 
 function M:Build()
   if self.frame then return self.frame end
-  -- Nov 2026: a click elsewhere, Esc and the tracker closing all close it through the shared pop-up manager (Skin.Popups);
+  -- A click elsewhere, Esc and the tracker closing all close it through the shared pop-up manager (Skin.Popups);
   -- the old full-screen click catcher (it swallowed the click it closed on) is gone.
   local f = CreateFrame("Frame", "PanoplySuiteTrackerMenu", UIParent)
   f:SetFrameStrata("DIALOG")
@@ -15,7 +15,9 @@ function M:Build()
   f:SetWidth(self.WIDTH)
   f.panoplyBox = true
   f:EnableMouse(true)
-  QT.Box(f, "S", QT.Color("panel"), 0.98, QT.Color("trim"), 1)
+  -- Byo-guide fix pass: fully opaque (it was 98%): no text under the open menu shows through. panoplyBg: the layout
+  -- recorder's under-a-pop-up check reads the fill there, as for every other pop-up.
+  f.panoplyBg = QT.Box(f, "S", QT.Color("panel"), 1, QT.Color("trim"), 1)
   local title = QT.NewText(f, "head", 13, QT.Color("heading"))
   title:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -8)
   title:SetWidth(self.WIDTH - 24)

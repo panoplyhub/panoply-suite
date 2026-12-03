@@ -1,4 +1,4 @@
--- Panoply Suite trip times (0.6.0 M5, SPEC section 21.6; approved mockups step-fly and trip-time). Own code.
+-- Panoply Suite trip times. Own code.
 --   * Trip strip under the guide window: the current trip's total and its legs on one line, and the level
 --     line under it ("Level 25 in about 47 min at your pace"). Click it for the trip panel.
 --   * Trip panel: the total, the numbered legs with their times and notes, walking all the way for
@@ -12,7 +12,10 @@ Panoply.Trip = Trip
 local floor, max, min, ceil, sqrt = math.floor, math.max, math.min, math.ceil, math.sqrt
 
 Trip.ROAD_FACTOR = 1.3      -- straight line to the walk along roads, for the upcoming-step estimates
-Trip.PANEL_W = 380
+-- tests/nav_finish_tests.lua "Northshire to Stormwind City is one walk ... the trip list": 440,
+-- was 380. At 1.3x text "1.  Through the pass to Elwynn Forest" (PanoplyGuide's own words for the pass) is 284 px and a row left it
+-- 233 px beside its icon and time, so it wrapped (and read "Through the pass to" / "Elwynn Forest").
+Trip.PANEL_W = 440
 Trip.NEXT_ROWS = 3          -- the next steps listed in the trip panel with their travel estimates
 
 local function opt(key) local db = Panoply.db return not (db and db[key] == false) end
@@ -57,7 +60,7 @@ function Trip.Long(l)
   end
 end
 
--- 0.9.6.2 launch fix (Nov 18 2026, Northshire to Stormwind City): PanoplyGuide splits one walk into pieces at the gates and passes
+-- Launch fix (Northshire to Stormwind City): PanoplyGuide splits one walk into pieces at the gates and passes
 -- on the way, and a piece's end has no name of its own, so the route box read "Walk to Stormwind City" three times (1 min 51 s,
 -- 3 s, 2 min 3 s). The rows a panel lists: walks in a row that read the same are one row with their times added, and a walk under
 -- SHORT_WALK seconds is not listed (unless it is the only row). Display only: the route, its legs and its total are unchanged.
@@ -132,7 +135,7 @@ function Trip:PlanTravel()
 end
 
 -------------------------------------------------------------------------------
--- 0.9.5 phase 4K (spec 05b section 2.2, spec 06a section 3.3): the trip line. One icon per leg (walk, fly, boat, zeppelin, tram,
+-- The trip line. One icon per leg (walk, fly, boat, zeppelin, tram,
 -- hearth) with its time, then the total, on ONE line; legs that do not fit fold into "+2". The Guide page's Next step card and the
 -- guide window's Trip section both draw it. Same numbers as the strip (the trip to THIS step, never the whole plan).
 -------------------------------------------------------------------------------
@@ -266,6 +269,10 @@ function Trip.LineWidget(parent, o)
       x = x + pw + gap
     end
     self.totalT:SetWidth(totalW); self.totalT:ClearAllPoints(); self.totalT:SetPoint("LEFT", self, "LEFT", x, 0); self.totalT:Show()
+    -- one leg that takes any time (the rest "0 s"): its time is the total, so Total is not said again
+    local timed = {}
+    for _, l in ipairs(legs) do if l.time ~= "0 s" then timed[#timed + 1] = l end end
+    if #timed == 1 and timed[1].time == data.totalText and folded == 0 then self.totalT:Hide() end
     self.shown, self.folded = shown, folded
     self.text = table.concat(words, " · ") .. ". Total " .. data.totalText .. "."
     local h = math.max(size, ceil(Skin.TextHeight(self.totalT)))
@@ -275,9 +282,9 @@ function Trip.LineWidget(parent, o)
   return f
 end
 
--- The trip in words: total, legs line, level line (any may be nil). 0.9.5 phase 4K: the strip that showed them is gone; they are the
+-- The trip in words: total, legs line, level line (any may be nil). The strip that showed them is gone; they are the
 -- words of the guide window's Trip section tooltip.
--- 0.6.1: the strip is the trip to THIS step's target only ("To this step"), never the old plan's or
+-- The strip is the trip to THIS step's target only ("To this step"), never the old plan's or
 -- another step's; the plan-end time stays on its own line. While the router works: a plain note.
 Trip.WORKING = "Working out route..."
 function Trip:StripTexts()
@@ -301,7 +308,7 @@ function Trip:StripTexts()
   return total, legs, level
 end
 
--- 0.9.5 phase 4K (spec 06a section 3.3): the trip is a docked section of the guide window now (UI/MainFrame.lua draws Trip.LineWidget);
+-- The trip is a docked section of the guide window now (UI/MainFrame.lua draws Trip.LineWidget);
 -- the strip under the window is gone. What is left here: the trip details panel follows the window and the step.
 function Trip:Refresh()
   local UI = Panoply.UI

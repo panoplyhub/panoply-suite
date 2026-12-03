@@ -1,8 +1,8 @@
--- Panoply Suite skin. Skin v3 (SPEC 19.13, our approved "final v3" look): slate panels with a 1 px
+-- Panoply Suite skin. Skin v3: slate panels with a 1 px
 -- brass trim and small brass corner caps, Spectral SC headings, Lato body text, a cerulean accent,
 -- flat brass line icons (J set) for Panoply Suite's own controls, no glow, no sheen, no parchment.
 -- Every colour, font and texture the add-on draws with lives here.
--- Art: our final-v3 pack converted by tools/make_skin3.py (Media/V3, Media/Icons/J, Media/Pins,
+-- Art: the final-v3 pack converted by tools/make_skin3.py (Media/V3, Media/Icons/J, Media/Pins,
 -- Media/Fonts) plus older own textures (tools/make_art.py). A few built-in client paths are probed
 -- with a fallback (Skin.Builtin). No Blizzard art is copied.
 local ADDON, Panoply = ...
@@ -14,18 +14,18 @@ local function hex(h)
   return tonumber(h:sub(2, 3), 16) / 255, tonumber(h:sub(4, 5), 16) / 255, tonumber(h:sub(6, 7), 16) / 255
 end
 Skin.hex = hex
--- Skin v3 palette (final-v3 README). Older keys keep their names so every caller follows along.
+-- Skin v3 palette. Older keys keep their names so every caller follows along.
 Skin.colors = {
   bgDeep = { hex("#0b1017") }, bgMid = { hex("#151d27") }, bgHigh = { hex("#1e2834") },
   gold = { hex("#b8955a") }, goldBright = { hex("#d9bd82") }, goldDark = { hex("#8f703f") },
   heading = { hex("#e9cf93") }, text = { hex("#e6e4de") },
   button = { hex("#1e2834") }, buttonHover = { hex("#263241") }, buttonDown = { hex("#141b24") },
   accent = { hex("#5bbcd0") }, accentDark = { hex("#3a93a8") }, highlight = { hex("#dcb766") },
-  -- "ink" colours are the text on content cards (they were dark ink on parchment before 0.5.0).
+  -- "ink" colours are the text on content cards (they were once dark ink on parchment).
   ink = { hex("#e6e4de") }, inkSoft = { hex("#9aa5b2") }, inkTitle = { hex("#e9cf93") },
   arrowFar = { hex("#5bbcd0") }, arrowNear = { hex("#dcb766") }, arrowHere = { hex("#74c98f") },
   dim = { hex("#6f7a87") }, done = { hex("#74c98f") }, warn = { hex("#e8875f") },
-  -- 0.7.4: a loss and "Vendor it" on the auction Sell tab (about 5.9:1 on the card colour; colour is never the only cue)
+  -- A loss and "Vendor it" on the auction Sell tab (about 5.9:1 on the card colour; colour is never the only cue)
   loss = { hex("#ec6a5e") },
   danger = { hex("#4a2620") }, dangerHover = { hex("#5c2f27") },
   -- v3 surfaces
@@ -36,18 +36,18 @@ Skin.colors = {
   tabFillIdle = { hex("#141b24") }, tabFillHover = { hex("#1a2330") }, tabFillSel = { hex("#1e2834") },
   -- J icons are white masks tinted here: brass, idle and active
   icon = { hex("#d6b878") }, iconIdle = { hex("#a8925f") }, iconActive = { hex("#e3c88a") },
-  -- route trail (SPEC 21; 0.6.2: one bright colour per travel style over a dark outline, see
+  -- route trail (one bright colour per travel style over a dark outline, see
   -- UI/Trail.lua; trailRide stays brass for the card rule and the trip window). No glow.
   trailWalk = { hex("#4de4ff") }, trailRide = { hex("#b8955a") }, trailOff = { hex("#f5f5f5") },
-  -- 0.6.2: one bright colour per travel style, always over the ink outline (UI/Trail.lua)
+  -- One bright colour per travel style, always over the ink outline (UI/Trail.lua)
   trailFly = { hex("#ff9cef") }, trailShip = { hex("#fff04a") }, trailZeppelin = { hex("#ff9440") }, trailTram = { hex("#a8ff5c") },
   trailInk = { hex("#0a0d12") },
-  -- the minimap gathering ring, clear centre (0.6.2: a white band between dark edges, was thin brass)
+  -- the minimap gathering ring, clear centre (a white band between dark edges, was thin brass)
   gatherRing = { hex("#f4f4f4") },
-  -- 0.6.0: quest icon tooltips (labels in brass, "can do / done" in the done green, the rest soft)
+  -- Quest icon tooltips (labels in brass, "can do / done" in the done green, the rest soft)
   qpTipLabel = { hex("#e9cf93") }, qpTipText = { hex("#e6e4de") }, qpTipDim = { hex("#9aa5b2") },
   qpTipReady = { hex("#74c98f") }, qpTipDone = { hex("#8fb89a") },
-  -- 0.9.5 (docs/specs/page-redesigns-v1.md 1.1): the shared visual system's surfaces and section accents (UI/KitParts.lua names them
+  -- The shared visual system's surfaces and section accents (UI/KitParts.lua names them
   -- by token: surface.1, accent.professions, ...). surface1 is one step lighter than the window, for anything that reads as a card
   -- (no border); surface2 is a hovered or selected row. One accent per section: bronze, moss green, steel blue.
   surface1 = { hex("#1e2834") }, surface2 = { hex("#263241") },
@@ -61,7 +61,7 @@ end
 -- Alphas that belong with the colours above.
 Skin.ALPHA = { panel = 0.97, card = 0.70, rowHighlight = 0.10 }
 
--- Fonts (SPEC 19.13.3). Shipped in Media/Fonts under the SIL Open Font License (see NOTICE.md).
+-- Fonts. Shipped in Media/Fonts under the SIL Open Font License (see NOTICE.md).
 -- Spectral SC SemiBold: headings (numbers inside a heading are set in Lato SemiBold).
 -- Lato Medium: body. Lato SemiBold: tabs, names, values, quest titles. Lato Bold: small labels.
 Skin.MEDIA = "Interface\\AddOns\\PanoplySuite\\Media\\"
@@ -78,14 +78,14 @@ Skin.BODY = Skin.FONTS.body           -- body text (kept name)
 Skin.NUMBER_SCALE = 0.92              -- Lato numbers inside a Spectral SC heading
 Skin.WHITE = "Interface\\Buttons\\WHITE8X8"
 Skin.PAD = 12                            -- padding grid unit
--- 0.5.5: one spacing scale for every layout (xs 4, s 6, m 10, l 14, xl 20)
+-- One spacing scale for every layout (xs 4, s 6, m 10, l 14, xl 20)
 Skin.SP = { xs = 4, s = 6, m = 10, l = 14, xl = 20 }
 Skin.colors.tabIdle = { hex("#9aa5b2") }
 Skin.colors.tabHover = { hex("#e6e4de") }
 Skin.colors.tabSel = { hex("#e9cf93") }
 Skin.TEX = {}
--- v3: no Glow, Sheen, ButtonGlow, Parchment, HeaderBar or SlotGlow any more (SPEC 19.13.6).
--- Nov 2026: the logo is the Panoply shield (Shield 128 px, ShieldMinimap 64 px; tools/make_shield.py). The old crest's two
+-- v3: no Glow, Sheen, ButtonGlow, Parchment, HeaderBar or SlotGlow any more.
+-- The logo is the Panoply shield (Shield 128 px, ShieldMinimap 64 px; tools/make_shield.py). The old crest's two
 -- files stay in the Media folder but nothing names them any more (tests/shield_tests.lua checks that).
 for _, n in ipairs({ "Divider", "Shield", "ShieldMinimap", "Check", "Arrow", "BadgeQuest", "BadgeJunk", "ResizeGrip" }) do
   Skin.TEX[n] = Skin.MEDIA .. n
@@ -97,7 +97,7 @@ for _, n in ipairs({ "PanelLFill", "PanelLLine", "PanelMFill", "PanelMLine", "Pa
                      "CapSTL", "CapSTR", "CapSBL", "CapSBR" }) do
   Skin.TEX[n] = Skin.MEDIA .. "V3\\" .. n
 end
--- 0.6.0 arrow fix: the navigation arrow is two own drawings (tools/make_arrow.py, 256 px, anti-aliased, colour
+-- Arrow fix: the navigation arrow is two own drawings (tools/make_arrow.py, 256 px, anti-aliased, colour
 -- bled into the clear texels): Arrow (white body, tinted per state) and ArrowTrim (brass trim and a
 -- faint soft contact shadow, never tinted). No glow.
 Skin.TEX.ArrowTrim = Skin.MEDIA .. "ArrowTrim"
@@ -118,17 +118,17 @@ function Skin.NavArrow(parent, layer, size)
   return body
 end
 Skin.TEX.TrailDot = Skin.TEX.CircleMask   -- the trail's dot: a plain round disc, no halo
--- 0.6.0: the hollow gathering ring on the minimap (our own 64 px drawing, white, tinted brass;
+-- The hollow gathering ring on the minimap (our own 64 px drawing, white, tinted brass;
 -- the centre is fully clear so the game's gold tracking dot shows through)
 Skin.TEX.GatherRing = Skin.MEDIA .. "GatherRing"
 Skin.GATHER_RING_HOLE = 53 / 64   -- clear diameter as a share of the drawn size
--- the seven approved map pins
+-- the seven map pins
 Skin.PINS = { "Flight", "Giver", "Node", "Objective", "Trail", "Trainer", "Turnin" }
 for _, n in ipairs(Skin.PINS) do Skin.TEX["Pin" .. n] = Skin.MEDIA .. "Pins\\" .. n end
 -- Icon set: tile (64 px), large tile (128 px) and bare glyph (64 px).
--- 0.5.4: keys with no drawing of their own in the Panoply Suite set borrow a close one
+-- Keys with no drawing of their own in the Panoply Suite set borrow a close one
 Skin.ICON_ALIAS = { Auctions = "Coin", Help = "Train", Tour = "Map",
-  -- 0.9.5 phase 4K: the step types, trip legs and Guide toggles with no drawing of their own in the set borrow the closest one
+  -- The step types, trip legs and Guide toggles with no drawing of their own in the set borrow the closest one
   Use = "Settings", Group = "Partner", Walk = "Travel", Boat = "Travel", Zeppelin = "Fly", Tram = "Travel", Trail = "Travel", Tracker = "Leveling" }
 function Skin.ICON(name, large) name = Skin.ICON_ALIAS[name or ""] or name return Skin.MEDIA .. "Icons\\" .. (large and "Large\\" or "") .. (name or "Modules") end
 function Skin.GLYPH(name) return Skin.MEDIA .. "Icons\\Glyph\\" .. (name or "Modules") end
@@ -149,7 +149,7 @@ Skin.BUILTIN = {
   rowHighlight = "Interface\\QuestFrame\\UI-QuestTitleHighlight",
   readyIcon = "Interface\\RaidFrame\\ReadyCheck-Ready",
   waitIcon = "Interface\\RaidFrame\\ReadyCheck-Waiting",
-  -- Step 2 D: the game's own quest icons, for "Blizzard default" in the Map page's Look of the map (Modules/QuestPins). Drawn only when the
+  -- The game's own quest icons, for "Blizzard default" in the Map page's Look of the map (Modules/QuestPins). Drawn only when the
   -- game says the file exists (Skin.BuiltinProven below): where it cannot say, or says no, Panoply Suite's own pin is drawn instead. The first
   -- two are the paths GAME_ICONS has used since 0.5.x, the third is their sibling in the same folder. There is no path here for the objective
   -- marker: nothing in the game is known to fit, so Objectives have no "Blizzard default" until a real one is confirmed in the game.
@@ -164,7 +164,7 @@ function Skin.Builtin(key)
   if C.FileExists(path) == false then Skin.builtinMissing[key] = true return nil end
   return path
 end
--- Step 2 D: like Builtin, but the path comes back ONLY when the game has said the file exists. A client that cannot say (no GetFileIDFromPath)
+-- Like Builtin, but the path comes back ONLY when the game has said the file exists. A client that cannot say (no GetFileIDFromPath)
 -- or says it is not there gets nil, so an unproven texture is never drawn (it would be an invisible pin). The answer is kept: a file does
 -- not come and go in a session, so it is asked once, not on every redraw (Skin.ForgetProofs starts again: the tests).
 Skin.proven = {}
@@ -181,7 +181,7 @@ function Skin.ForgetProofs() Skin.proven = {} end
 Skin.buttons = {}
 
 -------------------------------------------------------------------------------
--- 0.5.3 rounded look. Skin.Round turns an anchored texture into a nine-slice of one of the
+-- Rounded look. Skin.Round turns an anchored texture into a nine-slice of one of the
 -- rounded atlases (Media/*R.tga, 64x64 with the whole corner curve in the outer 16px), so a
 -- corner keeps its real radius however the box is stretched. The original texture stays as the
 -- invisible anchor and forwards SetTexture / colour / alpha / show-hide to its nine pieces, so
@@ -193,16 +193,16 @@ for _, n in ipairs({ "RFill", "RLine8",
 end
 -- v3 radii: large windows 12, cards 8, controls 6 (rows and pills are drawn with RFill).
 Skin.RADIUS = { window = 12, card = 8, button = 6, tab = 6, input = 6, toast = 12, row = 6 }
--- The three v3 frame atlases (our panel-large/mid/small): fill + trim masks and the corner size
+-- The three v3 frame atlases (panel-large/mid/small): fill + trim masks and the corner size
 -- in UI px of each nine-slice corner piece (a quarter of the texture's UI size).
 Skin.BOX = {
   L = { fill = Skin.TEX.PanelLFill, line = Skin.TEX.PanelLLine, corner = 16, radius = 12 },
   M = { fill = Skin.TEX.PanelMFill, line = Skin.TEX.PanelMLine, corner = 8, radius = 8 },
   S = { fill = Skin.TEX.PanelSFill, line = Skin.TEX.PanelSLine, corner = 8, radius = 6 },
 }
--- Corner caps (SPEC 19.13.2): texture size in UI px, and the visible bracket measured from our
+-- Corner caps: texture size in UI px, and the visible bracket measured from the
 -- art: each arm runs `arm` px along the edge from the corner and reaches `depth` px inside it.
--- The texture's top-left sits 2 UI px outside the panel corner (final-v3 README).
+-- The texture's top-left sits 2 UI px outside the panel corner.
 Skin.CAP = {
   L = { size = 64, arm = 37, depth = 3, minSide = 110 },
   M = { size = 32, arm = 22, depth = 3, minSide = 64 },
@@ -309,7 +309,7 @@ function Skin.Mask(tex, file, parent)
 end
 
 -------------------------------------------------------------------------------
--- 0.5.3 icons: the game's own icon textures, chosen at runtime by path with an existence check
+-- Icons: the game's own icon textures, chosen at runtime by path with an existence check
 -- per client (first candidate that exists wins), cropped 0.07-0.93 and rounded with a mask.
 -- Our own icon tiles are only the fallback when none of the candidates exist.
 -------------------------------------------------------------------------------
@@ -323,7 +323,7 @@ Skin.GAME_ICONS = {
   GuideWindow = { I .. "INV_Misc_Book_09", I .. "INV_Misc_Book_01" },
   Bags = { I .. "INV_Misc_Bag_08" },
   Bank = { I .. "INV_Box_02" },
-  GuildBank = { I .. "INV_Shirt_GuildTabard_01", I .. "INV_Misc_Bag_10_Blue" },   -- 0.9.9.7: the guild bank window (Modules/Bags/GuildBank.lua), not the bank's
+  GuildBank = { I .. "INV_Shirt_GuildTabard_01", I .. "INV_Misc_Bag_10_Blue" },   -- the guild bank window (Modules/Bags/GuildBank.lua), not the bank's
   Vendor = { I .. "INV_Misc_Coin_01" },
   Glow = { I .. "INV_Misc_Gem_Sapphire_02", I .. "INV_Misc_Gem_Emerald_02", I .. "INV_Misc_Gem_01" },
   Gathering = { I .. "Trade_Herbalism", I .. "INV_Misc_Flower_02" },
@@ -349,9 +349,9 @@ Skin.GAME_ICONS = {
   Character = { I .. "INV_Misc_Head_Human_01" },
   Coin = { I .. "INV_Misc_Coin_01" },
   Star = { I .. "INV_Misc_Gem_Pearl_04", I .. "Spell_Holy_Surgeoflight" },
-  Help = { I .. "INV_Misc_QuestionMark", I .. "INV_Misc_Book_07" },        -- 0.5.6 Help tab
-  Tour = { I .. "INV_Misc_Map_02", I .. "INV_Misc_Spyglass_02" },          -- 0.5.6 the tour
-  -- 0.9.5 phase 4K (spec 05 section 4.4 and 7, spec 06a section 4): the step types without an icon above, the trip legs and the Guide
+  Help = { I .. "INV_Misc_QuestionMark", I .. "INV_Misc_Book_07" },        -- Help tab
+  Tour = { I .. "INV_Misc_Map_02", I .. "INV_Misc_Spyglass_02" },          -- the tour
+  -- The step types without an icon above, the trip legs and the Guide
   -- page's On your screen toggles. The game's own files, first one the game has; the last of each list is one every client has.
   Use = { I .. "INV_Misc_Gear_01", I .. "Trade_Engineering" },                          -- a cog: use an item, interact
   Group = { I .. "Spell_Holy_PrayerOfHealing02", I .. "INV_Misc_Head_Human_01" },      -- a group: dungeon or group step
@@ -362,7 +362,7 @@ Skin.GAME_ICONS = {
   Trail = { I .. "Ability_Tracking", I .. "Ability_Rogue_Sprint" },                    -- footprints: the trail on the maps
   Tracker = { I .. "INV_Misc_Note_01", I .. "INV_Scroll_03" },                         -- a list: the quest tracker
 }
--- 0.5.4: icons for Panoply Suite's own buttons and controls (game UI textures first; raw = no crop).
+-- Icons for Panoply Suite's own buttons and controls (game UI textures first; raw = no crop).
 local B = "Interface\\Buttons\\"
 Skin.GAME_GLYPHS = {
   Close = { B .. "UI-StopButton", raw = true },
@@ -373,7 +373,7 @@ Skin.GAME_GLYPHS = {
   Bags = { B .. "Button-Backpack-Up", I .. "INV_Misc_Bag_08" },
   Bank = { I .. "INV_Misc_Bag_10_Blue", I .. "INV_Misc_Bag_10", I .. "INV_Box_02" },
   Arrow = { I .. "Ability_Hunter_Pathfinding", I .. "INV_Misc_Map_01" },
-  Route = { I .. "INV_Misc_Map_02", I .. "INV_Misc_Map_01" },   -- 0.9.5 phase 4K: the Guide page's Replan now (a route drawn on a map)
+  Route = { I .. "INV_Misc_Map_02", I .. "INV_Misc_Map_01" },   -- the Guide page's Replan now (a route drawn on a map)
   Lock = { B .. "LockButton-Locked-Up", raw = true },
   Unlock = { B .. "LockButton-Unlocked-Up", raw = true },
   Eye = { I .. "INV_Misc_Eye_01", I .. "Spell_Shadow_DetectInvisibility", I .. "Ability_EyeOfTheOwl" },
@@ -382,7 +382,7 @@ Skin.GAME_GLYPHS = {
   Check = { B .. "UI-CheckBox-Check", raw = true },
   Ready = { "Interface\\RaidFrame\\ReadyCheck-Ready", raw = true },
   Waiting = { "Interface\\RaidFrame\\ReadyCheck-Waiting", raw = true },
-  -- 0.7.1 tracker "party has this quest" mark: the game's own group / party art (first that
+  -- Tracker "party has this quest" mark: the game's own group / party art (first that
   -- exists in this client), flat, never a glow or highlight texture.
   Party = { { atlas = "socialqueuing-icon-group" }, { atlas = "groupfinder-icon-friend" },
             "Interface\\FriendsFrame\\UI-Toast-FriendOnlineIcon", raw = true },
@@ -395,29 +395,29 @@ Skin.GAME_MARKS = {
 }
 Skin.UNKNOWN_ITEM = 134400   -- the game's question-mark icon (INV_Misc_QuestionMark)
 
--- v3 J icons: our flat brass line icons, shipped white (Media/Icons/J, 64 px, and J/Small, his
+-- v3 J icons: our flat brass line icons, shipped white (Media/Icons/J, 64 px, and J/Small, the
 -- 32 px drawing) and tinted brass here. ONLY for Panoply Suite's own UI glyphs: tabs, the title-bar
--- settings and close buttons, route and map buttons, panel headers (SPEC 19.13.4). Item, ability,
--- quest and bag pictures are never J icons (SPEC 19.10).
+-- settings and close buttons, route and map buttons, panel headers. Item, ability,
+-- quest and bag pictures are never J icons.
 Skin.J_ICONS = { Leveling = "Leveling", Professions = "Professions", Partner = "Partner", Modules = "Modules",
                  Settings = "Settings", Help = "Help", Map = "Map", Route = "Route", Tour = "Map" }
 Skin.J_GLYPHS = { Close = "Close", Settings = "Gear", Gear = "Gear", Lock = "Lock", Unlock = "Lock", Map = "Map",
                   Route = "Route", Arrow = "Route", Sort = "Sort", ChatSettings = "ChatSettings" }
 Skin.J_DIM = { Unlock = true }          -- the unlocked padlock is the same drawing, dimmed
--- 0.9.4: the main menu's pages, one line icon each, the same in both icon styles (SetIcon with opts.own). key = the page's `icon`
--- in UI/Catalog.lua (or Misc.lua) -> the file in Media/Icons/J. The first six are our drawings; the rest are drawn by
+-- The main menu's pages, one line icon each, the same in both icon styles (SetIcon with opts.own). key = the page's `icon`
+-- in UI/Catalog.lua (or Misc.lua) -> the file in Media/Icons/J. The first six are hand drawings; the rest are drawn by
 -- tools/make_menu_icons.py (our own, same stroke, size, colour and alignment). tests/menuicons_tests.lua checks every page has one.
 Skin.J_MENU = { Leveling = "Leveling", Map = "Map", Partner = "Partner", Professions = "Professions", Modules = "Modules", Help = "Help",
                 MenuHome = "Home", MenuTalents = "Talents", MenuClass = "ClassGuide", MenuAtLevel = "AtLevel", MenuAuctions = "Auctions",
-                MenuFrames = "Frames", MenuTogether = "Together", MenuLegacy = "Legacy", MenuMisc = "Misc", MenuMuster = "Muster" }
+                MenuFrames = "Frames", MenuTogether = "Together", MenuLegacy = "Legacy", MenuMisc = "Misc", MenuMuster = "Muster",
+                MenuFarm = "Farm" }   -- the Farm page (Modules/FarmFinder)
 function Skin.JIcon(name, size)
-  -- our 32 px drawing up to 24 UI px (most controls), the 64 px one above that
+  -- the 32 px drawing up to 24 UI px (most controls), the 64 px one above that
   return Skin.MEDIA .. "Icons\\J\\" .. ((not size or size <= 24) and "Small\\" or "") .. name
 end
 
 -- Icon style: "panoply" (v3 default: J icons on Panoply Suite's own controls, the game's icons
--- everywhere else) or "wow" (the game's own textures for everything). Before 0.9.5 the first was saved as "hearthpath";
--- anything but "wow" reads as "panoply", and Skin.PanoplyValues rewrites the old word once at login.
+-- everywhere else) or "wow" (the game's own textures for everything). Anything but "wow" reads as "panoply".
 function Skin.Style()
   return (Panoply.db and Panoply.db.iconStyle == "wow") and "wow" or "panoply"
 end
@@ -534,13 +534,13 @@ function Skin.SetIcon(tex, key, opts)
   if key == "Logo" then return Skin.Logo(tex, opts) end   -- the tour's minimap step names the logo as an icon: the shield
   opts = opts or {}
   Skin.live[tex] = { Skin.SetIcon, key, opts }
-  -- 0.9.4 (review K9): no key means no icon (a menu page without one must not break its header): the texture is emptied
+  -- No key means no icon (a menu page without one must not break its header): the texture is emptied
   if key == nil then
     applyOwn(tex, nil)
     tex.panoplyGameIcon, tex.panoplyIconKey, tex.panoplyStyle = nil, nil, Skin.Style()
     return tex
   end
-  -- 0.9.4: opts.own = a page of the main menu (its list row and its header): Panoply Suite's own line icon in BOTH icon styles
+  -- opts.own = a page of the main menu (its list row and its header): Panoply Suite's own line icon in BOTH icon styles
   local j = not opts.item and ((opts.own and Skin.J_MENU[key or ""]) or (not Skin.WoW() and Skin.J_ICONS[key or ""]))
   local r = not j and resolve(Skin.GAME_ICONS, key)
   if j then
@@ -590,7 +590,7 @@ function Skin.SetMark(tex, name)
   tex.panoplyIconKey, tex.panoplyStyle = name, Skin.Style()
   return tex
 end
--- A map pin (SPEC 19.13.5): one of our seven pins in Panoply Suite style, the game's icon for
+-- A map pin: one of our seven pins in Panoply Suite style, the game's icon for
 -- `gameKey` in WoW style.
 function Skin.SetPin(tex, pin, gameKey)
   if not tex then return end
@@ -901,7 +901,7 @@ function Skin.Ellipsize(fs, text, maxW)
   return true
 end
 
--- 0.5.5 measured layout. The real client's fonts are larger than any estimate, and
+-- Measured layout. The real client's fonts are larger than any estimate, and
 -- GetStringHeight can lag before the first draw, so we take the larger of the client's own
 -- measurement and a generous estimate. Never assume one line.
 local function plainText(t)
@@ -918,6 +918,12 @@ end
 function Skin.TextWidth(fs)
   local t = fs.GetText and fs:GetText()
   if not t or t == "" then return 0 end
+  -- A line Skin.KeepWhole broke before a place name is measured as the text it was given (its natural
+  -- width), or a window sized to its text would shrink to the broken line and keep it broken
+  if fs.panoplyKeepSet ~= nil and fs.panoplyKeepSet ~= fs.panoplyKeepRaw and Skin.RawWidth then
+    local w = Skin.RawWidth(fs, fs.panoplyKeepRaw)
+    if w then return w end
+  end
   local w = fs.GetStringWidth and fs:GetStringWidth() or 0
   local longest = 0
   for para in (plainText(t) .. "\n"):gmatch("(.-)\n") do longest = math.max(longest, ulen(para)) end
@@ -944,7 +950,7 @@ function Skin.TextHeight(fs, width)
   local h = fs.GetStringHeight and fs:GetStringHeight() or 0
   return math.max(h or 0, lines * (size * 1.25 + 2))
 end
--- 0.6.0 (tracker): the real wrapped line count. Each word is measured with the font's own
+-- Tracker: the real wrapped line count. Each word is measured with the font's own
 -- metrics (a hidden one-line FontString's GetStringWidth: the client's real advances, the calibrated
 -- ones in the tests) and words are laid greedily the way the client wraps, so a row is exactly as
 -- tall as the lines it draws. Returns lines, one line's height and the last line's width; nil when
@@ -990,6 +996,149 @@ function Skin.WrapMeasure(fs, width, text)
   m:SetText("")
   return lines, lineH, lastW
 end
+-- Place names never break mid-name. The place names of more than one word: the game's own town
+-- labels and named spots (PanoplySuite_QuestData's Landmarks) and the names of the maps they are on, longest first. Made once.
+local placeNames
+function Skin.PlaceNames()
+  if placeNames then return placeNames end
+  local seen, out = {}, {}
+  local function put(n)
+    n = type(n) == "string" and n:match("^([^|]+)") or nil
+    if n and n:find(" ", 1, true) and not seen[n] then seen[n] = true out[#out + 1] = n end
+  end
+  local L = _G.PanoplySuiteQuestData and _G.PanoplySuiteQuestData.Landmarks
+  if type(L) ~= "table" then return {} end
+  local maps = {}
+  for _, part in ipairs({ "towns", "spots" }) do
+    for _, list in pairs(type(L[part]) == "table" and L[part] or {}) do
+      for _, s in ipairs(list) do put(s) local m = tonumber(s:match("^[^|]+|(%d+)|")) if m then maps[m] = true end end
+    end
+  end
+  for _, s in ipairs(type(L.landmarks) == "table" and L.landmarks or {}) do put(s) end
+  local CM = _G.C_Map
+  if CM and CM.GetMapInfo then
+    for m in pairs(maps) do local ok, info = pcall(CM.GetMapInfo, m) if ok and type(info) == "table" then put(info.name) end end
+  end
+  table.sort(out, function(a, b) return #a > #b end)
+  placeNames = out
+  -- by first word, so a line is checked against the few names that could start in it, not every name
+  local idx = {}
+  for _, n in ipairs(out) do
+    local first = n:match("^(%S+)")
+    idx[first] = idx[first] or {}
+    table.insert(idx[first], n)
+  end
+  Skin.placeIndex = idx
+  return out
+end
+-- Text for a wrapped line `width` wide in fs's font, with every place name in it (and every phrase in `keep`, such as
+-- "step 50 of 59 (kept).") kept on one line: where the game's own word wrap would break inside one, the line is broken before it
+-- instead ("\n"). Text the game would wrap cleanly comes back unchanged.
+function Skin.WrapKeep(fs, text, width, keep)
+  if type(text) ~= "string" or text == "" or not width or width <= 0 or not fs or not fs.GetFont then return text end
+  local units, got = {}, {}
+  local function add(n)
+    if type(n) == "string" and n:find(" ", 1, true) and not got[n] and text:find(n, 1, true) then got[n] = true units[#units + 1] = n end
+  end
+  for _, n in ipairs(keep or {}) do add(n) end
+  Skin.PlaceNames()
+  local idx = Skin.placeIndex
+  if idx then
+    for word in text:gmatch("[^%s%p]+[^%s]*") do
+      local list = idx[word] or idx[(word:gsub("%p+$", ""))]
+      if list then for _, n in ipairs(list) do add(n) end end
+    end
+  end
+  if #units == 0 then return text end
+  local m = measureFS()
+  if not m then return text end
+  local path, size, flags = fs:GetFont()
+  if not path or not size or not pcall(m.SetFont, m, path, size, flags or "") then return text end
+  local function w(str) m:SetText(plainText(str)) return m:GetStringWidth() or 0 end
+  local limit = width - 1                    -- 1 px tolerance, as Skin.WrapMeasure
+  local GLUE = "\001"
+  local function lay(para, lim)
+    lim = lim or limit
+    local lines, cur = {}, nil
+    for word in para:gmatch("%S+") do
+      local try = cur and (cur .. " " .. word) or word
+      if cur and w(try:gsub(GLUE, " ")) > lim then lines[#lines + 1] = cur cur = word else cur = try end
+    end
+    if cur then lines[#lines + 1] = cur end
+    return lines
+  end
+  local function splits(lines)
+    for i = 1, #lines - 1 do
+      local joint = lines[i] .. "\n" .. lines[i + 1]
+      for _, n in ipairs(units) do
+        local words = {}
+        for wd in n:gmatch("%S+") do words[#words + 1] = wd end
+        for k = 1, #words - 1 do
+          if joint:find(table.concat(words, " ", 1, k) .. "\n" .. table.concat(words, " ", k + 1), 1, true) then return true end
+        end
+      end
+    end
+    return false
+  end
+  local changed, out = false, {}
+  for para in (text .. "\n"):gmatch("(.-)\n") do
+    -- the game's wrap: does a line end inside a unit? Looked at the line's true width and 1 px under it (at 252 px
+    -- "Kill Kobold Vermin in Elwynn" measured 251.2: the game kept "Elwynn" on the first line, a wrap tried 1 px under the width did
+    -- not, and the split "Elwynn" / "Forest" was missed). A paragraph that fits its width is one line: nothing to keep.
+    local broken = false
+    if w(para) > limit then broken = splits(lay(para, width)) or splits(lay(para, limit)) end
+    if broken then
+      local glued = para
+      for _, n in ipairs(units) do glued = glued:gsub(n:gsub("%p", "%%%0"), (n:gsub(" ", GLUE):gsub("%%", "%%%%"))) end
+      local lines = lay(glued)
+      for i, l in ipairs(lines) do lines[i] = l:gsub(GLUE, " ") end
+      out[#out + 1] = table.concat(lines, "\n")
+      changed = true
+    else
+      out[#out + 1] = para
+    end
+  end
+  m:SetText("")
+  return changed and table.concat(out, "\n") or text
+end
+-- `text` broken ("\n") where the game's word wrap breaks it at `width` in fs's font (each word measured, 1 px
+-- tolerance, as Skin.WrapMeasure), so the lines drawn are the lines counted: a row is laid out for exactly them. Text that fits, or a
+-- font that cannot be measured, comes back unchanged.
+function Skin.BreakLines(fs, text, width)
+  if type(text) ~= "string" or text == "" or not width or width <= 0 or not fs or not fs.GetFont then return text end
+  local m = measureFS()
+  if not m then return text end
+  local path, size, flags = fs:GetFont()
+  if not path or not size or not pcall(m.SetFont, m, path, size, flags or "") then return text end
+  local function w(str) m:SetText(plainText(str)) return m:GetStringWidth() or 0 end
+  local limit, out, broke = width - 1, {}, false
+  for para in (text .. "\n"):gmatch("(.-)\n") do
+    local cur
+    for word in para:gmatch("%S+") do
+      local try = cur and (cur .. " " .. word) or word
+      if cur and w(try) > limit then out[#out + 1] = cur cur = word broke = true else cur = try end
+    end
+    out[#out + 1] = cur or ""
+  end
+  m:SetText("")
+  return broke and table.concat(out, "\n") or text
+end
+-- the natural width of `text` (its longest paragraph) in fs's font, or nil
+function Skin.RawWidth(fs, text)
+  if type(text) ~= "string" or not fs.GetFont then return nil end
+  local m = measureFS()
+  local path, size, flags = fs:GetFont()
+  if not (m and path and size) or not pcall(m.SetFont, m, path, size, flags or "") then return nil end
+  local longest = 0
+  for para in (text .. "\n"):gmatch("(.-)\n") do m:SetText(plainText(para)) longest = math.max(longest, m:GetStringWidth() or 0) end
+  m:SetText("")
+  return longest
+end
+-- Set a wrapped line's width and text, place names (and `keep`) kept whole (Skin.WrapKeep)
+function Skin.SetWrapped(fs, text, width, keep)
+  fs:SetWidth(width)
+  fs:SetText(Skin.WrapKeep(fs, text, width, keep))
+end
 -- Set width + text and return the measured height.
 function Skin.FitText(fs, width, text)
   if width then fs:SetWidth(width) end
@@ -1000,7 +1149,7 @@ end
 -- Button width that fits its label (and icon) with padding.
 -- A label too long for maxW wraps onto two lines and the button grows taller instead.
 function Skin.FitButton(b, minW, maxW)
-  -- Step 20: a Kit.Dropdown has a chevron to leave room for; it fits itself (Kit.lua, b:Fit)
+  -- A Kit.Dropdown has a chevron to leave room for; it fits itself (Kit.lua, b:Fit)
   if b.panoplyFit then local w = b:panoplyFit(minW, maxW) return w, b:GetHeight() end
   local pad = 2 * Skin.SP.m + (b.icon and b.icon:IsShown() and 24 or 0)
   if b.label.SetWordWrap then b.label:SetWordWrap(false) end
@@ -1046,7 +1195,7 @@ function Skin.FlowButtons(parent, list, x, y, maxW, gap, minW, fromBottom)
   return total
 end
 
--- 0.9.0 ("none of our windows have it enabled"): the scroll bar every list in the suite uses. Still the thin gold line on a
+-- The scroll bar every list in the suite uses. Still the thin gold line on a
 -- dim track, but now a real control on all clients (Classic Era 1.15 and WoW Forever, plain Frames and Buttons only):
 --   * the thumb can be clicked and dragged up and down,
 --   * a click on the track above or below the thumb moves one page that way (held down, it keeps paging),
@@ -1203,12 +1352,14 @@ function Skin.ScrollBar(parent, opts)
   return bar
 end
 
--- 0.5.5: a scrolling area for pages that can grow past the window (real fonts, many modules).
+-- A scrolling area for pages that can grow past the window (real fonts, many modules).
 -- area.content is the frame to build into; call area:SetContentHeight(h) after laying out.
--- The thin bar on the right only shows when the content is taller than the view (0.9.0: Skin.ScrollBar, so it drags too).
+-- The thin bar on the right only shows when the content is taller than the view (Skin.ScrollBar, so it drags too).
 -- area:ScrollTo(v) moves the view (clamped); area:Step(dir) one step. A page can change how it moves: area.panoplyScrollTo(area, v)
 -- (a list that only stops on whole rows), area.panoplyStep(area, dir), area.panoplyCanScroll() (false: the bar and the wheel do nothing),
 -- area.panoplyOnScroll(area, v) (after every move).
+Skin.SCROLL_FADE = 24                                   -- px of the fade at the bottom of a scrolling area
+Skin.SCROLL_FADE_ALPHA = { 0.94, 0.8, 0.62, 0.42, 0.24, 0.1 }   -- bottom step first
 function Skin.ScrollArea(parent)
   local sf = CreateFrame("ScrollFrame", nil, parent)
   sf.panoplyScroll = true
@@ -1234,15 +1385,92 @@ function Skin.ScrollArea(parent)
   sf.track, sf.thumb = bar.track, bar.thumb
   function sf:ViewH() return self:GetHeight() or 0 end
   function sf:MaxScroll() return math.max(0, self.contentH - self:ViewH()) end
+  -- 0.9.9.8 ("Your bags" and Field Kit's "Small helpers" stood cut off at the bottom of the page): while more of the page lies
+  -- below, its last Skin.SCROLL_FADE px fade into the window's colour, so a line the edge cuts reads as "more below", not as text cut
+  -- off. Flat steps of the panel colour (no glow); gone at the end of the page. The layout checker (tests/uirender.lua, "cut at the
+  -- end") lets a line cut by the bottom edge pass only under this fade and only while the area can still scroll down.
+  -- (it hangs on the area's parent, not in the area beside the scrolled page: a second frame of the page's width in the area
+  -- would make the page read as one row of a list; it shows and hides with the area)
+  local fade = CreateFrame("Frame", nil, (sf.GetParent and sf:GetParent()) or sf)
+  fade:SetPoint("BOTTOMLEFT", sf, "BOTTOMLEFT", 0, 0)
+  fade:SetPoint("BOTTOMRIGHT", sf, "BOTTOMRIGHT", -12, 0)
+  fade:SetHeight(Skin.SCROLL_FADE)
+  if fade.SetFrameLevel and sf.GetFrameLevel then fade:SetFrameLevel((sf:GetFrameLevel() or 1) + 40) end
+  fade.panoplyLayoutSkip = true
+  -- 0.9.9.8 release (no line half shown at the edge): an area whose page names where its rows start
+  -- (area.panoplyStops) covers a row the bottom edge would cut, whole, in the panel colour (fade.mask) in place of the steps
+  local mask = fade:CreateTexture(nil, "OVERLAY")
+  mask:SetTexture(Skin.WHITE)
+  do local c = Skin.colors.panel mask:SetVertexColor(c[1], c[2], c[3], 1) end
+  mask:SetPoint("BOTTOMLEFT", fade, "BOTTOMLEFT", 0, 0)
+  mask:SetPoint("BOTTOMRIGHT", fade, "BOTTOMRIGHT", 0, 0)
+  mask:SetHeight(1)
+  mask:Hide()
+  fade.mask = mask
+  local steps = #Skin.SCROLL_FADE_ALPHA
+  for i, a in ipairs(Skin.SCROLL_FADE_ALPHA) do
+    local t = fade:CreateTexture(nil, "OVERLAY")
+    t:SetTexture(Skin.WHITE)
+    local c = Skin.colors.panel
+    t:SetVertexColor(c[1], c[2], c[3], a)
+    local h = Skin.SCROLL_FADE / steps
+    t:SetPoint("BOTTOMLEFT", fade, "BOTTOMLEFT", 0, (i - 1) * h)
+    t:SetPoint("BOTTOMRIGHT", fade, "BOTTOMRIGHT", 0, (i - 1) * h)
+    t:SetHeight(h)
+    fade[#fade + 1] = t
+  end
+  fade:Hide()
+  sf.panoplyFade = fade
+  -- the area's row starts (content offsets, sorted, 0 first), or nil when its page names none
+  local function stops()
+    local st = sf.panoplyStops and sf.panoplyStops(sf)
+    if type(st) == "table" and #st > 1 then return st end
+  end
+  sf.Stops = stops
+  -- the last row start at or above v
+  local function stopAt(st, v)
+    local best = 0
+    for _, y in ipairs(st) do if y <= v + 0.5 then best = y else break end end
+    return best
+  end
+  local function placeFade()
+    local max = sf:MaxScroll()
+    if max > 0.5 and cur() < max - 0.5 and (not sf.IsShown or sf:IsShown()) then fade:Show() else fade:Hide() return end
+    -- the row the bottom edge cuts: from the last row start in the view to the edge, when the next start (or the end) lies below it
+    local cover = 0
+    local st = stops()
+    if st then
+      local top, bottom = cur(), cur() + sf:ViewH()
+      local s = stopAt(st, bottom - 1)
+      local nxt = sf.contentH
+      for _, y in ipairs(st) do if y > s + 0.5 then nxt = y break end end
+      if s > top + 0.5 and nxt > bottom + 0.5 then cover = math.ceil(bottom - s) + 1 end
+    end
+    if cover > 0 then
+      mask:SetHeight(cover) mask:Show()
+    else
+      mask:Hide()
+    end
+    -- (a covered row ends at a row start: the steps would only dim the whole line above it, so they go; the bar says more lies below)
+    fade:SetHeight(cover > 0 and cover or Skin.SCROLL_FADE)
+    for _, t in ipairs(fade) do t:SetShown(cover == 0) end
+  end
+  sf.PlaceFade = placeFade
+  if sf.HookScript then
+    sf:HookScript("OnShow", placeFade)
+    sf:HookScript("OnHide", function() fade:Hide() end)
+  end
   function sf:UpdateBar()
     local need = self:MaxScroll() > 0.5
     child:SetWidth(math.max(10, (self:GetWidth() or 10) - (need and 12 or 0)))
     if not need then
       if self.SetVerticalScroll then self:SetVerticalScroll(0) end
       bar:Hide() bar.shown = false
+      placeFade()
       return
     end
     bar:Update()
+    placeFade()
   end
   -- move the view to v (clamped to the content); fromBar: the bar asked, so it is not asked back
   function sf:ScrollTo(v, fromBar)
@@ -1254,19 +1482,57 @@ function Skin.ScrollArea(parent)
       if not ok then error(err) end
     else
       v = math.max(0, math.min(self:MaxScroll(), v or 0))
+      -- a page that names its row starts stops on one, so no row is cut by the top edge (unless that would jump past half the view)
+      local st = not self.panoplyNoSnap and stops()
+      if st then
+        local s = stopAt(st, v)
+        if v - s < self:ViewH() / 2 then v = s end
+      end
       if self.SetVerticalScroll then self:SetVerticalScroll(v) end
     end
-    if not fromBar then self:UpdateBar() end
+    if not fromBar then self:UpdateBar() else placeFade() end
     if self.panoplyOnScroll then self.panoplyOnScroll(self, cur()) end
     return cur()
   end
   function sf:Step(dir)
     if self.panoplyStep then return self.panoplyStep(self, dir) end
+    local st = stops()
+    if st and dir and dir ~= 0 then
+      local now, want, long = cur(), nil, false
+      if dir > 0 then
+        for _, y in ipairs(st) do if y > now + 0.5 then want = y break end end
+        want = want or self:MaxScroll()
+        if want - now > self:ViewH() - 40 then want, long = now + 40, true end
+      else
+        for i = #st, 1, -1 do if st[i] < now - 0.5 then want = st[i] break end end
+        want = want or 0
+        if now - want > self:ViewH() - 40 then want, long = now - 40, true end
+      end
+      -- (a row taller than the view is read 40 at a time, not snapped back to its start)
+      self.panoplyNoSnap = long or nil
+      local ok, v = pcall(self.ScrollTo, self, want)
+      self.panoplyNoSnap = nil
+      if not ok then error(v) end
+      return v
+    end
     return self:ScrollTo(cur() + (dir or 0) * 40)
   end
   bar.Step = function(_, dir) local v = sf:Step(dir) bar:Update() return v end
   function sf:SetContentHeight(h)
-    self.contentH = h or 0
+    h = h or 0
+    -- a page that names its row starts gets room under its end, so the view at the end starts on one (no row cut at the top)
+    local st = stops()
+    local vh = self:ViewH()
+    if st and vh > 0 and h > vh then
+      local max = h - vh
+      for _, y in ipairs(st) do
+        if y >= max - 0.5 then
+          if y > max + 0.5 and y - max < vh / 2 then h = y + vh end
+          break
+        end
+      end
+    end
+    self.contentH = h
     child:SetHeight(math.max(10, self.contentH))
     if cur() > self:MaxScroll() and self.SetVerticalScroll then self:SetVerticalScroll(self:MaxScroll()) end
     self:UpdateBar()
@@ -1277,12 +1543,33 @@ function Skin.ScrollArea(parent)
   end
   if sf.EnableMouseWheel then sf:EnableMouseWheel(true) end
   sf:SetScript("OnMouseWheel", function(self, delta)
+    if stops() then self:Step(-(delta or 0)) return end
     self:ScrollTo(cur() - (delta or 0) * 40)
   end)
   sf:SetScript("OnSizeChanged", function(self) self:UpdateBar() end)
   -- a page that sets the scroll itself (SetVerticalScroll) still gets the thumb in the right place
-  sf:SetScript("OnVerticalScroll", function(self) if bar.shown then bar:Update() end end)
+  sf:SetScript("OnVerticalScroll", function(self) if bar.shown then bar:Update() end placeFade() end)
   return sf
+end
+
+-- 0.9.9.8 release: the row starts of a scrolling page, as content offsets (sorted, 0 first), from the frames and lines it shows
+-- (area.panoplyStops returns this). objs: frames or font strings; hidden ones and ones not laid out are left out.
+function Skin.ScrollStops(area, objs)
+  if not (area and area.IsVisible and area:IsVisible()) then return nil end
+  local top = area.content and area.content.GetTop and area.content:GetTop()
+  if not top then return nil end
+  local out, seen = { 0 }, { [0] = true }
+  for _, o in ipairs(objs or {}) do
+    if o and o.IsVisible and o:IsVisible() and o.GetTop then
+      local t = o:GetTop()
+      if t then
+        local y = math.floor(top - t + 0.5)
+        if y > 0 and not seen[y] then seen[y] = true out[#out + 1] = y end
+      end
+    end
+  end
+  table.sort(out)
+  return out
 end
 
 -- role: nil (body), true / "head", "semi" or "label" (see Skin.Font).
@@ -1292,6 +1579,44 @@ function Skin.Text(parent, size, color, layer, role)
   if fs.SetJustifyH then fs:SetJustifyH("LEFT") end
   if fs.SetWordWrap then fs:SetWordWrap(true) end
   if fs.panoplyRole == "head" then Skin.NumberHeading(fs) end
+  Skin.KeepWhole(fs)
+  return fs
+end
+-- Place names never break mid-name: every line Skin.Text makes keeps the place names in it whole
+-- (Skin.WrapKeep) whenever its text or its width is set, on top of whatever SetText / SetWidth it has (a heading's included).
+-- A line that does not wrap, has no width set on it (one hung by a single point reports the width of its last text, not a wrap
+-- width), or fits, is set exactly as given.
+function Skin.KeepFor(fs, t)
+  if type(t) ~= "string" or not t:find(" ", 1, true) or not fs.panoplyKeepHasW then return t end
+  if fs.wrap == false or (fs.CanWordWrap and fs:CanWordWrap() == false) then return t end
+  local w = fs.GetWidth and fs:GetWidth()
+  if type(w) ~= "number" or w <= 0 then return t end
+  if fs.panoplyKeepIn == t and fs.panoplyKeepW == w then return fs.panoplyKeepOut end
+  local out = Skin.WrapKeep(fs, t, w)
+  fs.panoplyKeepIn, fs.panoplyKeepW, fs.panoplyKeepOut = t, w, out
+  return out
+end
+function Skin.KeepWhole(fs)
+  if not fs or fs.panoplyKeepWhole then return fs end
+  fs.panoplyKeepWhole = true
+  local set, width = fs.SetText, fs.SetWidth
+  if not (set and width) then return fs end
+  fs.SetText = function(self, t)
+    self.panoplyKeepRaw = t
+    local k = Skin.KeepFor(self, t)
+    self.panoplyKeepSet = k
+    return set(self, k)
+  end
+  fs.SetWidth = function(self, w)
+    width(self, w)
+    self.panoplyKeepHasW = type(w) == "number" and w > 0 or nil
+    local t = self.panoplyKeepRaw
+    if type(t) == "string" and t ~= "" then
+      local k = Skin.KeepFor(self, t)
+      if k ~= self.panoplyKeepSet then self.panoplyKeepSet = k set(self, k) end
+    end
+  end
+  if fs.SetFormattedText then fs.SetFormattedText = function(self, f, ...) self:SetText(f:format(...)) end end
   return fs
 end
 -- Text on content cards (light, softer shadow).
@@ -1409,7 +1734,7 @@ function Skin.Box(f, size, opts)
   return fill, line
 end
 
--- Corner caps (SPEC 19.13.2): our brass caps, 2 UI px outside each corner. Size follows the
+-- Corner caps: our brass caps, 2 UI px outside each corner. Size follows the
 -- panel: shortest side >= 110 large caps on all four corners, 64-109 mid caps on all four, smaller
 -- frames small caps on top-left and bottom-right only. Re-picked whenever the frame changes size.
 -- Inner cards, tabs, buttons and rows never get caps.
@@ -1506,6 +1831,21 @@ function Skin.Panel(f, alpha, noShadow, size, noCaps)
   return f
 end
 
+-- Byo-guide fix pass: a pop-up (the dropdown menu every Panoply dropdown opens, the jump list, the map's pop-ups, the menu
+-- search's results) is fully opaque. At a panel's 97% (or a card's 70%) the text of the window under an open menu showed through it:
+-- the step text and "Follows" read through the Guide and Your quests menus. Its own colour, alpha 1; tests/uirender.lua
+-- R.UnderPopup keeps it so.
+function Skin.Opaque(f)
+  local bg = f and f.panoplyBg
+  if not bg then return f end
+  local c = bg.color          -- (Skin.Round's fill keeps the colour it was given; a plain texture is asked)
+  if not c and bg.GetVertexColor then c = { bg:GetVertexColor() } end
+  if not (c and c[1]) then c = Skin.colors.panel end
+  bg:SetVertexColor(c[1], c[2], c[3], 1)
+  bg:SetAlpha(1)
+  return f
+end
+
 -- Content card: the inset card colour (#0e141c at 70%) with a hairline, radius 8, no caps.
 function Skin.Card(parent)
   local p = CreateFrame("Frame", nil, parent, _G.BackdropTemplateMixin and "BackdropTemplate" or nil)
@@ -1516,7 +1856,7 @@ function Skin.Card(parent)
   p.panoplyBox = true
   return p
 end
--- 0.5.0 name for a content card (there is no parchment in v3).
+-- Name for a content card (there is no parchment in v3).
 Skin.Parchment = Skin.Card
 
 -- Header: crest, Spectral SC title and subtitle, a hairline under the title bar (v3 has no
@@ -1539,7 +1879,7 @@ function Skin.Header(f, title, subtitle, icon)
   h:SetText("Ag"); sub:SetText("Ag")
   local th, sh = h:GetStringHeight() or 0, sub:GetStringHeight() or 0
   h:SetText(title or ""); sub:SetText(subtitle or "")
-  -- 0.6.0: the hairline sits under the subtitle, never through it (large client fonts push the
+  -- The hairline sits under the subtitle, never through it (large client fonts push the
   -- subtitle down past the old fixed -50).
   local need = 11 + th + 2 + sh + 2
   local y = -math.max(50, math.ceil(need))
@@ -1556,10 +1896,21 @@ function Skin.Tooltip(owner, title, body)
   local function show()
     local GT = _G.GameTooltip
     if not GT or not owner.tip then return end
-    -- 0.9.5 phase 4L (spec 06a 2.6): an owner may place its tooltip itself (setup puts it beside its window, outside the cards)
+    -- An owner may place its tooltip itself (setup puts it beside its window, outside the cards)
     if type(owner.tipAnchor) == "function" then owner.tipAnchor(GT, owner) else GT:SetOwner(owner, "ANCHOR_TOP") end
     GT:SetText(owner.tip, 0.95, 0.84, 0.55, 1, true)
     if owner.tipBody then GT:AddLine(owner.tipBody, 0.9, 0.9, 0.88, true) end
+    -- item rows in the tip: each line is the icon, the count and the quality-coloured name
+    if type(owner.tipItems) == "table" then
+      for _, it in ipairs(owner.tipItems) do
+        local line = C.ItemListText and C.ItemListText({ it }) or ""
+        if line ~= "" then
+          local info = it.id and C.ItemInfo and C.ItemInfo(it.id)
+          local q = info and C.QualityColor(info.quality) or { 0.9, 0.9, 0.88 }
+          GT:AddLine(line, q[1], q[2], q[3], true)
+        end
+      end
+    end
     GT:Show()
   end
   owner.panoplyShowTip = show
@@ -1605,6 +1956,12 @@ Skin.BUTTON_STATE = {
   danger_over = { fill = "dangerHover", line = "warn" },
   danger_down = { fill = "buttonDown", line = "warn" },
   danger_sel = { fill = "dangerHover", line = "warn" },
+  -- The ONE main action of a screen (b:SetPrimary(true)). A flat brass fill,
+  -- dark label; no glow. Every other button stays the slate one.
+  primary_up = { fill = "gold", line = "goldBright" },
+  primary_over = { fill = "goldBright", line = "goldBright" },
+  primary_down = { fill = "goldDark", line = "gold" },
+  primary_sel = { fill = "goldBright", line = "goldBright" },
 }
 local function paintBox(bg, rim, st)
   local S = Skin.BUTTON_STATE[st] or Skin.BUTTON_STATE.up
@@ -1623,7 +1980,7 @@ function Skin.Button(parent, label, w, h, onClick, tip, tipBody)
   b.panoplyBox = true
   local bg, rim = Skin.Box(b, "S", { fill = Skin.colors.button, fillA = 1, line = Skin.colors.hairline, layer = "BORDER", lineLayer = "BORDER" })
   b.bg, b.rim = bg, rim
-  local function paint(st) b.panoplyState = st paintBox(bg, rim, b.panoplyDanger and ("danger_" .. st) or st) end
+  local function paint(st) b.panoplyState = st paintBox(bg, rim, b.panoplyDanger and ("danger_" .. st) or (b.panoplyPrimary and not b.disabled and ("primary_" .. st)) or st) end
   b.Paint = function(_, st) paint(st) end
   paint("up")
   local fs = Skin.Text(b, h >= 30 and 13 or 12, nil, nil, "semi")
@@ -1660,15 +2017,16 @@ function Skin.Button(parent, label, w, h, onClick, tip, tipBody)
   if onClick then b:SetScript("OnClick", function(self, button) if not self.disabled then onClick(self, button) end end) end
   function b:SetEnabledLook(on)
     self.disabled = not on
-    local c = on and Skin.colors.text or Skin.colors.dim
+    local c = on and (self.panoplyPrimary and Skin.colors.panel or Skin.colors.text) or Skin.colors.dim
     self.label:SetTextColor(c[1], c[2], c[3], 1)
+    if self.panoplyPrimary or self.panoplyPainted then self.panoplyPainted = self.panoplyPrimary paint(self.selected and "sel" or "up") end
     self.bg:SetAlpha(on and 1 or 0.6)
     if self.rim then self.rim:SetAlpha(on and 1 or 0.6) end
     if self.icon then self.icon:SetAlpha(on and 1 or 0.45) end
   end
-  -- 0.6.1: a toggle's "off" look (a hidden bag, a hidden list). Dimmed with a slash across the icon
+  -- A toggle's "off" look (a hidden bag, a hidden list). Dimmed with a slash across the icon
   -- but STILL CLICKABLE: SetEnabledLook(false) is for actions that cannot run now and ignores
-  -- clicks, so a toggle that used it switched itself off for good (our bags: "0 of 0 slots free").
+  -- clicks, so a toggle that used it switched itself off for good (bags: "0 of 0 slots free").
   function b:SetDimmed(on)
     self.dimmed = on and true or nil
     if self.disabled then self:SetEnabledLook(true) end   -- a toggle is never disabled by its own state
@@ -1691,6 +2049,13 @@ function Skin.Button(parent, label, w, h, onClick, tip, tipBody)
   function b:SetSelected(on)
     self.selected = on and true or nil
     paint(on and "sel" or "up")
+  end
+  -- The screen's one main action (Skin.BUTTON_STATE primary_*): brass fill, dark label. A disabled primary
+  -- button looks like any disabled button.
+  function b:SetPrimary(on)
+    self.panoplyPrimary = on and true or nil
+    self.panoplyPainted = true
+    self:SetEnabledLook(not self.disabled)
   end
   -- Optional glyph left of the label (or centred when there is no label).
   function b:SetIcon(name, size)
@@ -1752,6 +2117,7 @@ function Skin.Tab(parent, label, w, onClick, tip, tipBody, icon, own)
   local b = CreateFrame("Button", nil, parent)
   b:SetSize(w or 110, 30)
   b.panoplyBox = true
+  b.panoplyTab = true           -- the layout checker knows a tab from a button (tests/uirender.lua "tab word on a button")
   local bg, rim = Skin.Box(b, "S", { fill = Skin.colors.tabFillIdle, fillA = 1, line = Skin.colors.hairline })
   b.bg, b.rim = bg, rim
   -- kept for older callers (always clear)
@@ -1819,7 +2185,7 @@ function Skin.Check(parent, label, key, onChange, tip, ink)
   if fs.SetWordWrap then fs:SetWordWrap(false) end
   fs:SetText(label)
   b.label = fs
-  -- 0.5.5: the label is part of the click target
+  -- The label is part of the click target
   -- Returns the width and height the box + label take. A label wider than maxW wraps.
   function b:FitLabel(maxW)
     local w, h = Skin.TextWidth(fs), 18
@@ -1838,9 +2204,12 @@ function Skin.Check(parent, label, key, onChange, tip, ink)
   Skin.Tooltip(b, label, tip)
   local get = type(key) == "table" and key.get or function() return Panoply.db and Panoply.db[key] end
   local set = type(key) == "table" and key.set or function(v) Panoply:SetOption(key, v) end
+  -- Ticked boxes drew empty: a ticked box shows its mark at full strength at once. The
+  -- mark used to fade in from alpha 0 on a click, and anything that drew the box before the fade ran (a list redrawn in the same
+  -- click) showed an empty box.
   function b:Refresh()
-    if get() then mark:Show() else mark:Hide() end
-    -- 0.5.6: a sub-option is dimmed while the option it belongs to is off
+    if get() then mark:Show() if mark.SetAlpha then mark:SetAlpha(1) end else mark:Hide() end
+    -- A sub-option is dimmed while the option it belongs to is off
     if self.panoplyParentKey and Panoply.db then
       local a = Panoply.db[self.panoplyParentKey] and 1 or 0.45
       self:SetAlpha(a) fs:SetAlpha(a)
@@ -1852,7 +2221,6 @@ function Skin.Check(parent, label, key, onChange, tip, ink)
   b:SetScript("OnClick", function()
     set(not get())
     b:Refresh()
-    if get() and mark.SetAlpha then mark:SetAlpha(0); Skin.FadeTo(mark, 1, 0.12) end
     if onChange then onChange(get()) end
   end)
   b:Refresh()
@@ -1862,7 +2230,7 @@ end
 
 -- Progress bar (v3): a flat slate track and a flat pill fill, cerulean for the route and warm
 -- gold for experience. No sheen, no glow.
--- 0.6.0: the label is never drawn on the bar (it used to sit centred on the track and crossed the
+-- The label is never drawn on the bar (it used to sit centred on the track and crossed the
 -- fill's edge). It sits ABOVE the bar, left-aligned, in plain text colour; a caller keeps
 -- Skin.BarLabelSpace(bar) free above the bar (0 when the bar has no label).
 Skin.BAR_LABEL_GAP = 3
@@ -1902,7 +2270,7 @@ function Skin.Bar(parent, h, gold)
     self.progress = p
     self.text:SetText(label or "")
     if (label or "") == "" then self.text:Hide() else self.text:Show() end
-    -- 0.5.5: the label is held to the bar's width (one line), so a long one can be caught and fixed
+    -- The label is held to the bar's width (one line), so a long one can be caught and fixed
     local bw = self.panoplyWidth or (self.GetWidth and self:GetWidth()) or 0
     if bw > 20 then self.text:SetWidth(bw); if self.text.SetWordWrap then self.text:SetWordWrap(false) end end
     if self:IsVisible() and math.abs(p - from) > 0.001 and from > 0 then
@@ -1923,7 +2291,7 @@ end
 function Skin.Slider(parent, label, minV, maxV, step, get, set, tip, fmt)
   local s = CreateFrame("Slider", nil, parent)
   s:SetSize(200, 16)
-  s:EnableMouse(true)     -- 0.7.3.7: said out loud, so the track can be clicked and the knob dragged on every client
+  s:EnableMouse(true)     -- said out loud, so the track can be clicked and the knob dragged on every client
   if s.SetOrientation then s:SetOrientation("HORIZONTAL") end
   if s.SetMinMaxValues then s:SetMinMaxValues(minV, maxV) end
   if s.SetValueStep then s:SetValueStep(step) end
@@ -1989,7 +2357,7 @@ function Skin.Input(parent, w, h, placeholder)
 end
 
 -------------------------------------------------------------------------------
--- Pop-ups (Nov 2026, "none may get stuck open"). Every menu, pop-out and list that opens over something else is taken
+-- Pop-ups. Every menu, pop-out and list that opens over something else is taken
 -- in here (Popups:Adopt) and then closes the same way everywhere:
 --   a click outside it        (GLOBAL_MOUSE_DOWN; on a client without that event the mouse button is watched instead)
 --   picking an item           (the pop-up's own rows; rows that are switches or ticks stay open on purpose)
@@ -2240,14 +2608,14 @@ function Popups:Child(child, parent)
   end
 end
 
--- Small popup menu (right-click menus): items { text, func, checked=fn|bool, tip }. Step 2 B adds three more kinds of row:
+-- Small popup menu (right-click menus): items { text, func, checked=fn|bool, tip }. Adds three more kinds of row:
 --   { header = "QUICK SWITCHES" }                              a small heading that cannot be clicked
 --   { text, switch = fn() -> bool, func, tip }                  an On / Off switch drawn at the right; a click runs func and the
 --                                                               menu STAYS OPEN with the switch redrawn (each one acts at once)
 --   { divider = true }                                          a hairline
--- opts.width: the menu's width (default 190). 0.9.7: a row whose words need more room widens the menu (to MENU_MAX_W at most; past
+-- opts.width: the menu's width (default 190). A row whose words need more room widens the menu (to MENU_MAX_W at most; past
 -- that the words end in an ellipsis), so a long name is never drawn over the menu's edge or under a switch.
--- 0.9.7: the frame and its first MENU_ROWS rows (each with its On / Off switch) are built when this file loads, so opening a menu
+-- The frame and its first MENU_ROWS rows (each with its On / Off switch) are built when this file loads, so opening a menu
 -- creates nothing, in a fight or out of one. A longer menu makes its extra rows only out of combat; in a fight it shows the rows
 -- it has.
 local MENU_ROWS = 24
@@ -2292,6 +2660,7 @@ local function menuFrame()
   m = CreateFrame("Frame", "PanoplySuitePopupMenu", UIParent)
   m:SetFrameStrata("FULLSCREEN_DIALOG")
   Skin.Panel(m, 1, nil, "M")
+  Skin.Opaque(m)        -- byo-guide fix pass: nothing under an open menu shows through it
   m.rows = {}
   m:EnableMouse(true)
   m:Hide()
@@ -2311,7 +2680,7 @@ function Skin.Menu(owner, items, opts)
   if Popups:Reopening(m, owner) then return m end
   -- open for another button: it closes there first, so it is taken in again for the new one
   if m:IsShown() then m:Hide() end
-  -- 0.9.5 phase 4L (spec 06a 2.1): a menu opened from a window on the same layer (setup) draws above it, never under its border
+  -- A menu opened from a window on the same layer (setup) draws above it, never under its border
   m:SetFrameStrata((opts and opts.strata) or "FULLSCREEN_DIALOG")
   for _, r in ipairs(m.rows) do r:Hide() end
   local y, w = -10, (opts and opts.width) or 190
@@ -2367,7 +2736,7 @@ function Skin.Menu(owner, items, opts)
           r.text:SetHeight(math.ceil(tlh or 16)); r.panoplyTwoLine = nil
         end
         if checked then r.mark:Show() else r.mark:Hide() end
-        -- 0.9.9.4: a second, smaller line under the words (it.sub: a plan's kind and source)
+        -- A second, smaller line under the words (it.sub: a plan's kind and source)
         if it.sub then
           if not r.sub then r.sub = Skin.Text(r, 10, Skin.colors.inkSoft) end
           -- one line each: the font's own line height (the words are cut to the menu's width, never wrapped)
@@ -2425,6 +2794,15 @@ function Skin.Menu(owner, items, opts)
     end
     m:SetPoint((flipY and "BOTTOM" or "TOP") .. (flipX and "RIGHT" or "LEFT"), owner, (flipY and "TOP" or "BOTTOM") .. (flipX and "RIGHT" or "LEFT"), 0, flipY and 4 or -4)
   else m:SetPoint("CENTER", UIParent, "CENTER") end
+  -- Held wholly on the screen by our own hand too (the game's clamp moves a menu back only once it is drawn): a menu whose owner
+  -- sits at or past a screen edge, or one taller than the room above and below its owner, is put at the nearest place where
+  -- all of it shows.
+  local Wn = Panoply.Windows
+  if Wn and Wn.Rect and Wn.PutAt and Wn.ScreenSize then
+    local sw, sh = Wn:ScreenSize()
+    local l, t, mw, mh = Wn:Rect(m)
+    if sw and l and (l < 0 or t > sh or l + mw > sw or t - mh < 0) then Wn:PutAt(m, l, t) end
+  end
   m.items = items
   m.panoplyOwner = owner
   m:Show()
@@ -2453,8 +2831,8 @@ function Skin.ResizeGrip(f, onDone, onSizing)
 end
 
 -------------------------------------------------------------------------------
--- Resizable windows (Nov 2026, "every Panoply window resizes freely in both directions ... keeps a working resize grip and
--- remembers its size"). Skin.Resizable(f, opts) gives a window the grip in its bottom-right corner, its limits and a remembered
+-- Resizable windows.
+-- Skin.Resizable(f, opts) gives a window the grip in its bottom-right corner, its limits and a remembered
 -- size, and tells the window's own layout the new size while the grip is dragged and when it is let go:
 --   opts.key            the name the size is remembered under (Panoply.db.winSize[key] = { w, h }, for the account)
 --   opts.minW, minH     the smallest it goes (a sensible minimum: below it the window's content scrolls, it does not clip)
@@ -2471,7 +2849,7 @@ function Skin.Resizable(f, opts)
   opts = opts or {}
   f.panoplyResize = opts
   local C = Panoply.Compat
-  -- opts.minW may be a function (0.9.5: the main window's least width follows the page that is showing)
+  -- opts.minW may be a function (the main window's least width follows the page that is showing)
   local minW0, minH = opts.minW or 200, opts.minH or 120
   local minW = type(minW0) == "function" and (minW0() or 200) or minW0
   local function limits()
@@ -2482,8 +2860,10 @@ function Skin.Resizable(f, opts)
     local sc = (f.GetScale and f:GetScale()) or 1
     if type(sc) ~= "number" or sc <= 0 then sc = 1 end
     if sw then
-      maxW = math.min(maxW or 1e6, math.floor(sw / sc))
-      maxH = math.min(maxH or 1e6, math.floor(sh / sc))
+      -- (room for the corner caps, Skin.CAP_OUT outside each corner: a screen-sized window drew them off the screen)
+      local cap = f.panoplyCaps and 2 * Skin.CAP_OUT or 0
+      maxW = math.min(maxW or 1e6, math.floor((sw - cap) / sc))
+      maxH = math.min(maxH or 1e6, math.floor((sh - cap) / sc))
     end
     maxW, maxH = math.max(minW, maxW or 4000), math.max(minH, maxH or 3000)
     return maxW, maxH
@@ -2517,6 +2897,7 @@ function Skin.Resizable(f, opts)
       Panoply.db.winSize[opts.key] = { w = w, h = h }
     end
     tell(true)
+    Panoply.Windows:KeepOn(f)   -- (the whole window on the screen at its new size)
   end, function()
     if not f.panoplySizing then return end
     local now = (_G.GetTime and GetTime()) or 0
@@ -2548,6 +2929,7 @@ function Skin.Resizable(f, opts)
     w, h = clamp(w, h)
     self:SetSize(w, h)
     tell(true)
+    Panoply.Windows:KeepOn(self)
     return true
   end
   function f:panoplyResetSize()
@@ -2555,6 +2937,7 @@ function Skin.Resizable(f, opts)
     if opts.combat == false and C and C.InCombat and C.InCombat() then return false end
     self:SetSize(self.panoplyNaturalW, self.panoplyNaturalH)
     tell(true)
+    Panoply.Windows:KeepOn(self)
     return true
   end
   function f:panoplyUserSize() return saved() end
@@ -2571,7 +2954,7 @@ function Skin.Resizable(f, opts)
 end
 
 -------------------------------------------------------------------------------
--- 0.7.3.7 ("Fix every size slider"): "Window size" (40% to 200%) reaches every Panoply Suite window that is a window of its
+-- "Window size" (40% to 200%) reaches every Panoply Suite window that is a window of its
 -- own, live: the guide window, the one-window menu, the profession tracker and every window made by Skin.Window. Windows
 -- that sit beside or inside the game's own panels (the profession window, the auction host, the trainer panel and the
 -- talent hints) and the quest tracker (it has its own text size and places its item buttons in screen pixels) are left alone.
@@ -2594,7 +2977,8 @@ function Windows:ScaleFor(f)
   local sw, sh = self:ScreenSize()
   local w, h = f:GetWidth(), f:GetHeight()
   if sw and type(w) == "number" and type(h) == "number" and w > 0 and h > 0 then
-    want = math.max(1, math.min(want, sw / w, sh / h))
+    local m = f.panoplyCaps and 2 * Skin.CAP_OUT or 0
+    want = math.max(1, math.min(want, sw / (w + m), sh / (h + m)))
   end
   return want
 end
@@ -2644,8 +3028,9 @@ function Windows:Register(f, opts)
   f.panoplyWindow = opts or {}
   self.list[#self.list + 1] = f
   if f.HookScript then
-    f:HookScript("OnSizeChanged", function() Windows:Apply(f, true) end)
-    f:HookScript("OnShow", function() Windows:Apply(f) end)
+    -- (and held wholly on the screen, its border and corners included)
+    f:HookScript("OnSizeChanged", function() Windows:Apply(f, true) Windows:KeepOn(f) end)
+    f:HookScript("OnShow", function() Windows:Apply(f) Windows:KeepOn(f) end)
   end
   if inCombat() then self.waiting = true else
     if f.SetClampedToScreen then f:SetClampedToScreen(true) end
@@ -2659,7 +3044,7 @@ function Windows:Leave(f)
   if f.SetScale and not inCombat() then f:SetScale(1) end
 end
 -------------------------------------------------------------------------------
--- 0.9.5 (item 3: "windows opened from the main menu must not be buried behind it"). One helper for every window that opens
+-- One helper for every window that opens
 -- from a page of the main window (the talent planner, Go to, the dungeon maps, the auction windows, What's new, the report
 -- windows, ...). Windows:Child(f, opts) takes a window in; every Skin.Window is taken in by itself. A child window then:
 --   * opens IN FRONT of the main window: it is raised when it shows and when it is clicked, and while the main window is on screen a
@@ -2719,6 +3104,33 @@ function Windows:Rect(f)
     return l * k, t * k, w, h
   end
   return nil
+end
+-- Hold a window hung from the screen by one point wholly on the screen (its border, corners and grip too),
+-- moving that point's offset, never the saved place. The game's clamp does this only once the window is drawn and moved, and a window
+-- hung by its middle (the guide window's first place: right edge, 30 px below the middle) grows down past the bottom as it grows.
+-- Not in combat (the game's clamp holds it meanwhile). -> true when it moved the window
+function Windows:KeepOn(f)
+  if not f or inCombat() or f.panoplyDragging or f.panoplySizing then return false end
+  local sw, sh = self:ScreenSize()
+  if not sw or not (f.GetNumPoints and f:GetNumPoints() == 1 and f.GetPoint) then return false end
+  local p, rel, rp, x, y = f:GetPoint(1)
+  if type(p) ~= "string" or not (rel == nil or rel == _G.UIParent) then return false end
+  local l, t, w, h = self:Rect(f)
+  if not l then return false end
+  local s = (f.GetScale and f:GetScale()) or 1
+  if type(s) ~= "number" or s <= 0 then s = 1 end
+  -- the brass corner caps sit Skin.CAP_OUT outside each corner: they are part of the frame on screen too
+  local m = ((f.panoplyCaps and Skin.CAP_OUT) or 0) * s
+  l, t, w, h = l - m, t + m, w + 2 * m, h + 2 * m
+  local dx, dy = 0, 0
+  if l + w > sw then dx = sw - (l + w) end
+  if l + dx < 0 then dx = -l end
+  if t - h < 0 then dy = h - t end
+  if t + dy > sh then dy = sh - t end
+  if math.abs(dx) < 0.5 and math.abs(dy) < 0.5 then return false end
+  f:ClearAllPoints()
+  f:SetPoint(p, rel or _G.UIParent, rp or p, (x or 0) + dx / s, (y or 0) + dy / s)
+  return true
 end
 -- The window's top left corner at (left, top) in screen units, held on the screen. Returns where it went.
 function Windows:PutAt(f, left, top)
@@ -2887,12 +3299,12 @@ function Skin.Window(name, w, h, title, subtitle, strata, icon)
   Skin.Animate(f, -12)
   f:Hide()
   Windows:Register(f)
-  -- 0.9.5 (item 3): every window but the main one is a child window: it opens in front of and beside the main window
+  -- Every window but the main one is a child window: it opens in front of and beside the main window
   if name ~= "PanoplySuiteMenu" then Windows:Child(f, { key = name }) end
   return f
 end
 
--- 0.5.4: switching the icon style re-applies every icon in place (no /reload).
+-- Switching the icon style re-applies every icon in place (no /reload).
 Panoply.optionHooks = Panoply.optionHooks or {}
 Panoply.optionHooks.iconStyle = function()
   -- a choice made in Settings is kept by the skin v3 migration below
@@ -2900,7 +3312,7 @@ Panoply.optionHooks.iconStyle = function()
   Skin.RefreshIcons() Panoply:Fire("GLOW_CHANGED")
 end
 
--- Skin v3 (SPEC 19.13.4): Panoply Suite icons are the default icon style. An account saved by an
+-- Skin v3: Panoply Suite icons are the default icon style. An account saved by an
 -- older version holds the old default ("wow") without anyone having chosen it, so it moves to
 -- Panoply Suite icons once; a style picked in Settings since then is left alone.
 if Panoply.InitDB and not Panoply.panoplySkin3InitDB then
@@ -2913,32 +3325,6 @@ if Panoply.InitDB and not Panoply.panoplySkin3InitDB then
       if db.iconStyle == "wow" and not db.iconStyleTouched then db.iconStyle = "panoply" end
       db.skin3Migrated = true
     end
-    if db then
-      Skin.PanoplyValues(db)
-      local prof = type(db.profiles) == "table" and type(db.profiles.list) == "table" and db.profiles.list
-      for _, rec in pairs(prof or {}) do
-        local set = type(rec) == "table" and type(rec.settings) == "table" and rec.settings.set
-        if type(set) == "table" then Skin.PanoplyValues(set) end
-      end
-    end
     return r
   end
-end
-
--- 0.9.5 (phase 8, queue item 8): a stored setting VALUE that said "hearthpath" says "panoply" now: the icon style and the
--- "Panoply Suite" swatch of the quest icons' Colour (Core/Look.lua). Run at every login on the settings and on each saved
--- profile's snapshot; it only rewrites that one word, so running it again changes nothing. The keys are never renamed, and
--- the readers (Skin.Style, Look.Colour, the Settings row) still take the old word.
-function Skin.PanoplyValues(set)
-  if type(set) ~= "table" then return 0 end
-  local n = 0
-  if set.iconStyle == "hearthpath" then set.iconStyle = "panoply" n = n + 1 end
-  local Look = Panoply.Look
-  for k, v in pairs(set) do
-    if v == "hearthpath" and type(k) == "string" and Look and Look.KeyInfo then
-      local info = Look.KeyInfo(k)
-      if info and info.what == "colour" then set[k] = "panoply" n = n + 1 end
-    end
-  end
-  return n
 end

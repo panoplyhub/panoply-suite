@@ -1,8 +1,8 @@
--- Party quest progress (SPEC 22.6), part of the Quest icons module. Rides on the existing
+-- Party quest progress, part of the Quest icons module. Rides on the existing
 -- Panoply Suite sync channel (Engine/Sync.lua: prefix HPATH1, PARTY channel, chunking at 255 bytes,
 -- throttled queue). Message kind "Q" = a compact summary of the sender's quest log.
 -- Information only: nothing is done for anyone.
--- 0.9.7 (partner leveling): with the guide engine's party sync on (Engine/PanoplyGuideParty.lua), the party's progress is the engine's:
+-- Partner leveling: with the guide engine's party sync on (Engine/PanoplyGuideParty.lua), the party's progress is the engine's:
 -- the same quest IDs and counts, already sent to the party by the engine, so nothing of ours is sent a second time. Who has a
 -- quest, the counts and the lines below then read from it (P:Engine). "Share with my party" off (PanoplySuiteDB.partyShare)
 -- switches this off too: nothing sent, nothing shown.
@@ -92,7 +92,7 @@ function P:On()
   return Panoply.db and Panoply.db.qpParty ~= false and Panoply.db.partyShare ~= false and QP.active and true or false
 end
 
--- 0.9.7: the engine's party members when its party sync is the one running, else nil (our own messages are then the source).
+-- The engine's party members when its party sync is the one running, else nil (our own messages are then the source).
 function P:Engine()
   local PP = Panoply.PanoplyGuideParty
   if not (PP and PP.Enabled and PP:Enabled()) then return nil end
@@ -106,7 +106,7 @@ end
 
 function P:Send(force)
   if not self:On() then return false, "off" end
-  if self:Engine() then return false, "engine" end   -- 0.9.7: the engine already tells the party
+  if self:Engine() then return false, "engine" end   -- the engine already tells the party
   if not C.InGroup() then return false, "solo" end
   local s = self:Summary()
   if not force and s == self.lastSent then self.stats.same = self.stats.same + 1 return false, "same" end
@@ -149,7 +149,7 @@ function P:OnData(who, p)
   self.members[who] = { quests = data, seen = C.GetTime() }
   self.stats.received = self.stats.received + 1
   self.version = self.version + 1
-  Panoply:Fire("QUEST_PARTY_CHANGED", who)   -- 0.7.1: the tracker listened for this, nothing sent it
+  Panoply:Fire("QUEST_PARTY_CHANGED", who)   -- the tracker listened for this, nothing sent it
   return true
 end
 
@@ -162,14 +162,14 @@ function P:RosterChanged()
   if C.InGroup() then self:Send(true) else self.lastSent = nil end
 end
 
--- 0.7.1: who in your party has a quest, structured: { { name, has, ready, obj = { {n, of}, ... } } },
+-- Who in your party has a quest, structured: { { name, has, ready, obj = { {n, of}, ... } } },
 -- sorted by name; only people in your party right now who sent their progress.
 function P:Who(qid)
   local out = {}
   if not self:On() then return out end
   local engine = self:Engine()
   if engine then
-    -- 0.9.7: a member's quest as the engine keeps it: its counts in the quest log's order ({} for a quest without counts)
+    -- A member's quest as the engine keeps it: its counts in the quest log's order ({} for a quest without counts)
     for _, m in ipairs(engine) do
       local counts = type(m.quests) == "table" and m.quests[qid] or nil
       local obj, ready = {}, false
@@ -204,7 +204,7 @@ function P:HaveCount(qid)
 end
 
 -- Lines for a quest: { { "Alice: 3/10", r, g, b, kind } }. objIdx = one objective, nil = all.
--- kind (0.7.1): "missing" (doesn't have it), "ready" or "progress", so a list can dim the first.
+-- kind: "missing" (doesn't have it), "ready" or "progress", so a list can dim the first.
 function P:Lines(qid, objIdx)
   local out = {}
   for _, w in ipairs(self:Who(qid)) do

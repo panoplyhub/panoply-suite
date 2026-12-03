@@ -1,5 +1,5 @@
--- Panoply Suite 0.8.4 class pages: the Warrior. Panoply Suite's own words; the game facts are Blizzard's.
--- "f" paragraphs are WoW Forever facts from logs/research/forever-class-pages-research.md (Blizzard's class article S9, the launch
+-- Class pages: the Warrior. Panoply Suite's own words; the game facts are Blizzard's.
+-- "f" paragraphs are WoW Forever facts (Blizzard's class article S9, the launch
 -- notes S14, the class comparison C1), read 8 Nov 2026 and NOT checked in the live game. The two quest names on Zephras Isle are
 -- player reports (S16) and are worded as such. "e" paragraphs are Classic Era (1.12 rules). Trainer names: S21; no coordinates.
 local ADDON, Panoply = ...

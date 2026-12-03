@@ -23,6 +23,11 @@ PanoplySuiteBundle.File("PanoplyGuide_Options", "UI/Options.lua", function(...) 
 -- demand): PanoplyGuide/UI/OptionsLoader.lua loads it on the first
 -- UI.ShowOptions (and holds ui.optionsSize's default and the Blizzard
 -- Settings category), so none of this is in memory before the window opens.
+-- PANOPLY PATCH BEGIN (approvals-0729, 0.9.9.8): this copy is changed by Panoply Suite (2026-12-01; see PanoplyGuide/PANOPLY-CHANGES.md)
+--
+-- The window opens wholly on a short screen, and the sidebar's "More below" nudge is named for the layout check.
+-- Everything else is as PanoplyGuide's.
+-- PANOPLY PATCH END
 
 local ns = PanoplyGuide
 local UI, Theme, W, Anim = ns.UI, ns.Theme, ns.Widgets, ns.Anim
@@ -4077,6 +4082,19 @@ local function sizeBounds()
 	local maxH = floor(UIParent:GetHeight() / s - 2 * SIZE.EDGE)
 	return min(SIZE.MIN_W, maxW), min(SIZE.MIN_H, maxH), maxW, maxH
 end
+-- PANOPLY PATCH BEGIN (approvals-0729): the window's soft shadow reaches 20px past it; its height leaves room for that above and
+-- below on a short screen (1024x668), so no part of the window is drawn off the screen
+do
+	local bounds = sizeBounds
+	sizeBounds = function()
+		local minW, minH, maxW, maxH = bounds()
+		local s = win:GetScale() or 1
+		if s <= 0 then s = 1 end
+		maxH = math.max(1, math.min(maxH, floor(UIParent:GetHeight() / s - 40)))
+		return minW, math.min(minH, maxH), maxW, maxH
+	end
+end
+-- PANOPLY PATCH END
 
 -- Size the window from the setting, within the screen. -> true when it changed
 local function applySize()
@@ -4180,6 +4198,14 @@ local function build()
 	O.frame = win
 	O.Dropdown.Attach(win)
 	applySize()
+	-- PANOPLY PATCH BEGIN (approvals-0729): its place 20px over the centre put the top of a tall window past a short screen
+	-- (1024x668: 4px); a window that with the soft shadow round it (20px) does not fit above the centre is centred
+	do
+		local top, sh = win:GetTop(), UIParent:GetHeight()
+		local p, rel, rp, x, y = win:GetPoint(1)
+		if top and sh and top + 20 > sh and p == "CENTER" and (y or 0) > 0 then win:SetPoint(p, rel, rp, x, 0) end
+	end
+	-- PANOPLY PATCH END
 	UI.Report.SidebarLink(win)
 	-- "Special thanks to" sits in the footer, left of its right-hand buttons
 	-- (the header holds the search), while it fits between them and the
@@ -4249,6 +4275,10 @@ local function build()
 	nudge:SetFrameLevel(win.NavScroll:GetFrameLevel() + 10)
 	nudge:Hide()
 	win.NavMore = nudge
+	-- PANOPLY PATCH BEGIN (approvals-0729): the layout check (Panoply Suite's tests/uirender.lua) takes this nudge as the list's
+	-- sign that more lies below, as it takes Panoply Suite's own fade
+	win.NavScroll.panoplyMoreBelow = nudge
+	-- PANOPLY PATCH END
 	win.NavScroll.psOnScroll = function(_, cur, range) nudge:SetShown(range > 0 and cur < range - 1) end
 	-- Install from the header, left of the search: the first run's setup,
 	-- again whenever the player wants it (UI/Welcome.lua over this window).

@@ -1,4 +1,4 @@
--- Panoply Suite 0.5.6: "How to use Panoply Suite", a first-time guided tour (coach marks).
+-- "How to use Panoply Suite", a first-time guided tour (coach marks).
 -- The screen is dimmed except for the real frame being explained (a spotlight with a gold ring);
 -- a rounded callout card sits next to it with a title, 1-3 plain sentences, Back / Next /
 -- Skip tour and "Step X of N" dots. The card is placed on whichever side has room: it never
@@ -30,8 +30,8 @@ local function clear() noMenu() noBags() noWay() if Tour.rowFrame then Tour.rowF
 -- a page's own header (its icon, name, switch and gear)
 local function pageHeader() return Panoply.Menu.header or Panoply.Menu.frame end
 
--- 0.9.5 phase 4L (spec 06 section 8): the tour is seven short steps for the new window, each pointing at one part of it with the
--- rest dimmed (spotlight, bordered card, step dots, Back / Next / Skip the tour). Before 0.9.5 it was six (Step 2 B-06).
+-- The tour is seven short steps for the new window, each pointing at one part of it with the
+-- rest dimmed (spotlight, bordered card, step dots, Back / Next / Skip the tour). It was once six.
 -- It offers itself once per character after the update that ships the new window ("A lot has moved."), and after the first setup of a
 -- new account; Help replays it.
 -- Each step: key, icon, title, body (1-3 sentences), when() = shown at all, prepare() = open what is explained, target() = the frame
@@ -73,7 +73,7 @@ Tour.STEPS = {
   { key = "gear", icon = "Settings", title = "Each page's gear opens its settings",
     body = "The settings open beside the page. The ones most players change come first; the rest are in the sections under them.",
     prepare = function() menu("guide") Panoply.Menu:OpenGear("guide") Tour:Park(Panoply.Menu.frame, "LEFT", 24, 30) end,
-    -- 0.9.5: the settings take the whole page area on a Medium page, which leaves the card no room beside them on a small screen:
+    -- The settings take the whole page area on a Medium page, which leaves the card no room beside them on a small screen:
     -- there the first common settings at their top are lit; the drawer beside a Wide page is lit whole
     target = function()
       local G = Panoply.PageSettings
@@ -104,12 +104,12 @@ Tour.STEPS = {
     end },
 }
 
--- Step 2 B: what the older fourteen-step tour explained is not lost: Help's Tips list shows it (UI/Help.lua).
+-- What the older fourteen-step tour explained is not lost: Help's Tips list shows it (UI/Help.lua).
 Tour.TIPS = {
   { key = "window", title = "Your guide window",
     body = "The top card is what to do right now. It ticks itself off when you finish it and moves on by itself. "
       .. "Drag the header to move it, pull the corner to resize, and right-click the header to lock it or hide it." },
-  -- 0.9.5 phase 4K (spec 05 4.2, 06a 3.3): the Leveling / Professions / Both switch is the Follows menu now (UI/GuideParts.lua)
+  -- The Leveling / Professions / Both switch is the Follows menu now (UI/GuideParts.lua)
   { key = "switch", title = "What the guide follows",
     body = "The Follows menu at the top of the Guide page and of the guide window picks what the guide follows: leveling only, leveling and a profession, or one profession.",
     when = function() return Panoply.GuideParts ~= nil and Panoply.GuideParts.Follows ~= nil end },
@@ -125,7 +125,7 @@ Tour.TIPS = {
     when = function() return Panoply.db.arrowShown ~= false end },
   { key = "minimap", title = "Open Panoply Suite",
     body = "Type /panoply, or use the crest by the minimap: left-click shows or hides the guide, right-click opens Panoply Suite on the page you used last, Ctrl-click opens the quick switches. You can drag the crest around the minimap." },
-  -- 0.9.5 phase 4L (spec 06 section 2.2): "The pages" (one paragraph about every page) is gone: each page has its own row in Help's
+  -- "The pages" (one paragraph about every page) is gone: each page has its own row in Help's
   -- Tips by page, from its own subtitle and "?" text. "Things it does for you" is a list in the Everywhere row, each action with its
   -- switch's state and the page that owns it (UI/Help.lua Help.Automation).
   { key = "bags", title = "Your bags",
@@ -150,7 +150,7 @@ Tour.TIPS = {
     body = "Group up and both run Panoply Suite: the Level together page shows where your partner is and keeps you both on the same route." },
 }
 
--- 0.9.5 phase 4A4: these tips go into the help registry (Core/HelpRegistry.lua) under the page each is about, or Everywhere; Help's
+-- These tips go into the help registry (Core/HelpRegistry.lua) under the page each is about, or Everywhere; Help's
 -- Tips by page reads the registry, in this order.
 Tour.TIP_PAGE = { bags = "hall", tooltips = "auctions", gathering = "map", profwindow = "professions", waypoints = "map", partner = "partner",
   switch = "guide" }
@@ -323,6 +323,8 @@ function Tour:Park(f, point, x, y)
     self.parked[f] = saved or false
   end
   f:ClearAllPoints(); f:SetPoint(point, UIParent, point, x, y)
+  -- Held wholly on the screen (30 px above the middle put the menu's top 4 px over a 668-px screen)
+  Panoply.Windows:KeepOn(f)
 end
 
 function Tour:Unpark()
@@ -519,7 +521,7 @@ function Tour:Start()
   self.wasMenu = Panoply.Menu.frame and Panoply.Menu.frame:IsShown()
   self.active = true
   if Panoply.db then Panoply.db.tourSeen = true end
-  if Panoply.cdb then Panoply.cdb.tourOffered = true end   -- 0.9.5 phase 4L: a character that has taken the new tour is not offered it
+  if Panoply.cdb then Panoply.cdb.tourOffered = true end   -- A character that has taken the new tour is not offered it
   self:CloseOffer()
   self.frame:Show()
   self:Go(1)
@@ -561,7 +563,7 @@ Panoply:On("PLAYER_REGEN_ENABLED", function() if Tour.pending then Tour.pending 
 Panoply:On("PLAYER_REGEN_DISABLED", function() if Tour.active then Tour:Stop() Panoply:Print("Tour paused for combat. /panoply tour starts it again.") end end)
 
 -------------------------------------------------------------------------------
--- 0.9.5 phase 4L (spec 06 section 8): offered once, the first time a character opens Panoply Suite after the update that ships the new
+-- Offered once, the first time a character opens Panoply Suite after the update that ships the new
 -- window: "A lot has moved. Take the 1-minute tour?" with Skip. New saved keys (nothing renamed):
 --   PanoplySuiteDB.tourOfferOwed   true once this account updated from a version before Tour.OFFER_SINCE (noted at login)
 --   PanoplySuiteCharDB.tourOffered true once this character was offered it (or took the tour)
@@ -591,7 +593,7 @@ function Tour:OfferDue()
   local db, cdb = Panoply.db, Panoply.cdb
   if not (db and cdb) then return false end
   if not db.tourOfferOwed or cdb.tourOffered or not cdb.setupDone then return false end
-  -- only in the version that ships the new window (0.9.5.x): a character made in a later version is not told "A lot has moved"
+  -- only in the version that ships the new window: a character made in a later version is not told "A lot has moved"
   if (tostring(Panoply.version):match("^%d+%.%d+%.%d+") or "") ~= Tour.OFFER_SINCE then return false end
   if self.active or (C.InCombat and C.InCombat()) then return false end
   local Z, WN = Panoply.Wizard, Panoply.WhatsNew

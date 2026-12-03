@@ -390,7 +390,7 @@ local function installLine()
 end
 
 -- Words in an addon's folder name that mark one whose arrows, quest lines or
--- map pins can look like PanoplyGuide's (Questie, TomTom, other guides).
+-- map pins can look like PanoplyGuide's (quest add-ons, waypoint arrows, other guides). (PANOPLY SWAP rep-393)
 local SUSPECT = { "quest", "guide", "map", "tomtom", "arrow", "waypoint", "nav", "route" }
 
 local function suspect(name)

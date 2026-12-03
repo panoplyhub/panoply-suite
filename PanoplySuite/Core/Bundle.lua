@@ -2,14 +2,14 @@
 -- Original code for Panoply Suite (GPL-3.0-only). It loads the guide engine's files; it copies none of their code.
 -- Whose the guide engine is, its licence and Panoply Suite's changes to it: NOTICE.md and GuideEngine/PANOPLY-CHANGES.md.
 --
--- Why (0.9.5): the guide engine's release is many add-on folders, which the game's AddOns list showed as that many rows.
+-- Why: the guide engine's release is many add-on folders, which the game's AddOns list showed as that many rows.
 -- Panoply Suite's bundling tool puts those folders inside PanoplySuite/ (PanoplySuite/GuideEngine/<folder>/) and, for the
 -- nine languages, PanoplySuite_Languages/ (load on demand). Each Lua file of the engine is wrapped, on its first and
 -- last line only, in PanoplySuiteBundle.File(folder, path, function(...) ... end). Each wrapped function gets the
 -- environment below (B.env): its C_AddOns and CreateFrame are this file's, every other name is the game's own (reads
 -- and writes go to _G), so no local is added (Lua allows 200; UI/GuideFrame.lua has them all).
 --
--- 0.9.9.5 (Nov 25 2026): every name of the engine's own (folders, files, globals, frames, slash commands, saved
+-- Every name of the engine's own (folders, files, globals, frames, slash commands, saved
 -- data, hidden-message prefixes, text) is Panoply's now ("PanoplyGuide..."), so nothing a player or another add-on can
 -- see carries the engine's old name, and the engine's own add-on can be installed next to Panoply Suite: the two share
 -- no folder, no saved-data name and no global. There is no stand-in folder any more.
@@ -67,8 +67,8 @@ local function safely(fn, ...)
   return xpcall(function() return fn(unpack(args, 1, n)) end, errorHandler())
 end
 
--- Why it stays off: "era" (not WoW Forever), or nil (on). (Until 0.9.9.4 it also stayed off beside the engine's own add-on;
--- since 0.9.9.5 the two share no name, so both run.)
+-- Why it stays off: "era" (not WoW Forever), or nil (on). (Beside the engine's own add-on it runs too:
+-- the two share no name.)
 local function offReason()
   local toc = G.GetBuildInfo and select(4, G.GetBuildInfo())
   if type(toc) ~= "number" or toc < 16000 or toc >= 20000 then return "era" end
@@ -84,7 +84,7 @@ for i, n in ipairs(B.SAVED_OLD) do early[i] = rawget(G, n) end
 -- The globals of the NEW names as they stand when the last of PanoplySuite's files has run (Core/Bootstrap.lua calls
 -- B.Snapshot), just before the game reads the saved variables in. A table there then was made by the engine's own files as
 -- they loaded (a setting read at load time makes an empty one: PanoplyGuide/Core/Init.lua DB()), not read from the saved
--- file. Review fix (0.9.9.5): without this, the account table of a player coming from 0.9.9.4 was never moved, because the
+-- file. Without this, the account table of a player coming from 0.9.9.4 was never moved, because the
 -- engine had already made an empty one under the new name, and the game then saved the empty one.
 local made = {}
 function B.Snapshot()
@@ -175,7 +175,7 @@ end
 
 -- The engine's files register short command words next to their long one. The short words are also the words of the
 -- engine's own add-on when a player has it installed beside Panoply Suite, and the game gives a word two add-ons both
--- register to either of them. So only the words that start with B.COMMAND_WORD stay registered (0.9.9.5).
+-- register to either of them. So only the words that start with B.COMMAND_WORD stay registered.
 B.COMMANDS = { "PANOPLYGUIDE", "PANOPLYGUIDEREC" }
 B.COMMAND_WORD = "/panoplyguide"
 function B.OwnCommands()
@@ -316,7 +316,7 @@ function B.OnStart(fn)
   if started then safely(fn) else afterStart[#afterStart + 1] = fn end
 end
 
--- 0.9.6.1 hotfix (Nov 17 2026): the engine's install check (Core/Data.lua CheckInstall, at login) counts its Codex folder as
+-- The engine's install check (Core/Data.lua CheckInstall, at login) counts its Codex folder as
 -- required, and the release we bundle (Pieces.lua) has no Codex or QuestDB folder, so every complete install was told
 -- it was "mixed or incomplete". A required folder the bundled release does not have is not missing from this install: it is
 -- left out of the check's missing list. Every folder the release has, and every stale version, is still reported.
@@ -325,7 +325,7 @@ local function fitInstallCheck(core)
   local check = type(D) == "table" and D.CheckInstall
   if type(check) ~= "function" then return end
   D.CheckInstall = function(...)
-    -- 0.9.9.1: the engine's 0.4.2.1 check returns a fourth value (how many Nav_R folders of 0.4.2 are still in the AddOns
+    -- The engine's 0.4.2.1 check returns a fourth value (how many Nav_R folders of 0.4.2 are still in the AddOns
     -- list, which its login code compares with 0); the wrapper hands every value on, not just the first three
     local missing, stale, retired, regions = check(...)
     if type(missing) ~= "table" then return missing, stale, retired, regions end
@@ -477,10 +477,10 @@ B.C_AddOns = setmetatable(V, { __index = function(_, k) return realAddOns and re
 local own = setmetatable({ C_AddOns = B.C_AddOns, CreateFrame = B.CreateFrame }, { __index = G })
 B.env = setmetatable({}, { __index = own, __newindex = G })
 
--- 0.9.6 phase I: the game builds what some of its functions return (C_Map.GetPlayerMapPosition's and GetWorldPosFromMapPos's
+-- The game builds what some of its functions return (C_Map.GetPlayerMapPosition's and GetWorldPosFromMapPos's
 -- Vector2D, a colour, an item location) from a mixin it looks up BY NAME in the calling code's own environment, read raw: the
 -- lookup does not follow __index. In the environment above every global is reached through __index, so in the engine's files
--- those functions failed with "unable to find mixin or metatable (Vector2DMixin)" (our WoW Forever error log, Nov 16-17 2026,
+-- those functions failed with "unable to find mixin or metatable (Vector2DMixin)" (seen in a WoW Forever error log,
 -- 19 times at the engine's Core/Compat.lua:826 and :880). One of them was the login's guide pick: a fresh character got no guide
 -- ("No guide here yet"). So the game's mixins are put in the environment itself, the same tables (read only: the engine's files
 -- assign no global named ...Mixin), once now (the game's own are all defined before any add-on loads) and again at Start for a
@@ -498,7 +498,7 @@ end
 B.ShareMixins()
 
 -------------------------------------------------------------------------------
--- Panoply Suite's ADDON_LOADED. Core/Migrate.lua's handler (the first one Panoply Suite registers) calls Start too, so
+-- Panoply Suite's ADDON_LOADED. Core/Init.lua's handler (the first one Panoply Suite registers) calls Start too, so
 -- the engine is up before any of Panoply Suite's own handlers, whatever order the game sends the event to frames in.
 -------------------------------------------------------------------------------
 local ev = realCreateFrame("Frame")

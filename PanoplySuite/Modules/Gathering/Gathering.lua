@@ -1,4 +1,4 @@
--- Gathering module (SPEC 19.5): remembers every herb, ore vein, fishing pool and treasure chest
+-- Gathering module: remembers every herb, ore vein, fishing pool and treasure chest
 -- you gather (zone, x, y, type), shows them on the world map and minimap, shares them with your
 -- partner, and on Classic Era starts with a database of known spawn points
 -- (Data/Gathering/Nodes.lua). Profession "Mine X" steps point the arrow at the nearest node.
@@ -11,10 +11,10 @@ local Gat = Panoply.Modules:Register({
     gatherNodes = {}, gatherShow = { herb = true, ore = true, fish = true, chest = true },
     gatherWorldMap = true, gatherMinimap = true, gatherMinimapYards = 250, gatherEdgeFade = true,
     gatherSkillFilter = false, gatherShare = true, gatherDatabase = true,
-    -- 0.7.3.7 ("Fix every size slider"): size and opacity of the spots on each map (Panoply.Look); 100% = 14 px on the world map, 8 px on the minimap
+    -- Size and opacity of the spots on each map (Panoply.Look); 100% = 14 px on the world map, 8 px on the minimap
     gatherWmSize = 1, gatherWmAlpha = 1, gatherMmSize = 1, gatherMmAlpha = 1,
-    gatherFadeNear = true, gatherFadeYards = 60,   -- 0.5.7: pins fade as you get close (the game's tracking dot shows)
-    gatherRings = true,   -- 0.6.0: hollow rings on the minimap so the game's gold tracking dot shows
+    gatherFadeNear = true, gatherFadeYards = 60,   -- pins fade as you get close (the game's tracking dot shows)
+    gatherRings = true,   -- hollow rings on the minimap so the game's gold tracking dot shows
   },
 })
 Panoply.Gathering = Gat
@@ -218,7 +218,7 @@ function Gat:NewPin(parent)
   p:SetSize(14, 14)
   local t = p:CreateTexture(nil, "OVERLAY"); t:SetAllPoints(p)
   p.tex = t
-  -- 0.6.2 (pins disappear into tan and brown terrain): a solid dark disc behind every node icon,
+  -- Pins disappear into tan and brown terrain: a solid dark disc behind every node icon,
   -- 3 px wider, so the icon reads on any map colour (no glow: a flat disc)
   local back = p:CreateTexture(nil, "BACKGROUND")
   back:SetTexture(Skin.TEX.CircleMask)
@@ -248,14 +248,14 @@ local function setPin(p, n, map, size, where)
   end
   -- skin v3: our node pin in Panoply Suite icon style; the game's herb / ore / chest icon in WoW style
   Skin.SetPin(p.tex, "Node", Gat.ICON[n[1]] or "NodeHerb")
-  -- Step 2 D: "Colour" of the gathering spots on this map: one colour for every spot (the art goes grey and takes it), or By type as before
+  -- "Colour" of the gathering spots on this map: one colour for every spot (the art goes grey and takes it), or By type as before
   Panoply.Look.Tint(p.tex, Panoply.Look.RGB("gather", where or "wm"))
   if p.back then p.back:Show() end
   p:SetSize(size, size)
   p:SetAlpha(pinAlpha(n, where or "wm"))
 end
 
--- 0.6.0: on the minimap a herb or ore node inside the visible radius is drawn as a thin hollow
+-- On the minimap a herb or ore node inside the visible radius is drawn as a thin hollow
 -- brass ring when the matching game tracker is on (Find Herbs / Find Minerals), or always when
 -- the tracker can't be read. The ring's clear centre (about 15 px at 18 px drawn) is wider than
 -- the game's gold blip, so the dot shows inside it: ring with a dot = the node is up; empty
@@ -275,7 +275,7 @@ local function setRing(p, n, map)
   t:SetTexture(Skin.TEX.GatherRing)
   if t.SetTexCoord then t:SetTexCoord(0, 1, 0, 1) end
   if t.SetDesaturated then t:SetDesaturated(false) end
-  local c = Panoply.Look.RGB("gather", "mm") or Skin.colors.gatherRing or Skin.colors.trim    -- Step 2 D: the ring takes the minimap colour too
+  local c = Panoply.Look.RGB("gather", "mm") or Skin.colors.gatherRing or Skin.colors.trim    -- the ring takes the minimap colour too
   if t.SetVertexColor then t:SetVertexColor(c[1], c[2], c[3], 1) end
   t.panoplyLookTint = nil
   t.panoplyJ = true   -- a later Skin pin call resets the tint
@@ -286,7 +286,7 @@ local function setRing(p, n, map)
 end
 Gat.SetRing = setRing
 
--- 0.5.7: pins fade as you walk up to the node, so the game's own gold Find Minerals / Find Herbs
+-- Pins fade as you walk up to the node, so the game's own gold Find Minerals / Find Herbs
 -- dot under the pin can be read. Fully opaque from `far` yards (Settings > Gathering > Fade
 -- distance, default 60), easing down to FADE_MIN at FADE_NEAR yards or closer.
 Gat.FADE_NEAR, Gat.FADE_MIN = 15, 0.15
@@ -316,8 +316,8 @@ function Gat:WorldMapRefresh()
     self.wmLayer = CreateFrame("Frame", nil, canvas)
     self.wmLayer:SetAllPoints(canvas)
   end
-  local lvl = C.LiftOnWorldMap(self.wmLayer, "pins")   -- 0.6.1: above the explored map art (see Compat)
-  if C.FloorMapAlpha then C.FloorMapAlpha(self.wmLayer) C.HookMapAlpha() end   -- 0.6.2: never fade away
+  local lvl = C.LiftOnWorldMap(self.wmLayer, "pins")   -- above the explored map art (see Compat)
+  if C.FloorMapAlpha then C.FloorMapAlpha(self.wmLayer) C.HookMapAlpha() end   -- never fade away
   local map = C.WorldMapID()
   if not map then return 0 end
   local W, H = canvas:GetWidth() or 1000, canvas:GetHeight() or 667
@@ -339,7 +339,7 @@ function Gat:WorldMapRefresh()
   return #nodes
 end
 
--- 0.5.7: on the world map only the pins that sit under the player arrow fade (so the arrow
+-- On the world map only the pins that sit under the player arrow fade (so the arrow
 -- and the game's dot stay readable); every other pin is left as it is. Cheap: runs on the
 -- minimap tick while the map is open, over the pins already placed.
 Gat.WM_ARROW_PX = 16   -- about half the player arrow on the map canvas, in canvas pixels at scale 1
@@ -372,9 +372,9 @@ end
 
 -- Minimap: pins around the player; beyond the edge they sit on the rim (faded) up to the
 -- chosen distance. Updated a few times a second only while the minimap is visible.
--- 0.6.1 (minimap icons too large): plain pins about 8 px (MM_PIN_PX x the minimap size setting, 0.7.3.7:
+-- Minimap icons too large: plain pins about 8 px (MM_PIN_PX x the minimap size setting,
 -- Gathering spots > Minimap > Size), at most MM_CAP pins (closest first), and pins within Panoply.MM_CENTER_PX
--- of the centre fade out. The 0.6.0 in-range ring keeps its size (never smaller), so its clear
+-- of the centre fade out. The in-range ring keeps its size (never smaller), so its clear
 -- centre still frames the game's gold Find Minerals / Find Herbs dot.
 Gat.MM_PIN_PX = 8
 Gat.WM_PIN_PX = 14            -- the world map pin at 100%
@@ -412,7 +412,7 @@ function Gat:MinimapRefresh()
           local d = math.sqrt(sx * sx + sy * sy)
           if d <= maxY then
             local alpha = pinAlpha(n, "mm")
-            if d <= radius then alpha = alpha * Gat:FadeFor(d) end   -- 0.5.7: fade when close
+            if d <= radius then alpha = alpha * Gat:FadeFor(d) end   -- fade when close
             if d > radius then
               if not Panoply.db.gatherEdgeFade then alpha = 0 else
                 sx, sy = sx / d * radius, sy / d * radius
@@ -433,6 +433,7 @@ function Gat:MinimapRefresh()
             used = used + 1
             local p = self.mmPins[used]
             if not p then p = self:NewPin(mm); self.mmPins[used] = p end
+            Panoply.Trail.OverMiniTrail(p, mm)   -- (over the farm trail's dots)
             if c.d <= radius and self:WantsRing(c.n[1], tracking) then
               setRing(p, c.n, m); p:SetSize(ringPx, ringPx); rings = rings + 1
             else
@@ -485,7 +486,7 @@ Panoply.optionHooks.gatherMinimap = function(v) if Gat.driver then if v and Gat.
 for _, k in ipairs({ "gatherWorldMap", "gatherSkillFilter", "gatherDatabase", "gatherFadeNear", "gatherFadeYards", "gatherRings" }) do
   Panoply.optionHooks[k] = function() dbCache = {} Gat:WorldMapRefresh() Gat:MinimapRefresh() end
 end
--- 0.7.3.7: each map has its own size and opacity; a world map slider redraws the world map only, a minimap one the minimap only
+-- Each map has its own size and opacity; a world map slider redraws the world map only, a minimap one the minimap only
 for _, what in ipairs({ "size", "alpha", "colour" }) do
   Panoply.optionHooks[Panoply.Look.Key("gather", "wm", what)] = function() Gat:WorldMapRefresh() end
   Panoply.optionHooks[Panoply.Look.Key("gather", "mm", what)] = function() Gat:MinimapRefresh() end
@@ -553,12 +554,12 @@ Gat.options = {
   { type = "check", key = "gatherFadeNear", label = "Fade pins when close", tip = "As you walk up to a node its pin fades, so the game's own gold tracking dot underneath (Find Minerals / Find Herbs) is easy to see." },
   { type = "slider", key = "gatherFadeYards", label = "Fade distance", min = 30, max = 120, step = 5, fmt = "%d yards", tip = "Pins start fading this close to you and are almost see-through within 15 yards.", parent = "gatherFadeNear" },
   { type = "check", key = "gatherSkillFilter", label = "Only spots I have the skill for", tip = "Hides herbs and veins your Herbalism or Mining is too low to gather." },
-  -- 0.9.7 (WoW Forever only): the spawn list is for one game (Gat:DatabaseNodes); the row is drawn only where it does something. The saved key stays
+  -- WoW Forever only: the spawn list is for one game (Gat:DatabaseNodes); the row is drawn only where it does something. The saved key stays
   { type = "check", key = "gatherDatabase", label = "Use the known spawn spots", tip = "Start with every known herb, vein, pool and chest spawn point.",
     only = function() local D = Panoply.GatherData return not (D and D.flavor and D.flavor ~= C.Flavor()) end },
   { type = "check", key = "gatherShare", label = "Share finds with my partner", tip = "Nodes you gather are sent to your partner's Panoply Suite and theirs to you." },
 }
--- 0.7.3.7: Gathering spots have Size and Opacity for the world map and the minimap. Step 2 D: and a Colour for each, and on the minimap a
+-- Gathering spots have Size and Opacity for the world map and the minimap. And a Colour for each, and on the minimap a
 -- Style: Icon or Ring (the old "Show hollow rings so the game's tracking dot shows" switch, same saved key gatherRings). With Find Minerals
 -- or Find Herbs on, ore and herb spots inside the minimap are drawn as thin rings: a gold dot inside a ring means the node is there, an
 -- empty ring means it is not up right now.

@@ -1,5 +1,5 @@
--- Panoply Suite 0.9.5, phase 4A4 (docs/specs/page-redesigns-06-help.md sections 2.2 and 2.3; 06b section 1): the help registry and the
--- slash-command registry, both on Panoply.Help (spec 06 calls it Panoply.Help; item 8 renames the namespace). Original code for Panoply Suite.
+
+-- The help registry and the slash-command registry, both on Panoply.Help. Original code for Panoply Suite.
 --
 -- Help:Register(page, { subtitle = text or function, tips = { { key, title, body = text or function, lines = function, when = function } } })
 --   A page (its Catalog key, or "everywhere" for the tips that belong to no one page) registers its one-line subtitle and its tips here.
@@ -20,7 +20,7 @@ Help.commands = Help.commands or {}
 Help.cmdByKey = Help.cmdByKey or {}
 Help.seq = Help.seq or 0
 
--- the groups of the commands list, in order (spec 06 section 2.3)
+-- the groups of the commands list, in order
 Help.GROUPS = {
   { key = "open", label = "Open things" },
   { key = "guide", label = "Guide and arrow" },
@@ -188,7 +188,7 @@ function Help.AliasText(row)
   return "also " .. table.concat(a, ", ")
 end
 
--- What /panoply help prints, in order: the chat line of each command (as in 0.9.4, whether or not its module is on).
+-- What /panoply help prints, in order: the chat line of each command (whether or not its module is on).
 function Help:ChatLines()
   local list = {}
   for _, c in ipairs(self.commands) do if c.chat ~= false then list[#list + 1] = c end end

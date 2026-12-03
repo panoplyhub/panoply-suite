@@ -1,10 +1,10 @@
--- Bags module (SPEC 19.3): one combined bag window (B key and bag buttons open it), a combined
+-- Bags module: one combined bag window (B key and bag buttons open it), a combined
 -- bank window at the banker, search, sort, a bag-slot bar, gold, and offline viewing of your
 -- other characters on the realm. Quality glow and badges come from the Glow module.
 local ADDON, Panoply = ...
 local C, Skin = Panoply.Compat, Panoply.Skin
 local Store = Panoply.Inventory
-local Cats = Panoply.BagCats      -- 0.9.9.7: what each bag is for and its color (Modules/Bags/Categories.lua)
+local Cats = Panoply.BagCats      -- what each bag is for and its color (Modules/Bags/Categories.lua)
 local Bags = Panoply.Modules:Register({
   key = "bags", label = "Bags", icon = "Bags",
   desc = "All your bags in one window, a combined bank, search, sort and your other characters' items.",
@@ -13,8 +13,8 @@ local Bags = Panoply.Modules:Register({
 Panoply.Bags = Bags
 Bags.SLOT, Bags.GAP, Bags.PAD = 37, 4, 14
 Bags.HEAD, Bags.TOOL, Bags.FOOT = 58, 34, 40
-Bags.BUY = 30           -- 0.9.5 phase 16: the bank's "Buy a bag slot" / "Buy a bank tab" row
--- 0.9.9.7 ("see the outline of each bag"): with outlines on, each bag's slots are a block of their own with a line around it
+Bags.BUY = 30           -- the bank's "Buy a bag slot" / "Buy a bank tab" row
+-- With outlines on, each bag's slots are a block of their own with a line around it
 Bags.OUTLINE = 5        -- from the line to the slots, left, right and bottom
 Bags.CAPTION = 16       -- the least room for the bag's name above its slots (taller when the text is larger)
 Bags.GROUP_GAP = 8      -- between two bags' blocks
@@ -58,7 +58,7 @@ function Bags:Slots(kind, name)
           e.name = ii and ii.name
           -- safety rule: the slot picture is always the game's own icon for this item (container
           -- info, then the item's icon by ID); the game's "?" (134400) until it is known
-          -- (0.9.7 hotfix: the game's own "?" is not a picture; Bags:Fill paints the slot again when the game sends the item)
+          -- (the game's own "?" is not a picture; Bags:Fill paints the slot again when the game sends the item)
           if Panoply.Icons.IsUnknown(e.icon) then e.icon = C.ItemIcon(e.link or e.itemID) end
           -- junk only from the game's own quality 0 (and a vendor price)
           e.junk = e.quality == 0 and ii and (ii.sellPrice or 0) > 0
@@ -82,7 +82,7 @@ function Bags.Matches(e, text)
 end
 
 -------------------------------------------------------------------------------
--- 0.8.1: specialty bags (a bag family), shown apart in the combined window: each family's slots get its own tint and the bag bar
+-- Specialty bags (a bag family), shown apart in the combined window: each family's slots get its own tint and the bag bar
 -- names it. Family bits as the game reports them (C.BagFamily).
 -------------------------------------------------------------------------------
 Bags.FAMILIES = {
@@ -99,7 +99,44 @@ function Bags.Family(family)
   return { bit = family, name = "Special bag", color = { 0.70, 0.70, 0.70 } }
 end
 
--- 0.8.1 ("cannot unequip a bag"): take an equipped bag off, as the game's own bag bar does. The backpack cannot come off,
+-------------------------------------------------------------------------------
+-- One big bag where each bag's slots can be told apart: the combined view (bagSettings.layout "combined") is
+-- one grid; each bag's slots wear a colored line (the slot's own line, no glow), a specialty bag keeps its family's stronger wash.
+-- The line's color: the family's for a specialty bag, else the category's when slot colors are on and the bag is set for something,
+-- else this bag's own color below. That one is kept by the bag's place in the window (backpack, bag 1, ... / the bank, bank bag 1,
+-- ...), not by the bags shown, so hiding a bag never recolors the others. Eight colors that differ in lightness as well as hue, so
+-- two bags side by side still part in grey and for players who see red and green (or blue and yellow) poorly; none is a second gold,
+-- green or purple of the bag families or the category colors. The bag bar's chip under each bag is the second cue.
+-------------------------------------------------------------------------------
+Bags.BAG_COLORS = {
+  { 0.16, 0.64, 0.60 },   -- teal
+  { 0.62, 0.20, 0.40 },   -- wine
+  { 0.52, 0.82, 0.95 },   -- sky
+  { 0.22, 0.36, 0.78 },   -- dark blue
+  { 0.96, 0.64, 0.56 },   -- salmon
+  { 0.36, 0.39, 0.45 },   -- charcoal
+  { 0.82, 0.78, 0.92 },   -- lilac grey
+  { 0.88, 0.36, 0.20 },   -- vermillion
+}
+-- the bag's place among this window's bags (1 = the backpack, or the bank itself)
+function Bags.BagIndex(kind, bag)
+  for i, id in ipairs(kind == "bank" and C.BankIDs() or C.BagIDs()) do if id == bag then return i end end
+  return 1
+end
+-- The color that shows which bag a slot is in: in the block view the color of the bag's outline (what it is for), in the combined
+-- view the slot line's color (above). Also the bag bar's chip and the bank strip's chip.
+function Bags:BagColor(kind, bag, family, cat, layout)
+  if layout ~= "combined" then return Cats:Color(cat or "any") end
+  local fam = Bags.Family(family)
+  if fam then return fam.color end
+  if Cats.SlotColors() and cat and cat ~= "any" then return Cats:Color(cat) end
+  local list = Bags.BAG_COLORS
+  return list[(Bags.BagIndex(kind, bag) - 1) % #list + 1]
+end
+-- The toggle's picture on the toolbar: a big bag (the game's own icon, the first this client has)
+Skin.GAME_GLYPHS.BagLayout = Skin.GAME_GLYPHS.BagLayout or { "Interface\\Icons\\INV_Misc_Bag_13", "Interface\\Icons\\INV_Misc_Bag_10", "Interface\\Icons\\INV_Misc_Bag_08" }
+
+-- Take an equipped bag off, as the game's own bag bar does. The backpack cannot come off,
 -- a bag must be empty (the game's rule), and it goes into a free slot of another ordinary bag (a bag never goes into a quiver,
 -- a herb bag or the like). Our own buttons call the game's PickupBagFromSlot / PickupContainerItem: never in combat, never while
 -- a spell waits for its target. Returns true, or false and the reason the player is told.
@@ -128,7 +165,7 @@ function Bags:Unequip(bag)
   return false, "There is no free slot in your other bags to put it in."
 end
 
--- 0.8.1 ("cannot split stacks"): the client's split modifier (Shift) on a stack opens the game's own split box; the split is
+-- The client's split modifier (Shift) on a stack opens the game's own split box; the split is
 -- the game's SplitContainerItem (C.SplitSlot), so charges, locks and counts stay the client's. The game's container template
 -- opens the box itself when it knows the stack (Bags:Fill gives it the count it reads, button.count); this opens it for the plain
 -- buttons and whenever the template did not.
@@ -147,7 +184,7 @@ function Bags:OpenSplit(b)
   return false
 end
 
--- 0.8.1: whose bags (a list of the characters this account's bags know, the one you play marked)
+-- Whose bags (a list of the characters this account's bags know, the one you play marked)
 function Bags:CharacterMenu(kind)
   local w = self:Create(kind)
   local _, me = Store:Me()
@@ -173,8 +210,8 @@ end
 -- tooltips behave exactly like the default bags); offline slots are plain look-only buttons.
 -------------------------------------------------------------------------------
 local nButtons = 0
--- 0.6.0 (taint fix, a tester: "blocked from an action only available to the Blizzard UI" when she
--- clicked the item to enchant after Make): a live button belongs to ONE bag and ONE slot for
+-- Taint fix ("blocked from an action only available to the Blizzard UI" on a click on
+-- the item to enchant after Make): a live button belongs to ONE bag and ONE slot for
 -- its whole life. Its parent frame carries the bag (SetID) and the button the slot (SetID); both
 -- are kept by the game itself, so the template's own secure click reads clean values. Panoply Suite
 -- never writes bagID, never calls SetBagID, never re-parents a button to another bag.
@@ -202,7 +239,7 @@ function Bags:NewButton(parent, live, bag, slot)
   local icon = b:CreateTexture(nil, "ARTWORK")
   icon:SetPoint("TOPLEFT", b, "TOPLEFT", 2, -2); icon:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -2, 2)
   if icon.SetTexCoord then icon:SetTexCoord(0.07, 0.93, 0.07, 0.93) end
-  -- 0.5.3: the real item icon keeps its art but gets rounded corners to sit in the rounded slot
+  -- The real item icon keeps its art but gets rounded corners to sit in the rounded slot
   Skin.Mask(icon, Skin.TEX.RoundMaskSmall, b)
   local count = Skin.Text(b, 12, Skin.colors.text); count:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -3, 3)
   if count.SetJustifyH then count:SetJustifyH("RIGHT") end
@@ -217,7 +254,7 @@ function Bags:NewButton(parent, live, bag, slot)
       Bags:Refresh()
       return
     end
-    -- 0.8.1: the split modifier on a stack: the game's split box (the template opens it itself when it can)
+    -- The split modifier on a stack: the game's split box (the template opens it itself when it can)
     if button == "LeftButton" and self.panoplyLive and self.entry and C.SplitModifier() and (self.entry.count or 1) > 1 and not C.AltDown() then
       Bags:OpenSplit(self)
       return
@@ -228,7 +265,7 @@ function Bags:NewButton(parent, live, bag, slot)
     if not self.panoplyTemplate and self.panoplyLive and button == "RightButton" and self.entry and C.MerchantShown() then
       C.UseSlot(self.entry.bag, self.entry.slot)
     end
-    -- 0.5.9: click to pick up / click to drop on the plain fallback buttons too (the game's
+    -- Click to pick up / click to drop on the plain fallback buttons too (the game's
     -- template does this itself)
     if not self.panoplyTemplate and self.panoplyLive and button == "LeftButton" and self.entry and not C.AltDown() then
       C.PickupSlot(self.entry.bag, self.entry.slot)
@@ -260,14 +297,14 @@ end
 -------------------------------------------------------------------------------
 -- Drag and drop. Press, hold, drag an item and let go on another slot, a bag in the bar, the
 -- bank, the character window or an action bar.
--- 0.5.9.1 (tester: "drag is not live" in 0.5.9): 0.5.9 relied on the template's own drag
+-- The drag has to be live. An earlier build relied on the template's own drag
 -- scripts, but every ITEM_LOCK_CHANGED (fired the moment an item is picked up) redrew the window
 -- 0.1 s later by hiding, re-parenting and re-showing every slot button - including the one the
 -- mouse was dragging from. That ends the drag in the client, so the release reached no slot and
 -- the item stayed on the cursor. Now:
---   * 0.6.0: template buttons keep ALL of the game's own handlers (OnClick, OnDragStart,
+--   * Template buttons keep ALL of the game's own handlers (OnClick, OnDragStart,
 --     OnReceiveDrag): they are secure, so a drag or click while a spell waits for its target
---     (enchanting) is the game's own action. 0.5.9.1 replaced the drag handlers with ours, and
+--     (enchanting) is the game's own action. The drag handlers were then replaced with ours, and
 --     ours picked items up from add-on code: the game blocks that while a spell is targeting.
 --     We only add post-hooks (HookScript) that note when a drag starts and ends. Each button
 --     belongs to one bag and slot for good, so the game's code always acts on the slot shown.
@@ -280,7 +317,7 @@ end
 local function protectedNow(b) return C.InCombat() and b.IsProtected and b:IsProtected() and true or false end
 Bags.ProtectedNow = protectedNow
 
--- Forever launch (a tester, Nov 4 2026: the bag could not be used at all): Forever's
+-- Forever launch (the bag could not be used at all): Forever's
 -- ContainerFrameItemButtonTemplate is declared frameLevel="10" (Era's has no level), so a slot made
 -- from it sat at level 10 under our window (level 30): drawn behind the window's background and not
 -- clickable, while the window was sized for every slot. A slot is kept one level above its parent
@@ -352,7 +389,7 @@ end
 
 -- The game's container button template carries its own overlays that Blizzard's bag code hides
 -- on every update. Our window does not run that code, so we hide them ourselves, every update.
--- (0.5.1 bug: BattlepayItemTexture, the shop "new item" highlight, is visible by default in the
+-- (a bug once: BattlepayItemTexture, the shop "new item" highlight, is visible by default in the
 -- Classic template, so every slot - empty ones too - showed a glow in the real client.)
 Bags.TEMPLATE_PARTS = { "BattlepayItemTexture", "NewItemTexture", "flash", "IconBorder", "IconOverlay", "IconOverlay2",
   "JunkIcon", "UpgradeIcon", "searchOverlay", "ExtendedSlot", "ExtendedOverlay", "ExtendedOverlay2", "BagStaticTop",
@@ -395,21 +432,26 @@ end
 function Bags:Fill(b, e, text)
   b.entry = e
   if b.panoplyTemplate then Bags.Scrub(b) end
-  -- 0.8.1: the stack size the game's split code reads from the button (its own bag code sets it; ours is not run)
+  -- The stack size the game's split code reads from the button (its own bag code sets it; ours is not run)
   -- (never in combat: then the game's own click code stays untouched by add-on writes)
   if b.panoplyLive and not C.InCombat() then b.count = e.count or 0 end
-  -- 0.8.1: a specialty bag's slots wear its family's tint
-  -- 0.9.9.7: a bag set for something (Bags:Refresh gives the entry its bag's category and, with slot colors on, its color): the
+  -- A specialty bag's slots wear its family's tint
+  -- A bag set for something (Bags:Refresh gives the entry its bag's category and, with slot colors on, its color): the
   -- slot's line is that color and the slot is washed with a little of it; a specialty bag keeps its family's wash under the line
+  -- In the combined view (e.rim, from Bags:GroupLayout) the line wears the color of the slot's bag and an ordinary bag's
+  -- slot is only touched by it; a specialty bag keeps its family's wash
   local fam = Bags.Family(e.family)
   local cc = e.catColor
-  local tint = cc or (fam and fam.color) or nil
+  local rim = e.rim
+  local tint = rim or cc or (fam and fam.color) or nil
   b.panoplyFamily = fam and fam.name or nil
   b.panoplyCat = e.cat
+  b.panoplyRim = rim
   b.panoplyTint = tint or Skin.colors.slotLine
   if b.panoplyBG and b.panoplyBG.SetVertexColor then
     local c = Skin.colors.slotBottom
     if fam then b.panoplyBG:SetVertexColor(fam.color[1] * 0.45, fam.color[2] * 0.45, fam.color[3] * 0.45, 1)
+    elseif rim and c then b.panoplyBG:SetVertexColor(c[1] * 0.9 + rim[1] * 0.1, c[2] * 0.9 + rim[2] * 0.1, c[3] * 0.9 + rim[3] * 0.1, 1)
     elseif cc and c then b.panoplyBG:SetVertexColor(c[1] * 0.8 + cc[1] * 0.2, c[2] * 0.8 + cc[2] * 0.2, c[3] * 0.8 + cc[3] * 0.2, 1)
     elseif c then b.panoplyBG:SetVertexColor(c[1], c[2], c[3], 1) end
   end
@@ -431,7 +473,7 @@ function Bags:Fill(b, e, text)
   b.matched = match
   -- while searching, only matching items keep their glow and badges; the rest are dimmed
   if Panoply.Glow then
-    -- 0.8.4: this character's own live items are also offered to Upgrade Hints (never another character's saved bags)
+    -- This character's own live items are also offered to Upgrade Hints (never another character's saved bags)
     if match then Panoply.Glow:Apply(b, e.itemID and e.quality or nil, { quest = e.quest, questStart = e.questStart, junk = e.junk,
       item = b.panoplyLive and e.itemID and (e.link or e.itemID) or nil })
     else Panoply.Glow:Apply(b, nil) end
@@ -459,23 +501,23 @@ end
 function Bags:Create(kind)
   if self.windows[kind] then return self.windows[kind] end
   local name = kind == "bank" and "PanoplySuiteBank" or "PanoplySuiteBags"
--- 0.9.5 phase 4J (spec 02 section 1, theme pass): its own header icon (the bag or the bank, not the shared shield)
+-- Theme pass: its own header icon (the bag or the bank, not the shared shield)
   local w = Skin.Window(name, 440, 400, kind == "bank" and "Bank" or "Bags", "", "MEDIUM", kind == "bank" and "Bank" or "Bags")
   w.kind = kind
-  -- Nov 2026: a resize grip. A bag window is a grid of slots, so its width is "how many slots in a row" (the Bag columns /
+  -- A resize grip. A bag window is a grid of slots, so its width is "how many slots in a row" (the Bag columns /
   -- Bank columns setting, which is what is remembered) and its height follows the slots: when the grip is let go the window
   -- takes the nearest whole number of columns. Not in combat (the slots are the game's own protected buttons).
   Skin.Resizable(w, { combat = false, minW = 380, minH = 160, onSize = function(wd, _, done) if done then Bags:ColumnsFromWidth(kind, wd) end end })
   -- sit above the guide window when they overlap, and come forward when clicked
   if w.SetToplevel then w:SetToplevel(true) end
   if w.SetFrameLevel then w:SetFrameLevel(30) end
-  Panoply.Windows:OwnPlace(w)      -- 0.9.5: the bag windows keep their corners; opened from a page they still come in front of it
+  Panoply.Windows:OwnPlace(w)      -- the bag windows keep their corners; opened from a page they still come in front of it
   w.pool = { L = {}, V = {} }
   if kind == "bags" then w:ClearAllPoints(); w:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -60, 110)
   else w:ClearAllPoints(); w:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 60, -110) end
   local P = Bags.PAD
   -- Toolbar: whose bags, search, sort, bag bar, bank
-  -- 0.8.1: a list of characters (was: click through the names)
+  -- A list of characters (was: click through the names)
   local who
   who = Skin.Button(w, "", 120, 24, function() Skin.Menu(who, Bags:CharacterMenu(kind), { width = 200 }) end, "Whose items",
     "Pick a character from the list to look through their bags. Your other characters' items are what they had when you last logged them out.")
@@ -497,12 +539,23 @@ function Bags:Create(kind)
   w.sortBtn:SetIcon("Sort")
   w.barBtn = Skin.IconButton(w, "", 24, function() w.showBar = not w.showBar; Bags:Refresh(kind) end, "Bag slots", "Show your bags so you can hide one from this window or swap a bag.")
   w.barBtn:SetIcon("Bags")
-  -- 0.9.9.7 ("settings button on the bag itself takes you directly there"): the gear opens the Bags page of the main window
+  -- Each bag as its own block, or one bag (bagSettings.layout, the same for the bag and the bank window). Lit while the
+  -- window is one bag: a bar inside its bottom edge, as a chosen tab has (no glow).
+  w.layoutBtn = Skin.IconButton(w, "", 24, function() Bags:ToggleLayout() end, "Show as one bag")
+  w.layoutBtn:SetIcon("BagLayout")
+  local lit = w.layoutBtn:CreateTexture(nil, "OVERLAY")
+  Skin.Round(lit, 1, Skin.TEX.RFill)
+  lit:SetPoint("BOTTOMLEFT", w.layoutBtn, "BOTTOMLEFT", 4, 1); lit:SetPoint("BOTTOMRIGHT", w.layoutBtn, "BOTTOMRIGHT", -4, 1); lit:SetHeight(2)
+  lit:SetVertexColor(Skin.colors.accent[1], Skin.colors.accent[2], Skin.colors.accent[3], 1)
+  lit:Hide()
+  w.layoutBtn.lit = lit
+  -- The gear opens the Bags page of the main window
   w.gearBtn = Skin.IconButton(w, "Settings", 24, function() Bags:OpenSettings() end, "Bag settings",
     "Opens the Bags page: what each bag is for, the colors, the outlines and which windows are used.")
   w.gearBtn:SetPoint("TOPRIGHT", w, "TOPRIGHT", -P, -Bags.HEAD)
   w.barBtn:SetPoint("RIGHT", w.gearBtn, "LEFT", -6, 0)
-  w.sortBtn:SetPoint("RIGHT", w.barBtn, "LEFT", -6, 0)
+  w.layoutBtn:SetPoint("RIGHT", w.barBtn, "LEFT", -6, 0)
+  w.sortBtn:SetPoint("RIGHT", w.layoutBtn, "LEFT", -6, 0)
   if kind == "bags" then
     w.bankBtn = Skin.IconButton(w, "", 24, function() Bags:Toggle("bank") end, "Bank", "Open your bank as it was the last time you visited a banker (live when you are at one).")
     w.bankBtn:SetIcon("Bank")
@@ -522,14 +575,14 @@ function Bags:Create(kind)
   local ids = kind == "bank" and C.BankIDs() or C.BagIDs()
   for i, bag in ipairs(ids) do
     local bb = Skin.IconButton(w.bar, "", 28, function()
-        if C.CursorHasItem() then Bags:DropOnBag(bag) return end   -- 0.5.9: holding an item: put it in this bag
+        if C.CursorHasItem() then Bags:DropOnBag(bag) return end   -- holding an item: put it in this bag
         Bags:ToggleBag(kind, bag)
       end, "Bag " .. (i - (kind == "bank" and 1 or 0)),
       "Shown: click to hide its slots in the window. Drop an item here to put it in this bag.")
     bb.panoplyName = "Bag " .. (i - (kind == "bank" and 1 or 0))
     bb:SetScript("OnReceiveDrag", function() Bags:DropOnBag(bag) end)
-    -- 0.8.1: right-click takes the bag off; dragging it picks it up, as the game's own bag bar does (not the backpack, not the bank)
-    -- 0.9.5 phase 16: the bank's bag slots too, as the game's bank window does (only at a banker; Bags:Unequip says so)
+    -- Right-click takes the bag off; dragging it picks it up, as the game's own bag bar does (not the backpack, not the bank)
+    -- The bank's bag slots too, as the game's bank window does (only at a banker; Bags:Unequip says so)
     if (kind == "bags" and bag ~= 0) or (kind == "bank" and C.BankBagIndex(bag)) then
       if bb.RegisterForClicks then bb:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
       if bb.RegisterForDrag then bb:RegisterForDrag("LeftButton") end
@@ -547,9 +600,15 @@ function Bags:Create(kind)
     end
     bb:SetPoint("LEFT", w.bar, "LEFT", (i - 1) * 32, 0)
     bb.bag = bag
+    -- The bar is the legend: a chip under the bag in the color its slots wear in the window
+    bb.chip = bb:CreateTexture(nil, "ARTWORK")
+    bb.chip:SetTexture("Interface\\Buttons\\WHITE8X8")
+    bb.chip:SetHeight(3)
+    bb.chip:SetPoint("BOTTOMLEFT", bb, "BOTTOMLEFT", 5, 1); bb.chip:SetPoint("BOTTOMRIGHT", bb, "BOTTOMRIGHT", -5, 1)
+    bb.chip:Hide()
     w.barButtons[#w.barButtons + 1] = bb
   end
-  -- 0.9.5 phase 16 ("bank bag can't buy bag slots"): the game's bank window has a Purchase button with the next slot's price;
+  -- The game's bank window has a Purchase button with the next slot's price;
   -- ours is this row, shown at a banker while a bank bag slot is left to buy. The click opens the game's own confirm box.
   if kind == "bank" then
     w.buy = CreateFrame("Frame", nil, w); w.buy:SetHeight(Bags.BUY)
@@ -561,7 +620,7 @@ function Bags:Create(kind)
     w.buy.cost:SetPoint("LEFT", w.buy.btn, "RIGHT", 10, 0)
     w.buy:Hide()
   end
-  -- 0.6.1 safety net: every bag hidden -> say so in the empty grid, with one click to show them all
+  -- Safety net: every bag hidden -> say so in the empty grid, with one click to show them all
   w.allHidden = CreateFrame("Frame", nil, w.grid)
   w.allHidden:SetPoint("TOPLEFT", w.grid, "TOPLEFT", 0, 0)
   w.allHidden:SetSize(360, Bags.SLOT)
@@ -572,7 +631,7 @@ function Bags:Create(kind)
     "Show all", "Show the slots of every bag in this window again.")
   w.allHidden.show:SetPoint("LEFT", w.allHidden.text, "RIGHT", 10, 0)
   w.allHidden:Hide()
-  -- 0.9.9.7: the bank's strip (All, then one button per bank bag or tab) and the outlines' frames are made as they are needed
+  -- The bank's strip (All, then one button per bank bag or tab) and the outlines' frames are made as they are needed
   w.viewBar = CreateFrame("Frame", nil, w); w.viewBar:SetHeight(1); w.viewBar:Hide()
   w.viewButtons, w.outlines = {}, {}
   w:SetScript("OnHide", function() if Bags.keepBank then return end if kind == "bank" and Store.atBank then local B = _G.C_Bank local f = (B and B.CloseBankFrame) or _G.CloseBankFrame if f then pcall(f) end end end)
@@ -587,7 +646,7 @@ function Bags:ToggleBag(kind, bag)
   self:Refresh(kind)
 end
 
--- 0.6.1: clear every hidden bag of this window (the "Show all" button)
+-- Clear every hidden bag of this window (the "Show all" button)
 function Bags:ShowAllBags(kind)
   local h = Panoply.db.bagHidden
   if h then for k in pairs(h) do if k:sub(1, #kind) == kind and tonumber(k:sub(#kind + 1)) then h[k] = nil end end end
@@ -607,7 +666,8 @@ Bags.COLS = { bags = { "bagColumns", 6, 16 }, bank = { "bankColumns", 8, 20 } }
 function Bags:ColumnsFromWidth(kind, width)
   local c = Bags.COLS[kind]
   if not (c and Panoply.db) then return nil end
-  local cols = math.floor(((width or 0) - 2 * Bags.PAD - (Cats.Outlines() and 2 * Bags.OUTLINE or 0) + Bags.GAP) / (Bags.SLOT + Bags.GAP) + 0.5)
+  local blocks = Cats.Outlines() and Cats.Layout() ~= "combined"      -- one bag has no outline margin
+  local cols = math.floor(((width or 0) - 2 * Bags.PAD - (blocks and 2 * Bags.OUTLINE or 0) + Bags.GAP) / (Bags.SLOT + Bags.GAP) + 0.5)
   cols = math.max(c[2], math.min(c[3], cols))
   if Panoply.db[c[1]] ~= cols then Panoply:SetOption(c[1], cols) else self:Refresh(kind) end
   return cols
@@ -624,12 +684,44 @@ function Bags:NextCharacter(kind)
 end
 
 -------------------------------------------------------------------------------
--- 0.9.9.7 ("see the outline of each bag, different highlight colors to make it easier to know what is in each"; "a custom
--- screen for ... player bank"). Each bag's slots are one block with a rounded line around it in the color of what the bag is for,
+-- Each
+-- bag's slots are one block with a rounded line around it in the color of what the bag is for,
 -- and its name and category above the slots. The bank also has a strip under the toolbar: All, then one button per bank bag (or
 -- bank tab), so one of them can be looked at by itself. Outlines and colors are settings of the Bags page (Modules/Bags/Page.lua).
 -------------------------------------------------------------------------------
 function Bags:OpenSettings() return Cats:OpenPage() end
+
+-- The toolbar's toggle between the blocks and one bag. The setting is saved at once; the slots move in Bags:Refresh, and
+-- in a fight not before it ends (Bags:ViewLayout).
+function Bags:ToggleLayout()
+  return Cats.SetLayout(Cats.Layout() == "combined" and "blocks" or "combined")
+end
+-- The layout this window is drawn in now. The saved one; but in combat a window already drawn keeps the one it has: the slots are
+-- the game's own buttons and are not moved in a fight (Bags.layoutPending; PLAYER_REGEN_ENABLED draws the new one).
+function Bags:ViewLayout(w)
+  local want = Cats.Layout()
+  if w.panoplyLayout and w.panoplyLayout ~= want and C.InCombat() then
+    self.layoutPending = true
+    return w.panoplyLayout
+  end
+  return want
+end
+-- the toggle's look and words for the layout drawn
+function Bags:PaintLayoutButton(w, layout)
+  local b = w.layoutBtn
+  if not b then return end
+  local one = layout == "combined"
+  b:SetSelected(one)
+  if one then b.lit:Show() else b.lit:Hide() end
+  if one then
+    b.tip = "Show each bag as its own block"
+    b.tipBody = "The current view, with a line around each bag." .. (w.showBar and "" or " Open Bag slots to see which color is which bag.")
+  else
+    b.tip = "Show as one bag"
+    b.tipBody = "Every bag's slots in one grid, each bag highlighted so you can tell them apart."
+  end
+  b.panoplyLayout = layout
+end
 
 -- the short name of a bank bag in the strip ("Bank", "Bag 2", "Tab 3")
 function Bags.ViewLabel(bag)
@@ -647,7 +739,7 @@ function Bags:SetView(kind, bag)
 end
 
 -- The bank's strip for this width. Returns its height (0 when the bank has fewer than two bags with slots: nothing to pick).
-function Bags:LayoutViews(w, entries, width, mine)
+function Bags:LayoutViews(w, entries, width, mine, layout)
   if w.kind ~= "bank" then return 0 end
   local seen, list = {}, {}
   for _, e in ipairs(entries) do
@@ -675,7 +767,7 @@ function Bags:LayoutViews(w, entries, width, mine)
     if c then
       local fam = Bags.Family(c.family)
       local cat = mine and Cats:Of("bank", c.bag, c.family or 0) or Cats:DefaultFor("bank", c.bag, c.family or 0)
-      local col = Cats:Color(cat)
+      local col = self:BagColor("bank", c.bag, c.family, cat, layout)   -- the color the bag's slots wear in this view
       b.viewBag = c.bag
       b.label:SetText(Bags.ViewLabel(c.bag))
       b.tip = Cats:BagName("bank", c.bag) .. (fam and (" - " .. fam.name) or "")
@@ -705,11 +797,12 @@ end
 -- (e.catColor), which Bags:Fill draws. Another character's saved bags wear what their bags are by themselves (the choices are
 -- this character's).
 -- cap: the room above each block's slots (the caption's height, or just the line's margin when the names are left out)
-function Bags:GroupLayout(w, entries, cols, grouped, mine, cap)
+-- layout "combined": every entry is also told the color of its bag's line (e.rim, Bags:BagColor)
+function Bags:GroupLayout(w, entries, cols, grouped, mine, cap, layout)
   local S, Gp = Bags.SLOT, Bags.GAP
   local kind = w.kind
   local tinted = Cats.SlotColors()
-  local place, groups, cats = {}, {}, {}
+  local place, groups, cats, rims = {}, {}, {}, {}
   cap = cap or Bags.CAPTION
   local y, g = 0, nil
   for i, e in ipairs(entries) do
@@ -717,9 +810,11 @@ function Bags:GroupLayout(w, entries, cols, grouped, mine, cap)
     if not cat then
       cat = mine and Cats:Of(kind, e.bag, e.family or 0) or Cats:DefaultFor(kind, e.bag, e.family or 0)
       cats[e.bag] = cat
+      if layout == "combined" then rims[e.bag] = self:BagColor(kind, e.bag, e.family, cat, layout) end
     end
     e.cat = cat
     e.catColor = (tinted and cat ~= "any") and Cats:Color(cat) or nil
+    e.rim = rims[e.bag]
     if grouped then
       if not g or g.bag ~= e.bag then
         if g then y = y + g.h + Bags.GROUP_GAP end
@@ -763,7 +858,10 @@ end
 -- the window gets more columns than the setting (never more than the setting allows), and only when even that is too tall are
 -- the slots drawn as the one grid they always were. chrome: everything of the window that is not the grid.
 -- Returns grouped (true / false), the columns, and the room above each block's slots.
-function Bags:PickLayout(w, entries, cols, chrome)
+-- layout: the window's layout (Bags:ViewLayout). One bag is always the one grid, with or without outlines; outlines
+-- belong to the block view only. The fall-back to one grid below only fits this screen; the saved layout stays "blocks".
+function Bags:PickLayout(w, entries, cols, chrome, layout)
+  if (layout or Cats.Layout()) == "combined" then return false, cols, 0 end
   if not Cats.Outlines() then return false, cols, 0 end
   local full = self:CaptionHeight(w)
   local sw, sh = Panoply.Windows:ScreenSize()
@@ -825,6 +923,38 @@ function Bags:DrawOutlines(w, groups, gridW)
   for i = #groups + 1, #w.outlines do if w.outlines[i]:IsShown() then w.outlines[i]:Hide() end end
 end
 
+-- Holds a bag window wholly on the screen at its new size. It hangs from its corner (bags: 110 above the bottom right, bank: 110
+-- below the top left), and with many slots it is taller than the room that leaves, so the corner's offset gives way; a window that
+-- gets shorter again goes back to where it hung, unless the player dragged it meanwhile. Not in combat (the slots are the game's
+-- own protected buttons): it is done at the next refresh after the fight.
+function Bags:HoldOnScreen(w)
+  local Wn = Panoply.Windows
+  if not (w and Wn and Wn.KeepOn and w.GetNumPoints and w.GetPoint) then return end
+  if C.InCombat() then
+    -- only when it is off the screen now: the refresh after the fight then holds it
+    local l, t, ww, hh = Wn:Rect(w)
+    local sw, sh = Wn:ScreenSize()
+    if l and sw and (l < 0 or t > sh or l + ww > sw or t - hh < 0) then self.layoutPending = true end
+    return
+  end
+  local n = w.panoplyNudged
+  if n then
+    w.panoplyNudged = nil
+    if w:GetNumPoints() == 1 then
+      local p, _, _, x, y = w:GetPoint(1)
+      if p == n.p and x == n.x and y == n.y then
+        w:ClearAllPoints(); w:SetPoint(n.p, n.rel, n.rp, n.x0, n.y0)
+      end
+    end
+  end
+  if w:GetNumPoints() ~= 1 then return end
+  local p, rel, rp, x, y = w:GetPoint(1)
+  if Wn:KeepOn(w) then
+    local p2, _, _, x2, y2 = w:GetPoint(1)
+    w.panoplyNudged = { p = p2, x = x2, y = y2, rel = rel or UIParent, rp = rp or p, x0 = x, y0 = y }
+  end
+end
+
 function Bags:Refresh(kind)
   if not kind then for k in pairs(self.windows) do self:Refresh(k) end return end
   local w = self.windows[kind]
@@ -835,29 +965,32 @@ function Bags:Refresh(kind)
   w.live = live
   local cols = kind == "bank" and (Panoply.db.bankColumns or 14) or (Panoply.db.bagColumns or 10)
   local S, Gp, P = Bags.SLOT, Bags.GAP, Bags.PAD
-  -- 0.9.9.7: the bank's strip (one bank bag at a time), then each bag as a block of its own while outlines are on
+  -- The bank's strip (one bank bag at a time), then each bag as a block of its own while outlines are on
   local buy = kind == "bank" and self:BankBuyState(live) or nil
   local function widths(c, blocks)
     local gw = c * S + (c - 1) * Gp + (blocks and 2 * Bags.OUTLINE or 0)
     return gw, math.max(380, gw + P * 2)
   end
-  local gridW, winW = widths(cols, Cats.Outlines())
+  local layout = self:ViewLayout(w)     -- blocks or one bag
+  local gridW, winW = widths(cols, Cats.Outlines() and layout ~= "combined")
   local all = entries
-  local strip = self:LayoutViews(w, all, winW - 2 * P, name == me)
+  local strip = self:LayoutViews(w, all, winW - 2 * P, name == me, layout)
   if w.viewBag ~= nil then
     local keep = {}
     for _, e in ipairs(entries) do if e.bag == w.viewBag then keep[#keep + 1] = e end end
     entries = keep
   end
   local chrome = Bags.HEAD + Bags.TOOL + strip + 12 + (w.showBar and 36 or 0) + (buy and Bags.BUY + 4 or 0) + Bags.FOOT
-  local grouped, fitCols, cap = self:PickLayout(w, entries, cols, chrome)
+  local grouped, fitCols, cap = self:PickLayout(w, entries, cols, chrome, layout)
   if fitCols ~= cols or not grouped then
     cols = fitCols
     gridW, winW = widths(cols, grouped)
-    if strip > 0 then strip = self:LayoutViews(w, all, winW - 2 * P, name == me) end
+    if strip > 0 then strip = self:LayoutViews(w, all, winW - 2 * P, name == me, layout) end
   end
   w.cols, w.grouped = cols, grouped
-  local place, groups, gridH = self:GroupLayout(w, entries, cols, grouped, name == me, cap)
+  w.panoplyLayout = layout
+  self:PaintLayoutButton(w, layout)
+  local place, groups, gridH = self:GroupLayout(w, entries, cols, grouped, name == me, cap, layout)
   local top = Bags.HEAD + Bags.TOOL + strip
   if w.gridTop ~= top then
     -- the slots hang from the grid: in a fight it is not moved (the strip only changes with the bank's bags, at a banker)
@@ -871,9 +1004,9 @@ function Bags:Refresh(kind)
   local mode = live and "L" or "V"
   local pool = w.pool[mode]
   w.slots = w.slots or { L = {}, V = {} }
-  -- 0.5.9.1: buttons that stay in use are never hidden here (hiding the button a drag started
+  -- Buttons that stay in use are never hidden here (hiding the button a drag started
   -- from ends the drag); only the unused ones are hidden, and only what changed is touched.
-  -- 0.6.0: one button per bag slot, made once and never moved to another bag (see NewButton).
+  -- One button per bag slot, made once and never moved to another bag (see NewButton).
   local function hideUnused(list, keep)
     for _, b in ipairs(list) do if not (keep and keep[b]) and b:IsShown() and not protectedNow(b) then b:Hide() end end
   end
@@ -919,6 +1052,7 @@ function Bags:Refresh(kind)
   w.groups = groups
   local h = (w.gridTop or top) + gridH + 12 + (w.showBar and 36 or 0) + (buy and Bags.BUY + 4 or 0) + Bags.FOOT
   w:SetSize(winW, h)
+  self:HoldOnScreen(w)
   if w.buy then
     if buy then
       w.buy:ClearAllPoints()
@@ -957,12 +1091,26 @@ function Bags:Refresh(kind)
         if Skin.live then Skin.live[bb.icon] = nil end  -- the bag's own icon: an icon-style switch must not repaint it
         bb.icon:SetTexture(tex)
       end
-      -- 0.6.1: a hidden bag is dimmed and slashed but stays clickable (SetEnabledLook(false) ignored clicks)
-      -- 0.9.5 phase 16: a bank bag slot not bought yet is dimmed too, and says so (the game's own bank shows it locked)
+      -- A hidden bag is dimmed and slashed but stays clickable (SetEnabledLook(false) ignored clicks)
+      -- A bank bag slot not bought yet is dimmed too, and says so (the game's own bank shows it locked)
       local idx = kind == "bank" and C.BankBagIndex(bb.bag) or nil
       local locked = live and idx and buy ~= nil and buy.mode == "slot" and idx > buy.bought
       bb:SetDimmed(hidden or locked)
       local fam = Bags.Family(live and C.BagFamily(bb.bag) or nil)
+      -- The chip, in the color this bag's slots wear (none for a slot with no bag)
+      local size, family = Cats:Info(kind, bb.bag)
+      if not live then
+        local sv = Store:Char(name)[kind == "bank" and "bank" or "bags"]
+        size, family = (sv and sv[bb.bag] and sv[bb.bag].size) or 0, (sv and sv[bb.bag] and sv[bb.bag].family) or 0
+      end
+      if (size or 0) > 0 then
+        local cat = (name == me) and Cats:Of(kind, bb.bag, family or 0) or Cats:DefaultFor(kind, bb.bag, family or 0)
+        local col = self:BagColor(kind, bb.bag, family, cat, layout)
+        bb.chip:SetVertexColor(col[1], col[2], col[3], 1); bb.chip:Show()
+        bb.panoplyChip = col
+      else
+        bb.chip:Hide(); bb.panoplyChip = nil
+      end
       bb.tip = bb.panoplyName .. (fam and (" - " .. fam.name) or "") .. (locked and " (not bought yet)" or (hidden and " (hidden)" or ""))
       if locked then
         bb.tipBody = "This bank bag slot is not bought yet. Use Buy a bag slot below to buy the next one."
@@ -994,7 +1142,7 @@ function Bags:Refresh(kind)
 end
 
 -------------------------------------------------------------------------------
--- 0.9.5 phase 16: buying bank space, bag slots on Classic and bank tabs on Forever (2026-11-15, Forever parity)
+-- Buying bank space, bag slots on Classic and bank tabs on Forever (Forever parity)
 -------------------------------------------------------------------------------
 -- What the buy row shows: nil when there is nothing to buy here (not at a banker, a saved copy, everything bought, or a client without
 -- the API); else C.BankBuyInfo() (mode "slot" on Classic, "tab" on Forever) with afford worked out.
@@ -1080,11 +1228,11 @@ end
 
 -------------------------------------------------------------------------------
 -- Sorting: the game's own sort where the client has one (Forever); on Era our own sorter.
--- 0.7.2 ("sort bag needs to work WAY faster"): the old sorter made one swap, waited 0.15 s,
+-- The old sorter made one swap, waited 0.15 s,
 -- re-read every slot and made the next one: about 11 s for a full, messy set of bags on a fast
 -- connection, and when the server took longer than 0.15 s to answer it reached for an item the
 -- server still held and stopped half done (measured with tests/v072_bagsort_tests.lua's server stub
--- before the change; the numbers are in PROGRESS-build.md). Now each round plans the whole layout once and makes every swap it safely
+-- before the change). Now each round plans the whole layout once and makes every swap it safely
 -- can at once (each slot used once per round, never a slot the game shows as locked, never two
 -- stacks of the same item, which the game would merge instead of swap), then waits only until the
 -- server has released those slots and plans the next round. A round puts at least half of the
@@ -1109,9 +1257,9 @@ function Bags:Sort(kind)
   local w = self.windows[kind or "bags"]
   if w and not w.live then Panoply:Print("Only your own bags can be sorted, live.") return false end
   if C.InCombat() then Panoply:Print("Sorting waits until you leave combat.") return false end
-  -- 0.9.9.7: a sort or a tidy is still at work: a second press changes nothing
+  -- A sort or a tidy is still at work: a second press changes nothing
   if self.sorting or Cats:Working() then return false end
-  -- 0.9.9.7: a bag is set for something: every item goes to the bag for its kind first, then each group of bags is put in order
+  -- A bag is set for something: every item goes to the bag for its kind first, then each group of bags is put in order
   -- by itself (Cats:Tidy). The game's own sort is not used then: it does not know the player's categories.
   if Cats:InUse(kind or "bags") then return Cats:Tidy(kind or "bags") end
   if kind == "bank" then if C.SortBank() then return true end
@@ -1124,7 +1272,7 @@ function Bags:SortPlan(kind)
   local pos = {}
   for _, bag in ipairs(ids) do
     local _, family = C.pc(_G.C_Container and C_Container.GetContainerNumFreeSlots or _G.GetContainerNumFreeSlots, bag)
-    -- 0.9.9.7: Bags.sortBags (set by Cats:Tidy) keeps one round of sorting to the bags of one category
+    -- Bags.sortBags (set by Cats:Tidy) keeps one round of sorting to the bags of one category
     if (family or 0) == 0 and (not self.sortBags or self.sortBags[bag]) then
       for slot = 1, C.NumSlots(bag) do
         local i = C.SlotInfo(bag, slot)
@@ -1215,7 +1363,7 @@ function Bags:NextSwap(kind)
   return nil
 end
 
--- onDone(sorted, why, code) (0.9.9.7): told at the end in place of the BAGS_SORTED message and the chat line (Cats:Tidy sorts group
+-- onDone(sorted, why, code): told at the end in place of the BAGS_SORTED message and the chat line (Cats:Tidy sorts group
 -- by group); code is "full" when only moves that would merge two stacks of one item are left and no slot is free
 function Bags:StartSorter(kind, onDone)
   if self.sorting then return false end
@@ -1270,7 +1418,7 @@ end
 -------------------------------------------------------------------------------
 -- Opening with the B key and bag buttons
 -------------------------------------------------------------------------------
--- 0.6.0 (taint fix): Panoply Suite no longer replaces the game's bag functions (ToggleAllBags,
+-- Taint fix: Panoply Suite no longer replaces the game's bag functions (ToggleAllBags,
 -- OpenAllBags, ToggleBackpack, ...). Replacing them made every piece of the game's own code that
 -- calls them - the vendor, the bank, the mailbox, Esc, the B key, the bag bar - carry on as
 -- "add-on code", and what it left behind (the vendor's state, read by every bag and character
@@ -1305,8 +1453,8 @@ function Bags:FollowGame(how)
     if mine.toggle and shown == mine.before and Bags.took and Bags.active then Bags:Toggle("bags") end
   end)
 end
--- Nov 2026 ("equipping a bag from inventory must not close the bag window, so a player can equip 4 bags in a row"). When a bag
--- goes into or out of a bag slot the game closes that one bag's own frame (CloseBag for that bag). Our window is all the bags in one,
+
+-- When a bag goes into or out of a bag slot the game closes that one bag's own frame (CloseBag for that bag). Our window is all the bags in one,
 -- so one bag closing is not "close the window": a CloseBag on its own closes ours only when it is not part of a bag-slot change and
 -- the game then has no bag left open. CloseAllBags and CloseBackpack (Esc, the B key, the vendor leaving) still close it at once;
 -- they run CloseBag inside, and are heard right after it.
@@ -1405,7 +1553,7 @@ local function restoreDefaultBank()
   if bf.ClearAllPoints then bf:ClearAllPoints(); bf:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 16, -116) end
 end
 
--- 0.9.9.7: the Bags page's switches take effect at once. "Use the game's own windows" gives the bag frames back and closes
+-- The Bags page's switches take effect at once. "Use the game's own windows" gives the bag frames back and closes
 -- ours; turning it off takes them again. Panoply Suite's bank window off: the game's bank window is shown again (at a banker ours
 -- closes without closing the bank); on again at a banker: ours opens.
 function Bags:ApplyFrames()
@@ -1435,10 +1583,10 @@ function Bags:Disable()
   self:GiveBack()
   restoreDefaultBank()
   for _, w in pairs(self.windows) do w:Hide() end
-  if Panoply.GuildBank then Panoply.GuildBank:ApplyFrames() end   -- 0.9.9.7: the game's own guild bank window again
+  if Panoply.GuildBank then Panoply.GuildBank:ApplyFrames() end   -- the game's own guild bank window again
 end
 
--- 0.9.9.7: with Panoply Suite's bank window off (the Bags page) the game's own bank window is left as it is
+-- With Panoply Suite's bank window off (the Bags page) the game's own bank window is left as it is
 Bags:Listen("BANK_OPENED", function()
   if Cats.BankWindow() then hideDefaultBank(); Bags:Open("bank") end
   if not Cats.GameFrames() then Bags:Open("bags") end
@@ -1455,7 +1603,7 @@ function Bags:RefreshSoon()
   C.After(0.1, function()
     Bags.soon = false
     if not Bags.active then return end
-    -- 0.5.9.1: never redraw under a drag in progress; check again shortly (a drag ends with the
+    -- Never redraw under a drag in progress; check again shortly (a drag ends with the
     -- drop, OnDragStop, or when the cursor is empty)
     if Bags.dragging then
       if C.CursorHasItem() then Bags:RefreshSoon() return end
@@ -1467,7 +1615,7 @@ end
 Panoply:On("ITEM_LOCK_CHANGED", function() Bags:RefreshSoon() end)
 Panoply:On("GET_ITEM_INFO_RECEIVED", function() Bags:RefreshSoon() end)
 Panoply:On("BAG_UPDATE_DELAYED", function() Bags:RefreshSoon() end)
--- 0.9.5 phase 16: a bank bag slot bought (PLAYERBANKBAGSLOTS_CHANGED, Classic) or a bank tab (BANK_TABS_CHANGED, Forever), and the bag
+-- A bank bag slot bought (PLAYERBANKBAGSLOTS_CHANGED, Classic) or a bank tab (BANK_TABS_CHANGED, Forever), and the bag
 -- slot flags; each is skipped on a client that has no such event. The buy row, the price and the bag bar are drawn again.
 for _, ev in ipairs({ "PLAYERBANKBAGSLOTS_CHANGED", "BANK_TABS_CHANGED", "BANK_TAB_SETTINGS_UPDATED", "BAG_SLOT_FLAGS_UPDATED", "BANK_BAG_SLOT_FLAGS_UPDATED" }) do
   Panoply:On(ev, function() if Store.atBank and Store:Enabled() then Store:Touch() end Bags:RefreshSoon() end)

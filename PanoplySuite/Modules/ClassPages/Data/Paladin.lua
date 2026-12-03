@@ -1,5 +1,5 @@
--- Panoply Suite 0.8.4 class pages: the Paladin. Panoply Suite's own words; the game facts are Blizzard's.
--- "f" paragraphs are WoW Forever facts from logs/research/forever-class-pages-research.md (Blizzard's Paladin article S12, the
+-- Class pages: the Paladin. Panoply Suite's own words; the game facts are Blizzard's.
+-- "f" paragraphs are WoW Forever facts (Blizzard's Paladin article S12, the
 -- launch notes S14, the class comparison C2, the race table S1), read 8 Nov 2026 and NOT checked in the live game.
 -- Corrections that must stay: Judgement does not use up the Seal; Consecration and Blessing of Kings are trained, not talents;
 -- Salvation, Mass Salvation, Revoke, Blessing of Light and Twist of Light are gone (no Salvation macro, no seal-twisting advice);

@@ -1116,12 +1116,7 @@ L["When the step sets your home and you talk to its innkeeper, binds your Hearth
 L["Riding reminder"] = "Напоминание о верховой езде"
 L["At level 40 and 60, if you have not learned riding yet, says the cost in chat (with any Honored discount) and points the arrow at your race's riding trainer when you can afford it. Warlocks and Alliance Paladins are sent to their free-mount quest NPC instead. Once per tier per character."] = "На 40-м и 60-м уровне, если вы еще не изучили верховую езду, сообщает в чате ее стоимость (с учетом скидки за уважение) и направляет стрелку к учителю верховой езды вашей расы, когда у вас хватает денег. Чернокнижников и паладинов Альянса вместо этого направляет к NPC, выдающему задание на бесплатный транспорт. Один раз на каждую ступень для каждого персонажа."
 L["Hide the game's quest tracker"] = "Скрыть игровой список заданий"
-L["Hides the game's tracker on the right of the screen, with its quests, achievements and professions, as Questie can. Not with the gamepad interface."] = "Скрывает игровой список отслеживания в правой части экрана с заданиями, достижениями и профессиями, как это умеет Questie. Не работает с интерфейсом для геймпада."
--- PANOPLY CHANGE BEGIN (0.9.7 hotfix: no Questie text)
--- The text no longer names another add-on: the old line above is cleared and the reworded one used.
-L["Hides the game's tracker on the right of the screen, with its quests, achievements and professions, as Questie can. Not with the gamepad interface."] = nil
-L["Hides the game's tracker on the right of the screen, with its quests, achievements and professions, as some quest add-ons can. Not with the gamepad interface."] = "Скрывает игровой список отслеживания в правой части экрана с заданиями, достижениями и профессиями, как это умеют некоторые модификации для заданий. Не работает с интерфейсом для геймпада."
--- PANOPLY CHANGE END
+L["Hides the game's tracker on the right of the screen, with its quests, achievements and professions, as some quest add-ons can. Not with the gamepad interface."] = "Скрывает игровой список отслеживания в правой части экрана с заданиями, достижениями и профессиями, как это умеют некоторые модификации для заданий. Не работает с интерфейсом для геймпада." -- (PANOPLY SWAP ruru-a)
 L["Reset"] = "Сбросить"
 L["The item the current step uses, or a quest item it collects, glows in your bags (and in Baganator). An item a later step needs gets a lock, so you don't sell it."] = "Предмет, который использует текущий шаг, или собираемый предмет задания светится в сумках (и в Baganator). Предмет, нужный на одном из следующих шагов, получает замок, чтобы вы его не продали."
 L["Offer gear upgrades"] = "Предлагать улучшения экипировки"
@@ -2929,18 +2924,13 @@ L["No turn-in in this route"] = "На этом маршруте сдачи не�
 L["Select a guide to see its turn-in plan"] = "Выберите гайд, чтобы увидеть план сдачи"
 L["%s (optional)"] = "%s (необязательно)"
 
--- UI/QuestieTurnIns.lua
+-- UI/TrackerTurnIns.lua
 L["PanoplyGuide: %s"] = "PanoplyGuide: %s"
-L["Show planned turn-ins in Questie"] = "Показывать запланированные сдачи в Questie"
-L["Completed quests in Questie's tracker show their PanoplyGuide turn-in step. Earlier, skipped and unplanned hand-ins are flagged."] = "У выполненных заданий в трекере Questie показывается шаг сдачи из PanoplyGuide. Ранние, пропущенные и незапланированные сдачи отмечаются."
--- PANOPLY CHANGE BEGIN (0.9.7 hotfix: no Questie text)
--- The settings section no longer names the other add-on: the two old lines above are cleared and the reworded
--- section title, label and help used.
-L["Show planned turn-ins in Questie"] = nil
-L["Completed quests in Questie's tracker show their PanoplyGuide turn-in step. Earlier, skipped and unplanned hand-ins are flagged."] = nil
+L["Show planned turn-ins in its tracker"] = "Показывать запланированные сдачи в его трекере" -- (PANOPLY SWAP ruru-b)
+L["Completed quests in that add-on's tracker show their PanoplyGuide turn-in step. Earlier, skipped and unplanned hand-ins are flagged."] = "У выполненных заданий в трекере этой модификации показывается шаг сдачи из PanoplyGuide. Ранние, пропущенные и незапланированные сдачи отмечаются." -- (PANOPLY SWAP ruru-c)
+-- PANOPLY CHANGE BEGIN (0.9.7 hotfix: no other add-on named)
+-- The title of the settings section for that add-on's tracker (PanoplyGuide's own title named the add-on).
 L["Quest tracker add-on"] = "Модификация списка заданий"
-L["Show planned turn-ins in its tracker"] = "Показывать запланированные сдачи в его трекере"
-L["Completed quests in that add-on's tracker show their PanoplyGuide turn-in step. Earlier, skipped and unplanned hand-ins are flagged."] = "У выполненных заданий в трекере этой модификации показывается шаг сдачи из PanoplyGuide. Ранние, пропущенные и незапланированные сдачи отмечаются."
 -- PANOPLY CHANGE END
 
 -- Talents/Builds.lua

@@ -1,7 +1,7 @@
--- Panoply Suite trail (0.6.0 M4, SPEC 21.1 and 21.5; restyled in 0.6.2): the route drawn on the world map
+-- Panoply Suite trail: the route drawn on the world map
 -- and on the minimap. Own code and own art (the round CircleMask disc and Line widgets), no glow.
--- 0.6.2: every travel type has its own line, each in a strong colour over a dark ink outline so it
--- reads on any map colour (0.6.1's brass dots matched the ochre Classic map art and could not be seen):
+-- Every travel type has its own line, each in a strong colour over a dark ink outline so it
+-- reads on any map colour (brass dots matched the ochre Classic map art and could not be seen):
 --   * walking   moving "ant trail" dots (the only animated style)
 --   * flight    one solid line along the flight path (gryphon, wyvern, bat)
 --   * boat      long dashes
@@ -17,7 +17,7 @@
 -- Drawing only: nothing here is protected, clicks anything or acts for the player. Textures and lines
 -- are created only when a pool grows; per update the code only moves, colours and shows/hides them.
 -- Colours are skin tokens (Skin.colors.trail*) so a skin can restyle them.
--- Step 2 D (the Look of the map, Map page > gear): on each map the walking part has its own Size, Spacing, Opacity, Style (dots, dashes or
+-- The Look of the map, Map page > gear: on each map the walking part has its own Size, Spacing, Opacity, Style (dots, dashes or
 -- a line) and Colour (by travel type, or one colour for the whole trail; the dark outline stays). Flights, boats, zeppelins and trams keep
 -- their own shapes. Trail:WalkSetup builds the walking geometry for the world map, the minimap and the live preview alike.
 local ADDON, Panoply = ...
@@ -49,11 +49,21 @@ Trail.STYLE = {
   tram = { token = "trailTram", draw = "rail", label = "tram" },
 }
 
-Trail.MAP_MAX = 200            -- world map walking dots (SPEC 21.5)
+Trail.MAP_MAX = 200            -- world map walking dots
 Trail.LINE_MAX = 480           -- world map line pieces (flight, boat, zeppelin, tram cores)
 Trail.MINI_MAX = 40            -- minimap dots, the off-trail cue included
 Trail.MINI_LINE_MAX = 90       -- minimap line pieces
 Trail.MINI_HZ = 10             -- minimap updates a second
+-- The trail's minimap layer
+-- sits one level over the minimap (it was four, over every icon); our node, quest, place and favourite icons on the minimap sit two
+-- over it (Trail.OverMiniTrail), so the dots pass under them. Same layer, same dots: only the order changed.
+Trail.MINI_LEVEL = 1
+Trail.MINI_ICON_LEVEL = 2
+function Trail.OverMiniTrail(f, mm)
+  if not (f and f.SetFrameLevel and mm and mm.GetFrameLevel) then return end
+  local want = (mm:GetFrameLevel() or 1) + Trail.MINI_ICON_LEVEL
+  if not f.GetFrameLevel or f:GetFrameLevel() ~= want then f:SetFrameLevel(want) end
+end
 Trail.MAP_ANT_HZ = 12          -- world map ant-trail steps a second while the map is open
 Trail.MAP_WATCH = 0.2          -- s between cheap "did the map change or zoom?" checks while the map is open
 -- world map geometry in screen (UI) pixels; divided by the canvas scale so it keeps its size when zoomed
@@ -69,13 +79,13 @@ Trail.MARK_PX = 16             -- the next-stop marker (screen px)
 Trail.WALK_PIECES = { wm = 200, mm = 90 }   -- dashes / line pieces of the walking part: never more (the dots' caps are MAP_MAX and MINI_MAX)
 Trail.WALK_DRAW = { dots = "ants", dashes = "wdash", line = "solid" }
 Trail.DASH_K = 2.6             -- a walking dash is this many line thicknesses long (a boat's long dash is 16 px; a walking one about 9)
--- Nov 14 2026 (0.9.4 step 22): only the way AHEAD of the player is drawn. The player is followed along the walk: each update looks at the
+-- Only the way AHEAD of the player is drawn. The player is followed along the walk: each update looks at the
 -- stretch just ahead of where he last was (TRIM_AHEAD_YD of walk, and TRIM_BACK_YD behind it for a stutter), never back across a loop; a
 -- full search of the route is made only for a new route, another continent, a long jump, or after being off the walk (further than
 -- Route.OFF_TRAIL_YD from it). The dots and dashes behind the spot he is at are not drawn.
 Trail.TRIM_AHEAD_YD = 160
 Trail.TRIM_BACK_YD = 8
--- Nov 14 2026 (17-22 review, backlog 8): a player who walks back along the walk (8 to 60 yd) is followed: the spot the trail starts at moves
+-- A player who walks back along the walk (8 to 60 yd) is followed: the spot the trail starts at moves
 -- back to where he is, so no gap opens between him and the first dot. A step back smaller than STUTTER_BACK_YD is a stutter of the position
 -- and is ignored (the dots do not flicker). The nearest point is looked for only in the window (TRIM_BACK_YD behind the spot, TRIM_AHEAD_YD
 -- ahead), so a loop that comes back near its start never brings the dots far behind him back; further than Route.OFF_TRAIL_YD from the walk
@@ -84,7 +94,7 @@ Trail.STUTTER_BACK_YD = 1.5
 Trail.BACK_LOOKS = 12          -- at most this many looks in one update while he walks back (each reaches TRIM_BACK_YD further)
 
 local function opt(key) local db = Panoply.db return not (db and db[key] == false) end
--- 0.7.3.7 ("Fix every size slider"): the dots have their own size and opacity on each map
+-- The dots have their own size and opacity on each map
 -- (Trail dots in the Map page's gear): `where` is "wm" for the world map, "mm" for the minimap. The walking
 -- dots and the pale way-back dots are sized (25% to 300% of their normal size; the spacing grows with them so big dots
 -- never touch); the whole trail follows the opacity (10% to 100%).
@@ -182,12 +192,141 @@ function Trail:KindsInUse(segs)
 end
 
 function Trail:SetRoute(r)
-  if Panoply:PlayAlong() or Panoply:NoGuideHere() then r = nil end   -- 0.7.1: no trail while playing along (0.7.4.1: or in an area without a guide)
+  if Panoply:PlayAlong() or Panoply:NoGuideHere() then r = nil end   -- no trail while playing along (or in an area without a guide)
   self.route = r
   self.segs = self:Build(r)
   self.mapSig = nil
   self:UpdateDrivers()
   self:DrawMap()
+end
+
+-------------------------------------------------------------------------------
+-- The farm loop: the loop of a farm session drawn by THIS trail, closed and
+-- with no end: the stops in their stored order, joined, and the last joined back to the first. It is its own state (self.loop), apart
+-- from the travel route: SetRoute (PlayAlong, NoGuideHere, a new plan, no plan) never touches it, so it stays on the world map and the
+-- minimap until Stop farming (Planner.lua PL.HideLoop: Trail:ClearLoop). Drawn with the walking part's own look (the Map page's Size,
+-- Spacing, Opacity, Style and Colour); the ant dots crawl the stored direction. Never trimmed behind the player (a loop has no "behind")
+-- and it has no start or finish mark. While the player is on the loop's map the travel route steps aside (the loop is the trail there;
+-- the arrow's aim is on it, Planner.lua PL.Aim), and when he is further than Route.OFF_TRAIL_YD from it, the "back to the trail" dots
+-- point at its nearest point. Drawing only.
+-------------------------------------------------------------------------------
+-- key: anything that names this loop (a new key draws anew); map: the loop's uiMapID; points: { { x, y } } 0..1 in that map, in the
+-- stored order; areaYd: the radius in yards of each stop's area
+-- (FarmFinder/Loop.lua CLUSTER_YARDS, the spawn points within it make the stop; the same circles as the Farm page), nil
+-- for none. Returns true when the loop could be placed in world yards.
+-- opts (nil: a loop of our data, closed, as before): { closed = bool, pieceEnds = { [i] = true } (the last point of each piece but
+-- the last: the gap after it is never drawn), radii = { yd } (each point's own area), noLine = true (spots only: an area, a spawn map) }
+function Trail:SetLoop(key, map, points, areaYd, opts)
+  if self.loop and self.loop.key == key and self.loop.areaYd == areaYd then return true end
+  local R = Panoply.Route
+  local noLine = opts and opts.noLine or false
+  if not (R and R.ToWorld and map and type(points) == "table" and #points >= (noLine and 1 or 2)) then self:ClearLoop() return false end
+  local closed = (not opts) or opts.closed == true
+  local ends = opts and opts.pieceEnds or {}
+  local segs, s, cont, centers = {}, nil, nil, {}
+  for i, p in ipairs(points) do
+    local c, wx, wy = R:ToWorld(map, p[1], p[2])
+    if not c then self:ClearLoop() return false end
+    cont = cont or c
+    if c ~= cont then self:ClearLoop() return false end
+    centers[i] = { wx, wy }
+    if not s then s = newSeg(c, "walk", 0) segs[#segs + 1] = s end
+    addPt(s, wx, wy)
+    if ends[i] then s = nil end
+  end
+  if closed and #segs == 1 then
+    local _, wx, wy = R:ToWorld(map, points[1][1], points[1][2])   -- closed: back to the first stop
+    addPt(segs[1], wx, wy)
+    if #segs[1].x < 3 then self:ClearLoop() return false end
+  end
+  local keep = {}
+  if not noLine then
+    for _, q in ipairs(segs) do if #q.x >= 2 then q.loop = closed or nil keep[#keep + 1] = q end end
+    if #keep == 0 then self:ClearLoop() return false end
+  end
+  self.loop = { key = key, map = map, seg = keep[1], segs = keep, cont = cont, centers = centers,
+    areaYd = (tonumber(areaYd) or 0) > 0 and areaYd or nil, radii = opts and opts.radii or nil, noLine = noLine or nil,
+    closed = closed }
+  self.mapSig = nil
+  self:UpdateDrivers()
+  self:DrawMap()
+  return true
+end
+function Trail:ClearLoop()
+  if not self.loop then return end
+  self.loop = nil
+  self.mapSig = nil
+  self:UpdateDrivers()
+  self:DrawMap()
+end
+function Trail:Loop() return self.loop end
+
+-- The farm loop's areas on the world map: one circle per stop, areaYd around it, at its true size and place on
+-- the map shown (yards turned into map pixels the way the loop's own points are), tinted like the walking part, faint, drawn under the
+-- dots on this trail's own layer (not Pins; no second trail). layer nil: hide them. -> how many are shown
+-- The fill 0.30 -> 0.45 and an outline (Skin.TEX.GatherRing, the hollow ring) in the same colour, both still under the dots on this layer.
+Trail.AREA_ALPHA = 0.45
+Trail.AREA_LINE_ALPHA = 0.95
+function Trail:DrawLoopAreas(layer, rc, W, H)
+  local pool = self.loopAreaTex or {}
+  self.loopAreaTex = pool
+  local lines = self.loopAreaLine or {}
+  self.loopAreaLine = lines
+  local L, n = self.loop, 0
+  if layer and L and (L.areaYd or L.radii) and rc and L.cont == rc[1] then
+    local kx, ky = W / (rc[4] - rc[5]), H / (rc[2] - rc[3])
+    local r, g, b = col("walk", "wm")
+    for i, c in ipairs(L.centers or {}) do
+      local x, y = (rc[4] - c[2]) * kx, (rc[2] - c[1]) * ky
+      local ryd = (L.radii and L.radii[i]) or L.areaYd or 0
+      local rx, ry = ryd * kx, ryd * ky
+      if x + rx >= 0 and x - rx <= W and y + ry >= 0 and y - ry <= H then
+        n = n + 1
+        local t = pool[n]
+        if not t then t = layer:CreateTexture(nil, "BACKGROUND") pool[n] = t end
+        if t.SetParent and t.GetParent and t:GetParent() ~= layer then t:SetParent(layer) end
+        t:SetTexture(Skin.TEX.CircleMask)
+        t:SetVertexColor(r, g, b, self.AREA_ALPHA)
+        t:SetSize(2 * rx, 2 * ry)
+        t:ClearAllPoints() t:SetPoint("CENTER", layer, "TOPLEFT", x, -y)
+        t:Show()
+        local o = lines[n]
+        if not o then o = layer:CreateTexture(nil, "BACKGROUND", nil, 1) lines[n] = o end
+        if o.SetParent and o.GetParent and o:GetParent() ~= layer then o:SetParent(layer) end
+        o:SetTexture(Skin.TEX.GatherRing)
+        o:SetVertexColor(r, g, b, self.AREA_LINE_ALPHA)
+        o:SetSize(2 * rx, 2 * ry)
+        o:ClearAllPoints() o:SetPoint("CENTER", layer, "TOPLEFT", x, -y)
+        o:Show()
+      end
+    end
+  end
+  for i = n + 1, #pool do pool[i]:Hide() end
+  for i = n + 1, #lines do lines[i]:Hide() end
+  self.loopAreas = n
+  return n
+end
+-- once a second while farming (Planner.lua PL.Track): the player went onto or off the loop's map, so the travel route steps aside or back
+function Trail:LoopTick()
+  local on = self:OnLoopMap()
+  if on ~= self.loopOnMap then
+    self.loopOnMap = on
+    self.mapSig = nil
+    self:DrawMap()
+  end
+  return on
+end
+-- is the player on the loop's map (the travel route steps aside there)?
+function Trail:OnLoopMap()
+  local L = self.loop
+  if not L then return false end
+  local pm = C.GetPlayerPos()
+  return pm ~= nil and pm == L.map
+end
+-- the route this trail draws now: none while the player is on the farm loop's map
+function Trail:DrawnRoute()
+  if self.loop and self:OnLoopMap() then return nil end
+  return self.route
 end
 
 -------------------------------------------------------------------------------
@@ -374,7 +513,7 @@ local function span(pen, xs, ys, cum, i, d0, d1, piece)
   return i
 end
 
--- Nov 14 2026 (step 22): the stroker's state is in these upvalues and its three helpers are made once, so a Stroke call makes no closure and
+-- The stroker's state is in these upvalues and its three helpers are made once, so a Stroke call makes no closure and
 -- no table (the minimap strokes ten times a second). `from` (optional) is the distance along cum where drawing starts: the part of the
 -- walk behind the player is not drawn. Dots and dashes keep their place on the ground (their phase is along the whole walk).
 local sPen, sClip, sA, sC, sKind, sG, sTh0, sRec, sPieces, sDots
@@ -396,7 +535,7 @@ end
 function Trail:Stroke(pen, xs, ys, cum, kind, G, clip, a, phase, rec, from)
   local n = #xs
   if n < 2 then return 0, 0 end
-  -- Step 2 D: the walking part is drawn as the Style of its map says (G.walk: ants = dots, wdash = dashes, solid = a line); every other
+  -- The walking part is drawn as the Style of its map says (G.walk: ants = dots, wdash = dashes, solid = a line); every other
   -- kind keeps its own shape. Walking pieces are as thick as the dots are big (G.wline).
   local style = (kind == "walk" and G.walk) or (self.STYLE[kind] or self.STYLE.fly).draw
   sPen, sClip, sA, sKind, sG, sRec = pen, clip, a, kind, G, rec
@@ -506,7 +645,7 @@ function Trail:Stroke(pen, xs, ys, cum, kind, G, clip, a, phase, rec, from)
 end
 
 -- geometry table scaled from screen pixels to layer units
--- (Nov 14 2026, step 22: scaledInto fills a table the caller keeps, so the minimap's update makes no table of its own)
+-- (scaledInto fills a table the caller keeps, so the minimap's update makes no table of its own)
 local function scaledInto(g, src, u, extra)
   for k, v in pairs(src) do g[k] = v * u end
   if extra then for k, v in pairs(extra) do g[k] = v end end
@@ -621,9 +760,9 @@ function Trail:MapLayer(canvas)
     self.mapLayer:SetParent(canvas) self.mapLayer:ClearAllPoints() self.mapLayer:SetAllPoints(canvas)
   end
   self.antPen.maxD = self.MAP_MAX
-  self.antPen.maxL = self.WALK_PIECES.wm        -- Step 2 D: dashes and the line are pieces of their own, never more than this
+  self.antPen.maxL = self.WALK_PIECES.wm        -- dashes and the line are pieces of their own, never more than this
   self.mapLevel = C.LiftOnWorldMap(self.mapLayer, "trail")
-  -- 0.6.2: follow the map's fade only down to C.MAP_ALPHA_FLOOR (small Era map fading)
+  -- Follow the map's fade only down to C.MAP_ALPHA_FLOOR (small Era map fading)
   if C.FloorMapAlpha then C.FloorMapAlpha(self.mapLayer) C.HookMapAlpha() end
   if not self.mapLayer:IsShown() then self.mapLayer:Show() end
   return self.mapLayer
@@ -678,7 +817,7 @@ function Trail:DrawMarker(layer, x, y, u, kind)
   self.markShown = true
 end
 
--- 0.7.2 (M3): the route's start (a white ring) and finish (a gold bullseye), so both ends read on the map.
+-- The route's start (a white ring) and finish (a gold bullseye), so both ends read on the map.
 Trail.END_PX = 13
 function Trail:EndMarks(layer)
   local e = self.ends
@@ -722,7 +861,7 @@ function Trail:DrawEnd(layer, which, x, y, u)
   self.endsShown[which] = { x = x, y = y }
 end
 
--- (Nov 14 2026, step 22: `wc` is the distance along the walk in yards at each projected point, so the spot the player has reached along
+-- (`wc` is the distance along the walk in yards at each projected point, so the spot the player has reached along
 -- the walk is found on the projected line)
 local function project(s, rc, kx, ky, step)
   local top, left = rc[2], rc[4]
@@ -750,10 +889,12 @@ function Trail:DrawMap()
   local wm, canvas = C.WorldMap(), C.WorldMapCanvas()
   self.keyA, self.keyB = self:MapKey()
   local shown = wm and wm.IsShown and wm:IsShown()
-  if not (canvas and shown and self.route and opt("trailWorldMap") and opt("routeEnabled")) then
+  local route = self:DrawnRoute()                    -- none while the player is on the farm loop's map
+  if not (canvas and shown and (route or self.loop) and opt("trailWorldMap") and opt("routeEnabled")) then
     if self.mapPen then self.mapPen:Clear() self.antPen:Clear() end
     self:HideMarker()
     self:HideEnds()
+    self:DrawLoopAreas(nil)
     if self.card then self.card:Hide() end
     self.mapDots, self.mapLines, self.mapWalk = 0, 0, nil
     self.dbg = { why = not canvas and "no map canvas" or not shown and "map closed" or not self.route and "no route"
@@ -796,7 +937,7 @@ function Trail:DrawMap()
       local pc, wx, wy = Panoply.Route:ToWorld(pm, ppx, ppy)
       if pc == cont then pen.onPut((left - wy) * kx, -(top - wx) * ky) for _ = 1, 19 do pen.onPut((left - wy) * kx, -(top - wx) * ky) end end
     end
-    for si, s in ipairs(self.segs or {}) do
+    for si, s in ipairs(route and self.segs or {}) do
       local why
       if s.cont ~= cont then why = "on another continent"
       elseif not (s.maxX >= bottom and s.minX <= top and s.maxY >= right and s.minY <= left) then why = "does not cross this map" end
@@ -817,8 +958,20 @@ function Trail:DrawMap()
         end
       end
     end
+    -- The farm loop, closed and never trimmed, in the walking part's own look (its dots crawl the stored direction)
+    local Lp = self.loop
+    for _, s in ipairs(Lp and Lp.cont == cont and Lp.segs or {}) do
+      if s.maxX >= bottom and s.minX <= top and s.maxY >= right and s.minY <= left then
+        local xs, ys, cum, len, wc = project(s, rc, kx, ky, 1.2)
+        local info = { leg = 0, kind = "walk", style = self.STYLE.walk.draw, points = #xs, lengthPx = floor(len * sc + 0.5), loop = true }
+        dbg.legs[#dbg.legs + 1] = info
+        dbg.loop = dbg.loop or info
+        dbg.loopPieces = (dbg.loopPieces or 0) + 1
+        walks[#walks + 1] = { xs = xs, ys = ys, cum = cum, len = len, info = info, wc = wc, si = 0, cont = s.cont, loop = true }
+      end
+    end
     pen.onPut = nil
-    -- the walking part (Look of the map: Size, Spacing, Style): dots widen their spacing when the cap would be hit (0.7.3.7: tiny dots keep
+    -- the walking part (Look of the map: Size, Spacing, Style): dots widen their spacing when the cap would be hit (tiny dots keep
     -- a readable spacing instead of crowding into a line), dashes and the line never draw more pieces than their cap
     local wlen = 0
     for _, w in ipairs(walks) do wlen = wlen + w.len end
@@ -832,12 +985,13 @@ function Trail:DrawMap()
   pen:End()
   self.mapWalk = walks
   self.mapLines = pen.nl
+  dbg.areas = self:DrawLoopAreas(layer, rc, W, H)       -- the farm loop's areas, under its dots
   self:DrawMapAnts(0)
   dbg.dots, dbg.lines, dbg.full = self.mapDots, self.mapLines, (pen.full or ants.full) and true or nil
-  -- 0.7.2 (M3): start and finish of the route, on whichever map shows them
+  -- Start and finish of the route, on whichever map shows them
   self:HideEnds()
-  if rc then
-    local r = self.route
+  if rc and route then                               -- (the farm loop has no start and no finish)
+    local r = route
     local first = r.legs and r.legs[1]
     local ends = { { "start", first and first.from or r.from }, { "finish", r.to } }
     for _, e in ipairs(ends) do
@@ -850,7 +1004,7 @@ function Trail:DrawMap()
     dbg.ends = self.endsShown
   end
   -- the next stop, on whichever map shows it
-  if rc then
+  if rc and route then
     local c, wx, wy, _, kind = self:NextStop()
     if c == rc[1] then
       local x, y = (rc[4] - wy) * W / (rc[4] - rc[5]), (rc[2] - wx) * H / (rc[2] - rc[3])
@@ -876,7 +1030,9 @@ function Trail:DrawMapAnts(dt)
     if opt("trailAnimate") then self.mapDrift = ((self.mapDrift or 0) + (dt or 0) * self.DRIFT) % 1 else self.mapDrift = 0 end
     local phase = (G.period or G.gap) * (0.5 + self.mapDrift)
     for _, w in ipairs(self.mapWalk) do
-      local from, past = self:WalkFrom(w)             -- step 22: where on this walk the player is; a walk he has finished is not drawn
+      local from, past
+      if w.loop then from, past = nil, false          -- the loop is drawn whole, always
+      else from, past = self:WalkFrom(w) end          -- step 22: where on this walk the player is; a walk he has finished is not drawn
       if past then
         w.info.dots, w.info.pieces = 0, 0
       else
@@ -942,7 +1098,7 @@ end
 -- Route card on the world map (corner): the legs, the total, the legend, the off-trail line
 -------------------------------------------------------------------------------
 local function dur(s) return Panoply.Route.Duration(s or 0) end
--- a stop's name as the card writes it: the town without its zone; nil when it has none. Never "?" (0.9.4): the route box says
+-- a stop's name as the card writes it: the town without its zone; nil when it has none. Never "?": the route box says
 -- "Your route" for an end with no name, and a leg line says "the next stop".
 local function placeOrNil(v)
   local n = v and v.name
@@ -956,7 +1112,7 @@ function Trail:LegLine(l)
     local to = l.backFrom and "the target" or place(l.to)
     return "walk", ("Walk %sto %s%s"):format(l.backFrom and "back " or "", to, l.how == "road" and " by the road" or "")
   elseif l.kind == "fly" then
-    -- 0.7.2 (M3): say where you board; a flight over the target says why you walk back
+    -- Say where you board; a flight over the target says why you walk back
     return "fly", ("Take the flight at %s to %s%s"):format(place(l.from), place(l.to),
       l.overTarget and " (the flight passes over the target; you walk back)" or "")
   elseif l.kind == "ship" or l.kind == "zeppelin" then
@@ -972,7 +1128,10 @@ function Trail:LegLine(l)
 end
 
 Trail.STRAIGHT_NOTE = "Walking in straight lines: Follow roads is off (" .. Panoply:SettingsPath("routeRoads") .. ")."
-Trail.CARD_W = 300
+-- tests/nav_finish_tests.lua "Northshire to Stormwind City is one walk": 320, was 300. At 1.3x
+-- text a row had 166 px beside its time, and "Walk to Stormwind City" is 179 px: the line wrapped, and then
+-- (Skin.KeepWhole: place names never break mid-name) it read "Walk to" / "Stormwind City". 320 leaves 186 px.
+Trail.CARD_W = 320
 Trail.CARD_LEGS = 6
 Trail.SWATCH_W = 30
 Trail.CARD_G = { ink = 1.5, line = 3, dash = 9, gap = 5, zdash = 8, zgap = 3.5, zdot = 4, rail = 1.8, railSep = 4.4, tie = 6, tieW = 1.3, step = 1,
@@ -982,7 +1141,7 @@ function Trail:CardFrame(parent)
   if f then return f end
   f = CreateFrame("Frame", "PanoplySuiteRouteCard", parent)
   f:SetSize(self.CARD_W, 120)
-  -- 0.6.1: no strata of its own; the map's strata and a frame level above every map pin.
+  -- No strata of its own; the map's strata and a frame level above every map pin.
   Skin.Panel(f, 0.94, true, "S")
   f.title = Skin.Heading(f, 14, "")
   f.rule = f:CreateTexture(nil, "ARTWORK")
@@ -991,7 +1150,7 @@ function Trail:CardFrame(parent)
   f.total = Skin.Text(f, 12, Skin.colors.goldBright, nil, true)
   f.totalV = Skin.Text(f, 12, Skin.colors.goldBright, nil, true)
   f.off = Skin.Text(f, 11, Skin.colors.trailOff)
-  f.note = Skin.Text(f, 11, Skin.colors.inkSoft)   -- 0.7.4: "straight line because Follow roads is off"
+  f.note = Skin.Text(f, 11, Skin.colors.inkSoft)   -- "straight line because Follow roads is off"
   f.legend = {}
   f.swatch = self:NewPen(f, 40, 60, "wm")  -- the legend's samples, drawn by the same stroker as the map (and in the world map's colours)
   self.card = f
@@ -1032,7 +1191,7 @@ function Trail:Swatch(pen, kind, x, y)
 end
 
 function Trail:Card(wm)
-  local r = self.route
+  local r = self:DrawnRoute()
   local sc = wm and wm.ScrollContainer
   if not (r and sc) then if self.card then self.card:Hide() end return end
   local f = self:CardFrame(sc)
@@ -1051,7 +1210,7 @@ function Trail:Card(wm)
   y = y - SP.s
   local legs, n = r.legs or {}, 0
   local ink = self:Color("ink")
-  -- 0.9.6.2 launch fix: walks in a row that read the same are one row, a walk under 15 s is not listed (Trip.ShownLegs)
+  -- Launch fix: walks in a row that read the same are one row, a walk under 15 s is not listed (Trip.ShownLegs)
   local shown = Panoply.Trip.ShownLegs(legs, function(l) return select(2, self:LegLine(l)) end)
   for _, s in ipairs(shown) do
     if n >= self.CARD_LEGS then break end
@@ -1098,7 +1257,7 @@ function Trail:Card(wm)
   else
     f.off:Hide()
   end
-  -- 0.7.4: with "Follow roads and passes" off every walk is a straight line; say so once, so a trail across open
+  -- With "Follow roads and passes" off every walk is a straight line; say so once, so a trail across open
   -- hills is not mistaken for a wrong road
   local hasWalk = false
   for _, l in ipairs(legs) do if l.kind == "walk" then hasWalk = true break end end
@@ -1134,7 +1293,7 @@ function Trail:Card(wm)
     lx = lx + need + 14
     used = i
   end
-  -- 0.7.2 (M3): the two end marks
+  -- The two end marks
   local ink, white, gold = self:EndColors()
   for _, which in ipairs({ "start", "finish" }) do
     used = used + 1
@@ -1176,7 +1335,7 @@ function Trail:MiniLayer()
     self.miniLayer = CreateFrame("Frame", nil, mm)
     self.miniLayer:SetAllPoints(mm)
     self.miniLayer.panoplyLayoutSkip = true
-    if self.miniLayer.SetFrameLevel and mm.GetFrameLevel then self.miniLayer:SetFrameLevel((mm:GetFrameLevel() or 1) + 4) end
+    if self.miniLayer.SetFrameLevel and mm.GetFrameLevel then self.miniLayer:SetFrameLevel((mm:GetFrameLevel() or 1) + self.MINI_LEVEL) end
     self.miniAnts = self:NewPen(self.miniLayer, self.MINI_MAX, 0, "mm")
     self.miniPen = self:NewPen(self.miniLayer, 12, self.MINI_LINE_MAX, "mm")
     self.miniPool, self.miniLinePool = self.miniAnts.dots, self.miniPen.lines
@@ -1184,7 +1343,7 @@ function Trail:MiniLayer()
   return self.miniLayer
 end
 
-Trail.BEND_STEP_YD = 20        -- 0.7.3.1: road pieces near the player are cut this short so the bend is smooth
+Trail.BEND_STEP_YD = 20        -- road pieces near the player are cut this short so the bend is smooth
 
 -- The player against the walking lines on this continent: distance to the nearest one (yd), that walk
 -- segment, the nearest point on it and how far along the walk it lies (yd). Nil without a walk here.
@@ -1210,7 +1369,7 @@ function Trail:Anchor(cont, px, py)
 end
 
 -------------------------------------------------------------------------------
--- Where the player is on the walk (Nov 14 2026, 0.9.4 step 22: "Dots behind the player must disappear as they pass them")
+-- Where the player is on the walk
 -------------------------------------------------------------------------------
 -- Why they stayed: the route is made once from where the player stood, and the trail drew all of it until the next plan. Our own planner
 -- plans again only for a new step or after being off the walk for five seconds; the walk PanoplyGuide gives is the whole path from where its
@@ -1229,6 +1388,30 @@ local function edgeD2(xs, ys, i, px, py)
   end
   local qx, qy = ax + t * dx, ay + t * dy
   return (px - qx) * (px - qx) + (py - qy) * (py - qy), t
+end
+
+-- The player against the farm loop (world yards): distance to it, and the nearest point on it; nil when not on its continent
+function Trail:LoopNearest(cont, px, py)
+  local L = self.loop
+  if not (L and L.cont == cont) then return nil end
+  local best, bx, by
+  if L.noLine then
+    for _, c in ipairs(L.centers or {}) do
+      local d2 = (c[1] - px) ^ 2 + (c[2] - py) ^ 2
+      if not best or d2 < best then best, bx, by = d2, c[1], c[2] end
+    end
+  end
+  for _, s in ipairs(L.segs or {}) do
+    for i = 1, #s.x - 1 do
+      local d2, t = edgeD2(s.x, s.y, i, px, py)
+      if not best or d2 < best then
+        best = d2
+        bx, by = s.x[i] + (s.x[i + 1] - s.x[i]) * t, s.y[i] + (s.y[i + 1] - s.y[i]) * t
+      end
+    end
+  end
+  if not best then return nil end
+  return sqrt(best), bx, by
 end
 
 local function nextWalk(segs, si, cont)
@@ -1275,7 +1458,7 @@ function Trail:Locate(cont, px, py)
   local lock2 = lock * lock
   local found = false
   -- 1. just ahead of the last known spot: this walk from a little behind it, and the next walk when this one ends inside the window.
-  -- Walking back (17-22 review, backlog 8): when the nearest point in the window is behind the spot by more than a stutter, the spot moves
+  -- Walking back: when the nearest point in the window is behind the spot by more than a stutter, the spot moves
   -- there and the window is looked at again from it, so each look reaches TRIM_BACK_YD further back: he is followed to where he stands in
   -- this one call, and a player who stands still does not leave a gap (Locate answers from its cache until he moves). BACK_LOOKS bounds it.
   local looks = 0
@@ -1374,7 +1557,7 @@ function Trail:WalkFrom(w)
   return cum[k] + (cum[k + 1] - cum[k]) * t, false
 end
 
--- 0.7.3.1: walk segment s bent through the player (Route.NudgeWeight): a copy whose points near the player
+-- Walk segment s bent through the player (Route.NudgeWeight): a copy whose points near the player
 -- move by the player's offset (ox, oy) from the nearest point, which sits s0 yd along and is a point of its
 -- own, so the line runs through the player. cum keeps the distance along the unbent walk, so the dots stay
 -- put on the ground. Nil when nothing moves.
@@ -1437,10 +1620,10 @@ function Trail:Bend(s, d, s0, ox, oy)
 end
 
 -- One minimap update (called 10 times a second by the driver). Returns the number of dots shown.
--- Step 2 D: the walking part has its own Style, Size, Spacing and Colour on the minimap. The route is first cut into runs inside the
+-- The walking part has its own Style, Size, Spacing and Colour on the minimap. The route is first cut into runs inside the
 -- minimap's square (pass 1), so the walking length is known and Spacing can never ask for more dots or pieces than the caps allow
 -- (pass 2 strokes them). The runs are pooled: nothing is allocated once they have grown to the size the route needs.
--- Step 22 (Nov 14 2026): the walk starts where the player is on it (Trail:Locate): the walks he has finished and the part of this one behind
+-- The walk starts where the player is on it (Trail:Locate): the walks he has finished and the part of this one behind
 -- him are not cut into runs, so they are not drawn. Nothing in this update makes a table or a closure: the scratch lists, the geometry tables and
 -- the two clips are kept and filled again (tests/routedots_tests.lua counts the memory of 400 updates).
 local mPx, mPy, mCa, mSa, mK, mRpx = 0, 0, 1, 0, 1, 70
@@ -1465,11 +1648,13 @@ local function keepRun(kind, n)
   if kind == "walk" then mWalkLen = mWalkLen + (mCum[n] - mCum[1]) end
 end
 
+local NO_SEGS = {}   -- no farm loop on this continent: nothing to draw, and no table made for it
 function Trail:DrawMinimap(dt)
   local layer = self:MiniLayer()
   if not layer then return 0 end
   local ants, pen = self.miniAnts, self.miniPen
-  if not (self.route and opt("trailMinimap") and opt("routeEnabled")) or (C.InInstance and C.InInstance()) then
+  local route = self:DrawnRoute()                    -- none while the player is on the farm loop's map
+  if not ((route or self.loop) and opt("trailMinimap") and opt("routeEnabled")) or (C.InInstance and C.InInstance()) then
     ants:Clear() pen:Clear() self.miniDots, self.miniLines = 0, 0 self.offYd = nil
     return 0
   end
@@ -1490,10 +1675,16 @@ function Trail:DrawMinimap(dt)
   local a = alpha("mm")
   ants:Begin() pen:Begin()
   -- where the player stands against the walk (every update, so the bend keeps up with the player): far
-  -- off it, the off-trail cue; near it, the walk bends through the player (0.7.3.1, Route.NudgeWeight)
-  local d, ns, nx, ny, s0 = self:Locate(cont, px, py)
+  -- off it, the off-trail cue; near it, the walk bends through the player (Route.NudgeWeight)
+  local d, ns, nx, ny, s0
+  if route then d, ns, nx, ny, s0 = self:Locate(cont, px, py) end
   local taxi = C.OnTaxi()
   if d and d > Route.OFF_TRAIL_YD and not taxi then self.offYd, self.offX, self.offY = d, nx, ny else self.offYd = nil end
+  -- With no travel route drawn, the "back to the trail" dots point at the nearest point of the farm loop
+  if not d and self.loop and not taxi then
+    local ld, lx, ly = self:LoopNearest(cont, px, py)
+    if ld and ld > Route.OFF_TRAIL_YD then self.offYd, self.offX, self.offY = ld, lx, ly end
+  end
   self.bend = (d and not taxi and d > 0.01) and self:Bend(ns, d, s0, px - nx, py - ny) or nil
   local bend = self.bend
   local P = self.prog
@@ -1514,7 +1705,7 @@ function Trail:DrawMinimap(dt)
   if not runs then runs = {} self.runs = runs end
   mRuns, mNr, mWalkLen = runs, 0, 0
   local xs, ys, cum = mXs, mYs, mCum
-  local segs = self.segs
+  local segs = route and self.segs or nil
   for si = 1, segs and #segs or 0 do
     local s = segs[si]
     local passed, trimmed = false, false
@@ -1557,6 +1748,26 @@ function Trail:DrawMinimap(dt)
         end
       end
     end
+  end
+  -- The farm loop's pieces inside the minimap square, whole (never trimmed)
+  local Lp = self.loop
+  for _, ls in ipairs(Lp and Lp.cont == cont and Lp.segs or NO_SEGS) do   -- (one shared empty list: walking never makes a table)
+  if ls.maxX >= px - R and ls.minX <= px + R and ls.maxY >= py - R and ls.minY <= py + R then
+    local sx, sy, sc = ls.x, ls.y, ls.cum
+    local np = #sx
+    local n = 0
+    for i = 1, np - 1 do
+      local ax, ay, bx, by = sx[i], sy[i], sx[i + 1], sy[i + 1]
+      local hit = max(ax, bx) >= px - R and min(ax, bx) <= px + R and max(ay, by) >= py - R and min(ay, by) <= py + R
+      if hit then
+        if n == 0 then n = 1 xs[1], ys[1] = toLayerX(ax, ay), toLayerY(ax, ay) cum[1] = sc[i] * k end
+        n = n + 1
+        xs[n], ys[n] = toLayerX(bx, by), toLayerY(bx, by) cum[n] = sc[i + 1] * k
+      end
+      if (not hit or i == np - 1) and n >= 2 then keepRun("walk", n) n = 0
+      elseif not hit then n = 0 end
+    end
+  end
   end
   local nr, walkLen = mNr, mWalkLen
   -- the walking part: its geometry, from the minimap's Size, Spacing and Style
@@ -1642,7 +1853,7 @@ function Trail:OnUpdate(elapsed)
 end
 
 function Trail:UpdateDrivers()
-  local want = (self.route and opt("routeEnabled") and (opt("trailMinimap") or opt("trailWorldMap"))) or self.roadsDebug
+  local want = ((self.route or self.loop) and opt("routeEnabled") and (opt("trailMinimap") or opt("trailWorldMap"))) or self.roadsDebug
   local d = self:Driver()
   if want then d:Show() else
     d:Hide()
@@ -1652,7 +1863,7 @@ function Trail:UpdateDrivers()
 end
 
 -------------------------------------------------------------------------------
--- 0.7.4 (roads): the road overlay of /panoply mapdebug. Draws OUR road points and links over the open world map
+-- Roads: the road overlay of /panoply mapdebug. Draws OUR road points and links over the open world map
 -- (skin v3, no glow) with their ids, so a screenshot can be held against the real roads in the map art.
 -- Drawing only: the router does not read it, nothing is saved, /panoply mapdebug off (or a reload) removes it.
 -------------------------------------------------------------------------------
@@ -1912,13 +2123,13 @@ function Trail:MapDebugCommand(sub)
   if Panoply.db then Panoply.db.mapDebug = snap end
   local line = self:MapDebugLine(snap)
   Panoply:Print(line)
-  -- 0.7.4: the plain command also lays our road points over the map (drawing only; /panoply mapdebug off removes it)
+  -- The plain command also lays our road points over the map (drawing only; /panoply mapdebug off removes it)
   local info = self:SetRoadsDebug(true)
   if snap.open then Panoply:Print(self:RoadsDebugLine(info)) end
   return snap, line
 end
 
--- Step 2 D: a small sample for the live preview in the Look of the map. The walking part (the dots, dashes or line the map's Style says)
+-- A small sample for the live preview in the Look of the map. The walking part (the dots, dashes or line the map's Style says)
 -- and a flight leg after it, drawn by the SAME stroker, from the SAME geometry (Trail:WalkSetup) and the same size, spacing, opacity and
 -- colour the maps read, in a box of the map's true size (108 x 64 for the world map, a 56 px piece of the minimap).
 Trail.SAMPLE = {

@@ -1,5 +1,5 @@
--- Panoply Suite 0.8.4 class pages: the Shaman. Panoply Suite's own words; the game facts are Blizzard's.
--- "f" paragraphs are WoW Forever facts from logs/research/forever-class-pages-research.md (Blizzard's Shaman article S10, the
+-- Class pages: the Shaman. Panoply Suite's own words; the game facts are Blizzard's.
+-- "f" paragraphs are WoW Forever facts (Blizzard's Shaman article S10, the
 -- launch notes S14, the class comparison C6, the race table S1), read 8 Nov 2026 and NOT checked in the live game.
 -- Corrections that must stay: there is no Lava Burst (Call of Thunder replaces it); Totemic Call brings your totems
 -- to you and is not a targeted move; Riptide is a heal over time only; Shamans are on both factions.

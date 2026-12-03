@@ -113,14 +113,18 @@ function G:PlanFor(profName)
   local P = PR()
   local rank, max = P:CurrentSkill(profName)
   local S = Panoply.State
-  -- 0.9.5 (phase 4B): each profession has its own plan (Engine/ProfPlans.lua); the old global choice is where it starts
+  -- Each profession has its own plan (Engine/ProfPlans.lua); the old global choice is where it starts
   local strategy = (Panoply.ProfPlans and Panoply.ProfPlans:Strategy(profName)) or (Panoply.db and Panoply.db.profStrategy) or "cheapest"
   local spec = Panoply.cdb and Panoply.cdb.profSpec and Panoply.cdb.profSpec[profName] or ""
+  -- The profession's goal (a plan sent from the companion app keeps one: Engine/ProfPlans.lua PP:Goal) is where the
+  -- plan stops, so the guide's next step is the one that plan shows. Once the skill reaches it, the plan runs to 300 again.
+  local goal = Panoply.ProfPlans and Panoply.ProfPlans.Goal and Panoply.ProfPlans:Goal(profName)
+  local target = (goal and (not rank or goal > rank)) and goal or 300
   -- (and what you have: a plan from your skill starts with it, and its shopping list takes it off; G:StockSig)
-  local key = table.concat({ profName, rank or 0, max or 0, strategy, spec, S.level or 1, P:CurrentSkill("Mining") and 1 or 0, self:StockSig(profName) }, "|")
+  local key = table.concat({ profName, rank or 0, max or 0, strategy, spec, S.level or 1, P:CurrentSkill("Mining") and 1 or 0, self:StockSig(profName), target }, "|")
   local c = self.plans[profName]
   if c and c.key == key then return c.plan end
-  local plan = P:PlanForPlayer(profName, "current", 300, { strategy = strategy })
+  local plan = P:PlanForPlayer(profName, "current", target, { strategy = strategy })
   self.plans[profName] = { key = key, plan = plan }
   return plan
 end
@@ -167,7 +171,7 @@ local function npcWhere(spot)
 end
 
 -------------------------------------------------------------------------------
--- 0.9.6 phase L (Nov 17 2026): trainers of the player's own side. The profession data's `npcs` lists hold only Alliance-side
+-- Trainers of the player's own side. The profession data's `npcs` lists hold only Alliance-side
 -- NPCs (tools/build_profdata.py); its `allNpcs` lists (new) hold both sides, and every NPC record carries its side ("A", "H",
 -- "AH"). Every trainer step picks the nearest trainer the player's side may use, in the order of the Professions page's starter
 -- picker (UI/ProfPage.lua): this zone, then the player's own capital cities, then anywhere else; none known -> "ask a guard"
@@ -242,7 +246,7 @@ function G:FriendlyNearest(ids, pos, extra)
 end
 
 -------------------------------------------------------------------------------
--- 0.9.6 phase N (Nov 17 2026): vendors of the player's own side. Items' `vendors` and vendor recipes' `npcs` hold only
+-- Vendors of the player's own side. Items' `vendors` and vendor recipes' `npcs` hold only
 -- Alliance-side NPCs; the new `allVendors` (items) and `allNpcs` (recipes) hold both sides, with `limitedVendors` /
 -- `limitedNpcs` naming the ones with limited stock. Every "Buy from a vendor" step (materials, tools, recipes) takes the nearest
 -- vendor of your side by G:FriendlyNearest (this zone, your capitals, anywhere); none known -> "ask a city guard" (no spot).
@@ -398,7 +402,7 @@ function G:AddMaterialSteps(out, profName, prof, need, ctx, depth)
       local c = P:ReagentCost(prof, id, ctx)
       local it = PD.Item(id) or {}
       -- You already hold what it is made from (cloth for bolts): make it rather than buy it.
-      -- 0.9.6 phase N: the nearest vendor of your side (both sides' list where the data has it)
+      -- The nearest vendor of your side (both sides' list where the data has it)
       local vids = it.allVendors or it.vendors
       local v, vwhere
       if vids and #vids > 0 then v, vwhere = self:FriendlyNearest(vids, pos) end
@@ -449,7 +453,7 @@ function G:AddMaterialSteps(out, profName, prof, need, ctx, depth)
           out[#out + 1] = self:LearnProfessionStep("Mining", PD.Mining, pos)
         else
           -- Mining too low for this ore: level Mining first (or buy it).
-          local ah, ahWhere = PD.NearestAuctioneer(pos)   -- 0.9.6 phase P: an auctioneer of your side or a neutral one
+          local ah, ahWhere = PD.NearestAuctioneer(pos)   -- an auctioneer of your side or a neutral one
           local st = self:NewStep(profName, "profgather", "minelvl:" .. id,
             ("Raise Mining to %d to mine %s (now %d), or buy %d x %s"):format(math.max(node.learn or 1, 1), node.name, mr, missing, name),
             "Your Mining is behind your crafting. The Mining plan below gets you there; the Auction House is the quick alternative." .. (ah and "" or (" " .. PD.AH_COPY.guard)))
@@ -468,17 +472,17 @@ function G:AddMaterialSteps(out, profName, prof, need, ctx, depth)
         st.vendor, st.vendorWhere = v, vwhere
         out[#out + 1] = st
       elseif vids and #vids > 0 and c.how == "vendor" then
-        -- 0.9.6 phase N: a vendor item, but no vendor of your side is known: ask a guard (no spot, never the other side's vendor)
+        -- A vendor item, but no vendor of your side is known: ask a guard (no spot, never the other side's vendor)
         local st = self:NewStep(profName, "profbuy", "buy:" .. id, G.VENDOR_COPY.material:format(missing, name),
           ("%s each. %s"):format(money(PD.ItemPrice(id) or PD.Price(id)), G.VENDOR_COPY.guard))
         st.goals[1] = haveGoal(id, n)
         st.vendorWhere = "guard"
-        local ah, ahWhere = PD.NearestAuctioneer(pos)   -- 0.9.6 phase P: an auctioneer of your side or a neutral one (none: no alt)
+        local ah, ahWhere = PD.NearestAuctioneer(pos)   -- an auctioneer of your side or a neutral one (none: no alt)
         st.alt, st.auction, st.auctionWhere = ah, ah, ah and ahWhere or "guard"
         out[#out + 1] = st
       elseif PD.IsDisenchantMat(id) then
         local src = PD.DisenchantSources(id)[1]
-        local ah, ahWhere = PD.NearestAuctioneer(pos)   -- 0.9.6 phase P: an auctioneer of your side or a neutral one
+        local ah, ahWhere = PD.NearestAuctioneer(pos)   -- an auctioneer of your side or a neutral one
         local why = src and ("Disenchant green %s of item level %d-%d (about %d%% give %s)"):format(src.kind, src.minIlvl, src.maxIlvl, math.floor(src.chance), name) or "Disenchant green items"
         if profName == "Enchanting" and P:Chosen("Tailoring") then why = why .. ". Your own Tailoring greens are perfect for this" end
         local st = self:NewStep(profName, "profde", "de:" .. id, ("Get %d x %s: disenchant greens or buy at the Auction House"):format(missing, name),
@@ -489,7 +493,7 @@ function G:AddMaterialSteps(out, profName, prof, need, ctx, depth)
         out[#out + 1] = st
       else
         local farm = it.farm and it.farm[1]
-        local ah, ahWhere = PD.NearestAuctioneer(pos)   -- 0.9.6 phase P: an auctioneer of your side or a neutral one
+        local ah, ahWhere = PD.NearestAuctioneer(pos)   -- an auctioneer of your side or a neutral one
         local fz
         for _, f in ipairs(it.farm or {}) do if (f.minLevel or 1) <= level + 2 then fz = fz or f end end
         local st
@@ -501,7 +505,7 @@ function G:AddMaterialSteps(out, profName, prof, need, ctx, depth)
           if rg then st.goals[2] = rg; spotStep(st, { map = fz.map, x = fz.route[1][1], y = fz.route[1][2] }) end
           st.gather = true
         else
-          -- 0.9.6 phase P: no auctioneer of your side or a neutral one known: ask a city guard for the Auction House (no spot)
+          -- No auctioneer of your side or a neutral one known: ask a city guard for the Auction House (no spot)
           st = self:NewStep(profName, "profah", "ah:" .. id, ah and ("Buy %d x %s at the Auction House"):format(missing, name) or ("Buy %d x %s: %s"):format(missing, name, PD.AH_COPY.short),
             (fz and ("Or collect it yourself: enemies in %s drop it."):format(fz.name) or ("About %s each (a guess; set your own price with /panoply price)."):format(money(PD.ItemPrice(id) or 0)))
             .. (ah and "" or (" " .. PD.AH_COPY.guard)))
@@ -509,6 +513,8 @@ function G:AddMaterialSteps(out, profName, prof, need, ctx, depth)
           spotStep(st, ah)
         end
         st.alt, st.auction, st.auctionWhere = ah, ah, ah and ahWhere or "guard"
+        st.farmItem, st.farmCount = id, missing   -- Farm Finder: the guide window's "Farm it" opens the Farm page for it
+        local lib = Panoply.FarmFinder and Panoply.FarmFinder.Library; local lg = lib and lib.ForItem(id)[1]; if lg and st.why then st.why = st.why .. " Farming guide: " .. lg.title .. " (Farm page)." end   -- the Route Library's guide for it
         out[#out + 1] = st
       end
       -- notes on the steps that get this material: what your bank and mail hold while Include bank is off (not counted), and
@@ -547,11 +553,11 @@ function G:ToolSteps(out, profName, prof, toolIds, pos, need, crafts)
         self:AttachFocus(st, maker.focus, pos)
         crafts[#crafts + 1] = st
       else
-        -- 0.9.6 phase N: the nearest vendor of your side; none known: ask a guard
+        -- The nearest vendor of your side; none known: ask a guard
         local vids = it.allVendors or it.vendors
         local v, vwhere
         if vids and #vids > 0 then v, vwhere = self:FriendlyNearest(vids, pos) end
-        local price = money(PD.ItemPrice(tid) or PD.Price(tid))   -- 0.9.6 phase P: your side's vendor price
+        local price = money(PD.ItemPrice(tid) or PD.Price(tid))   -- your side's vendor price
         local st = self:NewStep(profName, "proftool", "tool:" .. tid,
           v and ("Buy a %s from %s"):format(tname, npcWhere(v)) or G.VENDOR_COPY.tool:format(tname, price),
           v and ("%s. Keep it in your bags while you work."):format(price) or ("Keep it in your bags while you work. %s"):format(G.VENDOR_COPY.guard))
@@ -592,7 +598,7 @@ function G:TrainStep(profName, prof, rk, idx, pos, rank, max)
   local steps = {}
   local fee = money(rk.fee)
   if rk.source == "book" and rk.book then
-    local v = self:FriendlyNearest(npcIds(rk), pos)   -- 0.9.6 phase L: a vendor of your side
+    local v = self:FriendlyNearest(npcIds(rk), pos)   -- A vendor of your side
     local st = self:NewStep(profName, "proftrain", "book:" .. rk.name, ("Buy %s from %s (%s)"):format(rk.bookName or "the book", v and npcWhere(v) or "the vendor", fee),
       ("Reading it teaches %s %s (up to %d)."):format(rk.name, profName, rk.max))
     st.goals[1] = haveGoal(rk.book, 1, "all", rk.bookName)
@@ -606,7 +612,7 @@ function G:TrainStep(profName, prof, rk, idx, pos, rank, max)
     steps[#steps + 1] = rd
     return steps
   elseif rk.source == "quest" and rk.quest then
-    -- 0.9.6 phase L: each side may have its own rank quest (Triage: one doctor per side); take the one with a giver of your side
+    -- Each side may have its own rank quest (Triage: one doctor per side); take the one with a giver of your side
     local quest, title = rk.quest, rk.questTitle
     local giver = self:FriendlyNearest(rk.npcs, pos)
     for _, q in ipairs(rk.allQuests or {}) do
@@ -626,7 +632,7 @@ function G:TrainStep(profName, prof, rk, idx, pos, rank, max)
     steps[#steps + 1] = fin
     return steps
   end
-  -- 0.9.6 phase L: a trainer of your side who teaches THIS rank (each rank's own list), nearest in this zone, a capital, anywhere
+  -- A trainer of your side who teaches THIS rank (each rank's own list), nearest in this zone, a capital, anywhere
   local t, where = self:FriendlyNearest(npcIds(rk), pos)
   local title = ("Train %s %s with %s (%s)"):format(rk.name, profName, t and npcWhere(t) or "a trainer", fee)
   local why = ("Raises your %s cap from %d to %d so you can keep going."):format(profName, max or 0, rk.max)
@@ -648,7 +654,7 @@ end
 
 function G:LearnProfessionStep(profName, prof, pos)
   local rk = prof.ranks[1]
-  -- 0.9.6 phase L: an Apprentice trainer of your side (plus, on WoW Forever, the trainers only Forever has)
+  -- An Apprentice trainer of your side (plus, on WoW Forever, the trainers only Forever has)
   local t, where = self:FriendlyNearest(npcIds(rk), pos, self:ForeverTrainers(profName))
   local title = t and ("Learn %s from %s (%s)"):format(profName, npcWhere(t), money(rk.fee)) or G.TRAINER_COPY.learn:format(profName, money(rk.fee))
   local why = ("Apprentice %s lets you start (up to %d)."):format(profName, rk.max)
@@ -664,7 +670,7 @@ end
 function G:RecipeSteps(profName, r, pos)
   local out = {}
   if r.source == "trainer" then
-    -- 0.9.6 phase L: a trainer of your side who teaches this recipe
+    -- A trainer of your side who teaches this recipe
     local t, where = self:FriendlyNearest(npcIds(r), pos)
     local title = t and ("Learn %s from %s (%s)"):format(r.name, npcWhere(t), money(r.fee)) or G.TRAINER_COPY.recipe:format(r.name, money(r.fee), profName)
     local why = "Your trainer teaches it. Open the trainer window and pick it from the list."
@@ -676,7 +682,7 @@ function G:RecipeSteps(profName, r, pos)
     st.trainerWhere = where
     out[1] = st
   elseif r.source == "vendor" or (r.source == "drop" and r.allNpcs and self:FriendlyNearest(r.allNpcs, pos)) then
-    -- 0.9.6 phase N: the nearest vendor of your side (a recipe only the other side's vendors sell stays a drop for you); none: a guard
+    -- The nearest vendor of your side (a recipe only the other side's vendors sell stays a drop for you); none: a guard
     local v, vwhere = self:FriendlyNearest(npcIds(r), pos)
     local rn = r.recipeName or ("the recipe for " .. r.name)
     local fee = money(r.source == "drop" and r.vendorFee or r.fee)
@@ -698,7 +704,7 @@ function G:RecipeSteps(profName, r, pos)
       out[1] = st
     end
   elseif r.source == "drop" then
-    local ah, ahWhere = PD.NearestAuctioneer(pos)   -- 0.9.6 phase P: an auctioneer of your side or a neutral one
+    local ah, ahWhere = PD.NearestAuctioneer(pos)   -- an auctioneer of your side or a neutral one
     local st = self:NewStep(profName, "profrecipe", "droprecipe:" .. r.name, ("Find the recipe for %s"):format(r.name),
       "It drops from enemies; check the Auction House too." .. (ah and "" or (" " .. PD.AH_COPY.guard)))
     st.goals[1] = { type = "recipe", prof = profName, recipe = r, text = "Learn " .. r.name }
@@ -745,7 +751,7 @@ function G:BuildFor(profName)
   if prof.kind == "gathering" then
     local node = sg.option
     local z = bestZone(sg.zones or node.zones, S.level)
-    local gt = P.GATHER_TEXT[profName]   -- 0.8.4: Herbalism and Skinning; nil for Mining
+    local gt = P.GATHER_TEXT[profName]   -- Herbalism and Skinning; nil for Mining
     local st
     if gt then
       st = self:NewStep(profName, "profgather", "seg:" .. node.name .. ":" .. sg.to,
@@ -839,18 +845,41 @@ function G:Snoozed(step)
   return t and t > now()
 end
 
+-- The trainer or vendor the player pinned on a sent plan's list (Engine/ProfPlans.lua PP:Pin) is the first step, with
+-- the arrow on it, until the player gets there. nil when there is none, or the NPC has no known place.
+function G:PinStep(profName)
+  local PP = Panoply.ProfPlans
+  local npc = PP and PP.Pin and PP:Pin(profName)
+  if not npc then return nil end
+  local s = PD.NpcSpot(npc)
+  if not (s and s.map) then return nil end
+  local st = self:NewStep(profName, "profpin", "pin:" .. npc, ("Go to %s"):format(npcWhere(s)),
+    "You marked this stop on your plan. Once you are there, the guide carries on with the next step.")
+  st.goals[1] = { type = "goto", mapID = s.map, x = s.x, y = s.y, radius = 15, text = "Go to " .. (s.name or "the marked spot") }
+  spotStep(st, s)
+  st.trainer = s
+  st.pinNpc = npc
+  return st
+end
+
 function G:Build()
   local queue, plan, sg = {}, nil, nil
   local name = self:Tracked()
   if name then
     local ok, q, p, s = pcall(self.BuildFor, self, name)
     if ok then queue, plan, sg = q or {}, p, s else Panoply:Debug("profguide", q) end
+    local pin = self:PinStep(name)
+    if pin then table.insert(queue, 1, pin) end
   end
   self.tracked, self.plan, self.segment = name, plan, sg
   -- Evaluate goals now so the queue starts at the first unfinished step.
   local live = {}
   for _, st in ipairs(queue) do
-    if not Panoply.Goals.StepComplete(st, Panoply.State) then live[#live + 1] = st end
+    if not Panoply.Goals.StepComplete(st, Panoply.State) then
+      live[#live + 1] = st
+    elseif st.pinNpc then
+      Panoply.ProfPlans:ClearPin(name, st.pinNpc)   -- reached: the pin has done its job (the queue is being built, so no refresh)
+    end
   end
   self.queue = live
   return live
@@ -901,7 +930,7 @@ function G:Decide(reason)
   if self.forced and not (first and self.forced == first.key) then self.forced = nil end
   E:SetDetour(detour)
   if before and before ~= (first and first.key) and reason ~= "snooze" and reason ~= "track" then Panoply:Fire("PROF_STEP_DONE", before) end
-  -- 0.9.5 phase 4A4 (spec 06 section 0.3): Tick decides again every second; PROF_UPDATED then goes out only when something the
+  -- Tick decides again every second; PROF_UPDATED then goes out only when something the
   -- tracker, the guide switch, the menu or the partner's tab shows changed. Every other reason (a switch, a skill-up, a snooze) says it.
   if reason == "tick" then
     local ok, sig = pcall(self.UpdateSig, self)
@@ -1021,5 +1050,5 @@ Panoply.optionHooks.profIncludeBank = function()
   local PW = Panoply.ProfWindow
   if PW and PW.Refresh then PW:Refresh() end
 end
--- 0.9.5 (phase 4B): the global choice set any way (settings, slash, a profile) sets every profession's own plan too
+-- The global choice set any way (settings, slash, a profile) sets every profession's own plan too
 Panoply.optionHooks.profStrategy = function(v) if Panoply.ProfPlans then Panoply.ProfPlans:ApplyStrategyToAll(v) end G:Invalidate(); G:Refresh("strategy") end

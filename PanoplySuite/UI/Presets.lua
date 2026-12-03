@@ -1,4 +1,4 @@
--- Panoply Suite, Step 2 item B: Small / Normal / Large on every page (docs/step2/ABC-SPEC.md B-01, B-03; our decision 1).
+-- Small / Normal / Large on every page.
 -- A page's header has "Size: Small, Normal, Large" (not Profiles and Help: nothing there resizes). The three choices are 80%, 100%
 -- and 130% of the standard size. What each one sets is the page's own size settings, the same ones its gear shows as exact sliders:
 --   * Guide:  the size of every Panoply Suite window (Window size, UI/Skin.lua Panoply.Windows: held to what fits the screen, never in combat)

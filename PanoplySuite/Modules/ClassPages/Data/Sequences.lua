@@ -1,4 +1,4 @@
--- Panoply Suite 0.9.4 (next): the order of play behind the next ability display (the 0.9.4 Rotation sequencer) on the class pages. Panoply Suite's own words
+-- The order of play behind the next ability display (once the Rotation sequencer) on the class pages. Panoply Suite's own words
 -- and its own order, built from each class's own spell list in the game's client tables; no other add-on's or site's rotation was
 -- read. DISPLAY ONLY: Modules/ClassPages/Sequencer.lua draws these as a strip; nothing here is ever pressed for the player.
 --

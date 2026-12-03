@@ -1,4 +1,4 @@
--- Panoply Suite Roads (0.6.0 M3, SPEC section 21.3): walk legs that follow roads. Own code.
+-- Panoply Suite Roads: walk legs that follow roads. Own code.
 -- Reads RD.roads from PanoplySuite_RouteData (our own hand-authored road graph, tools/roadgraph/):
 -- named road points, road links (road, trail, bridge, pass, tunnel, swim, elevator, zone line) and
 -- no-go areas (lakes, cliffs, mountain walls).
@@ -7,7 +7,7 @@
 --     the road graph and snaps off at a road point near the target ("snap-on / snap-off").
 --   * With no road in reach and the straight line blocked, the straight line is used with a penalty,
 --     so the router prefers any other way but still answers.
---   * 0.6.0 M5 layers: a zone that lies under another one (Undercity) keeps its road points and walls on
+--   * Layers: a zone that lies under another one (Undercity) keeps its road points and walls on
 --     its own layer. A walk that starts or ends there snaps only to that layer's points and bumps only into
 --     its walls; a walk between the layers has no straight line (it goes by the lifts).
 -- Plugs into Route.RoadHook (cost) and Route:Legs (path, yards, place names, polyline).
@@ -21,7 +21,7 @@ local sqrt, floor, max, min, huge = math.sqrt, math.floor, math.max, math.min, m
 Roads.SNAP_YD = 700           -- look this far for a road point to step onto / off
 Roads.SNAP_K = 3              -- try this many road points per end
 Roads.CELL = 500              -- grid cell (yd) for road points and no-go areas
-Roads.BLOCKED_FACTOR = 4.0    -- straight line through a no-go area with no road round it (0.6.0: was 2.5; a strait
+Roads.BLOCKED_FACTOR = 4.0    -- straight line through a no-go area with no road round it (was 2.5; a strait
                               -- or a wall with no way through must lose to the ferry or the long way round)
 Roads.FIELD_CACHE = 24        -- road distance fields kept (one per start point)
 Roads.KINDS = { "road", "trail", "bridge", "pass", "tunnel", "swim", "elevator", "zone" }
@@ -296,7 +296,7 @@ function Roads:Distance(cont, ax, ay, bx, by, la, lb, noDirect)
   if not c then return d, "direct" end
   local best, how, exit = huge, nil, nil
   local clear = la == lb and self:Clear(c, ax, ay, bx, by, la)
-  -- 0.7 (SPEC 21.3 "off-graph legs are kept short"): a straight walk off the roads only for short
+  -- Off-graph legs are kept short: a straight walk off the roads only for short
   -- hops. Longer walks follow the road graph; a straight line is the fallback only when no road
   -- reaches both ends (a data gap, counted in Roads.gaps for the route checks).
   if clear and not noDirect and d <= self.MAX_DIRECT_YD then best, how = d, "direct" end
@@ -325,7 +325,7 @@ function Roads:Distance(cont, ax, ay, bx, by, la, lb, noDirect)
 end
 
 -- Route.RoadHook: seconds for a walk. amap, bmap: the maps of the two ends (for the layer).
--- 0.7 route fix: a walk from one zone into another follows the road graph through a zone line. The
+-- Route fix: a walk from one zone into another follows the road graph through a zone line. The
 -- straight line between two zones crossed mountain ranges that have no hand-drawn no-go area (Coldridge
 -- Valley -> Goldshire came out as a 7 minute walk over the Dun Morogh mountains).
 Roads.ZONE_LINES_ONLY = true

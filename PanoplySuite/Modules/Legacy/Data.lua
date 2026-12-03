@@ -1,6 +1,6 @@
 -- Panoply Suite: Forever Legacy, the facts. WoW Forever only (the Legacy system is not in Classic Era).
--- 0.8.4 shipped the categories, the perk names (from the Forever client's own spell table) and the 16-point cap. 0.9.5 phase 4C
--- (docs/specs/page-redesigns-v1.md section 3) adds what that spec gives: the perk trees with ranks, gates and prerequisites, the
+
+-- The categories, the perk names (from the Forever client's own spell table) and the 16-point cap; and the perk trees with ranks, gates and prerequisites, the
 -- named account rewards with their thresholds, and the 65 challenges as rows.
 --
 -- THIS IS THE ONE FILE TO UPDATE when Blizzard changes Legacy (the spec: "Blizzard plans more challenges, perks and trees").
@@ -9,7 +9,7 @@
 -- (Legacy.lua, L:Reward), and the probe (/panoply probe, Core/Probe.lua) records the ids it finds.
 -- Where each fact comes from:
 --   * categories and counts (65), one point each, account-wide off Hardcore, three trees, the 16-point cap: Blizzard's public
---     description at launch (0.8.4);
+--     description at launch;
 --   * perk names and spell ids: the Forever client's spell table, build 1.60.1 (tools/cache/forever_SpellName.csv);
 --   * trees, ranks, gates, prerequisites, per-rank values, the reward names and thresholds, the PvP ranks, the Field of Honor weeks,
 --     the Spelunker level bands and their notes, the raid boss counts and their date: the spec (community data around the Nov 2026

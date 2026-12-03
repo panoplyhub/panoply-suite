@@ -1,5 +1,5 @@
--- Panoply Suite 0.5.7: after a Replan, offer to drop the quests in the log that the new route does
--- not use (SPEC 19.13). This file finds them and does the dropping; UI/DropDialog.lua asks first.
+-- After a Replan, offer to drop the quests in the log that the new route does
+-- not use. This file finds them and does the dropping; UI/DropDialog.lua asks first.
 -- Safety rules:
 --  * a quest is offered only when it is in the log and not in the new plan; while you are
 --    partnered, quests your partner's current route still needs are never offered, and when
@@ -10,7 +10,7 @@
 --    Never gear, never a non-quest item, never anything with a sell value unless it is a quest item;
 --    an item another kept quest also uses is left alone;
 --  * nothing happens until Confirm, and nothing at all in combat;
---  * 0.9.9.7: ONE thing a Confirm click: one quest item destroyed, or one quest abandoned (the game lets an add-on do these only from
+--  * ONE thing a Confirm click: one quest item destroyed, or one quest abandoned (the game lets an add-on do these only from
 --    a real click). The log and the bags are read again inside every click, and what changed since the list was shown is left alone.
 local ADDON, Panoply = ...
 local C = Panoply.Compat
@@ -104,7 +104,7 @@ function D:Unneeded(oldHash, oldSet)
   local log, all = {}, {}
   for _, q in ipairs(C.IterQuestLog()) do
     all[q.questID] = true
-    -- 0.5.8: quests deferred by the difficulty guard are kept for later, never offered for dropping
+    -- Quests deferred by the difficulty guard are kept for later, never offered for dropping
     local deferred = Panoply.Planner.deferredSet and Panoply.Planner.deferredSet[q.questID]
     if not plan[q.questID] and not deferred and not (partner ~= true and partner[q.questID]) then log[#log + 1] = q end
   end
@@ -177,10 +177,10 @@ function D:Drop(list)
           e.tried[slotKey(it)] = true
           if canDelete then
             local ok = C.DeleteSlot(it.bag, it.slot, it.itemID)
-            if ok then report.items = report.items + 1 else report.manual[#report.manual + 1] = it.name end
+            if ok then report.items = report.items + 1 else report.manual[#report.manual + 1] = { id = it.itemID, name = it.name } end
             return "item", e, it, ok
           end
-          report.manual[#report.manual + 1] = it.name   -- this game cannot destroy items: the player is told; the quest is next
+          report.manual[#report.manual + 1] = { id = it.itemID, name = it.name }   -- this game cannot destroy items: the player is told; the quest is next
         end
       end
       local ok = C.AbandonQuest(e.questID)
@@ -207,7 +207,7 @@ function D:Finish()
   end
   Panoply:Print(msg .. ".")
   if #report.manual > 0 then
-    Panoply:Print("The game did not let Panoply Suite delete these quest items. Delete them by hand: " .. table.concat(report.manual, ", ") .. ".")
+    Panoply:Print("The game did not let Panoply Suite delete these quest items. Delete them by hand: " .. C.ItemListText(report.manual, { links = true }) .. ".")
   end
   if #report.failed > 0 then Panoply:Print("Could not drop: " .. table.concat(report.failed, ", ") .. ". Abandon them from the quest log.") end
   Panoply:Fire("QUESTS_DROPPED", report)

@@ -10,7 +10,7 @@ C.missing = {}   -- [name] = true once a wrapper found no usable API
 C.errors = {}    -- [name] = last error
 
 -- Resolve a dotted global path at call time ("C_QuestLog.GetInfo").
--- (Nov 14 2026, 0.9.4 step 22: plain find and sub, so a lookup makes no iterator closure: the minimap asks for the player's position
+-- (plain find and sub, so a lookup makes no iterator closure: the minimap asks for the player's position
 -- ten times a second and the two lookups in it were 176 bytes of garbage a call; the substrings are the same strings every time)
 local sfind, ssub = string.find, string.sub
 local function G(path)
@@ -103,7 +103,7 @@ function C.Features()
   f.gossip = (G("C_GossipInfo.GetAvailableQuests") and "C_GossipInfo") or "missing"
   f.taxi = (G("C_TaxiMap.GetAllTaxiNodes") and "C_TaxiMap") or (_G.NumTaxiNodes and "legacy") or "missing"
   f.addonMessages = (G("C_ChatInfo.SendAddonMessage") and "C_ChatInfo") or (_G.SendAddonMessage and "legacy") or "missing"
-  -- Nov 28 2026: the game's quest areas (Engine/QuestArea.lua; its setting is shown only where this is true)
+  -- The game's quest areas (Engine/QuestArea.lua; its setting is shown only where this is true)
   f.questArea = (f.flavor == "forever" and G("C_QuestLog.GetQuestsOnMap") and G("C_QuestLog.IsOnQuest")) and true or false
   C.features = f
   return f
@@ -114,9 +114,21 @@ function C.GetTime()
   return f and f() or os.time()
 end
 
+-- While a timer's function runs, C.timerDepth counts it (Init.lua Panoply.InCallback), so the
+-- auction house's post, cancel and purchase can refuse to run from a timer. An error inside fn still reaches the game's error
+-- handler (raised again after the count is put back).
+C.timerDepth = 0
 function C.After(sec, fn)
   local after = G("C_Timer.After")
-  if after then after(sec, fn) return true end
+  if after then
+    after(sec, function(...)
+      C.timerDepth = C.timerDepth + 1
+      local ok, err = pcall(fn, ...)
+      C.timerDepth = C.timerDepth - 1
+      if not ok then error(err, 0) end
+    end)
+    return true
+  end
   missing("C_Timer.After")
   fn()  -- no timers on this client: run now rather than never
   return false
@@ -135,8 +147,24 @@ end
 
 function C.InCombat()
   local f = _G.InCombatLockdown
-  return f and f() and true or false
+  if type(f) ~= "function" then return false end
+  local ok, v = pcall(f)
+  return ok and R(v) and true or false
 end
+
+-- A player flag the game may hide (a secret boolean, as in a dungeon on Forever): true only when the game shows it as true.
+-- Hidden or unreadable is false (not away, not busy). Same pcall + Readable pattern as C.DeadUnit.
+local function unitFlag(name, unit)
+  local f = _G[name]
+  if type(f) ~= "function" then return nil end
+  local ok, v = pcall(f, unit or "player")
+  if not ok then return nil end
+  v = R(v)
+  if v == nil then return nil end
+  return v and true or false
+end
+function C.IsAFK(unit) return unitFlag("UnitIsAFK", unit) == true end
+function C.IsDND(unit) return unitFlag("UnitIsDND", unit) == true end
 
 function C.ShiftDown()
   local f = _G.IsShiftKeyDown
@@ -155,8 +183,15 @@ function C.PlayerInfo()
   if _G.UnitFactionGroup then info.faction = R(UnitFactionGroup("player")) end
   return info
 end
+-- The character's own game id ("Player-<server>-<id>"), nil when the game hides or lacks it
+function C.PlayerGUID()
+  if not _G.UnitGUID then return nil end
+  local ok, g = pcall(_G.UnitGUID, "player")
+  g = ok and R(g) or nil
+  return (type(g) == "string" and g ~= "") and g or nil
+end
 
--- After 0.8.4 (Boneless on WoW Forever: his Hearth Hall record fell to level 1 with no gold): the game can hide the level and the
+-- On WoW Forever a character's Hearth Hall record fell to level 1 with no gold: the game can hide the level and the
 -- XP numbers (secret values). C.XPKnown() answers only what the game shows right now: level, xp, xpMax, rested, each nil while it is
 -- hidden (rested is 0 when there simply is none). Code that SAVES these uses it, so a hidden value never replaces a saved good one.
 -- C.XP() still always answers numbers, for everything that only needs one now: the level is the last one this session could read
@@ -192,8 +227,9 @@ end
 
 function C.InInstance()
   local f = _G.IsInInstance
-  if not f then return false end
-  local inInst, kind = f()
+  if type(f) ~= "function" then return false end
+  local ok, inInst, kind = pcall(f)
+  if not ok then return false end
   return R(inInst) and true or false, R(kind)
 end
 
@@ -225,8 +261,38 @@ end
 --   unit       a dead creature the player has targeted or is pointing at (also checked when a fight ends and at looting)
 --   encounter  ENCOUNTER_END / BOSS_KILL, which the game sends in raids and may not send in 5-player dungeons
 -------------------------------------------------------------------------------
-C.DEATH_EVENTS = { "COMBAT_LOG_EVENT_UNFILTERED", "CHAT_MSG_COMBAT_XP_GAIN", "PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT",
-  "LOOT_OPENED", "PLAYER_REGEN_ENABLED", "ENCOUNTER_END", "BOSS_KILL" }
+-- Combat-log fix: registering COMBAT_LOG_EVENT_UNFILTERED on WoW Forever (the Mainline family)
+-- raises ADDON_ACTION_FORBIDDEN ("blocked from an action only available to the Blizzard UI"); a pcall round the registration does not stop
+-- the game's pop-up (through WatchDeaths). The combat log is registered in ONE place, behind ONE check:
+-- C.CombatLogAllowed() (false on WoW Forever), C.RegisterCombatLog(frame) and C.OnCombatLog(fn). On WoW Forever the death signals are
+-- PARTY_KILL (attacker GUID, target GUID) and UNIT_DIED (GUID) instead, where the client offers them (an event the client does not list is
+-- skipped quietly, as every event is: C_EventUtils.IsEventValid). A static scan (tests/farmmerge_tests.lua, farmtaint:) fails on any other
+-- registration of the combat log in addon/.
+C.COMBAT_LOG = "COMBAT_LOG_EVENT_UNFILTERED"
+C.DEATH_SIGNALS = { "PARTY_KILL", "UNIT_DIED" }
+function C.CombatLogAllowed() return not C.IsForever() end
+local function eventValid(ev)
+  local EU = _G.C_EventUtils
+  if EU and EU.IsEventValid then
+    local okV, v = pcall(EU.IsEventValid, ev)
+    if okV and v == false then return false end
+  end
+  return true
+end
+-- the combat log on `frame`, only where it is allowed -> true when registered
+function C.RegisterCombatLog(frame)
+  if not (frame and C.CombatLogAllowed() and eventValid(C.COMBAT_LOG)) then return false end
+  return pcall(frame.RegisterEvent, frame, C.COMBAT_LOG) and true or false
+end
+-- fn on the combat log through the add-on's event bus (Panoply:On), only where it is allowed -> true when it listens
+function C.OnCombatLog(fn)
+  if not C.CombatLogAllowed() then return false end
+  Panoply:On(C.COMBAT_LOG, fn)
+  return true
+end
+
+C.DEATH_EVENTS = { "CHAT_MSG_COMBAT_XP_GAIN", "PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT", "LOOT_OPENED", "PLAYER_REGEN_ENABLED",
+  "ENCOUNTER_END", "BOSS_KILL" }
 C.DEATH_LOG_EVENTS = { UNIT_DIED = true, UNIT_DESTROYED = true, PARTY_KILL = true }
 
 -- A dead creature in this unit slot: name, GUID. Nil for a player, a living unit, or no unit.
@@ -270,7 +336,7 @@ local deathFrame, deathFn
 local function onDeathEvent(_, event, ...)
   local fn = deathFn
   if not fn then return end
-  if event == "COMBAT_LOG_EVENT_UNFILTERED" then
+  if event == C.COMBAT_LOG then
     local info = _G.CombatLogGetCurrentEventInfo
     if not info then return end
     local ok, _, sub, _, _, _, _, _, guid, name = pcall(info)
@@ -279,6 +345,11 @@ local function onDeathEvent(_, event, ...)
     if not (sub and C.DEATH_LOG_EVENTS[sub]) then return end
     name, guid = R(name), R(guid)
     if type(name) == "string" or type(guid) == "string" then fn(type(name) == "string" and name or nil, type(guid) == "string" and guid or nil, "log") end
+  elseif event == "PARTY_KILL" or event == "UNIT_DIED" then
+    -- WoW Forever: PARTY_KILL (attacker GUID, target GUID), UNIT_DIED (GUID); a GUID the client keeps secret is no death we can name
+    local guid
+    if event == "PARTY_KILL" then local _, target = ... guid = R(target) else guid = R((...)) end
+    if type(guid) == "string" then fn(nil, guid, "log") end
   elseif event == "CHAT_MSG_COMBAT_XP_GAIN" then
     local name = C.DeathFromXPLine((...))
     if name then fn(name, nil, "xp") end
@@ -311,15 +382,18 @@ function C.WatchDeaths(fn)
     C.deathFrame = deathFrame
   end
   local on = {}
-  local EU = _G.C_EventUtils
-  for _, ev in ipairs(C.DEATH_EVENTS) do
+  -- the combat log where it is allowed (C.RegisterCombatLog), else WoW Forever's death signals
+  local list = {}
+  for _, ev in ipairs(C.DEATH_EVENTS) do list[#list + 1] = ev end
+  if not C.CombatLogAllowed() then for _, ev in ipairs(C.DEATH_SIGNALS) do list[#list + 1] = ev end end
+  if fn then
+    if C.RegisterCombatLog(deathFrame) then on[#on + 1] = C.COMBAT_LOG end
+  else
+    pcall(deathFrame.UnregisterEvent, deathFrame, C.COMBAT_LOG)
+  end
+  for _, ev in ipairs(list) do
     if fn then
-      local valid = true
-      if EU and EU.IsEventValid then
-        local okV, v = pcall(EU.IsEventValid, ev)
-        if okV and v == false then valid = false end
-      end
-      if valid and pcall(deathFrame.RegisterEvent, deathFrame, ev) then on[#on + 1] = ev end
+      if eventValid(ev) and pcall(deathFrame.RegisterEvent, deathFrame, ev) then on[#on + 1] = ev end
     else
       pcall(deathFrame.UnregisterEvent, deathFrame, ev)
     end
@@ -354,7 +428,7 @@ function C.GroupMembers()
 end
 
 -- Who holds the party / raid crown: name (realm added when the game gives one) and whether it is you.
--- nil when not grouped or when the client cannot say (0.7.3.2: the partner route leader is the crown holder,
+-- nil when not grouped or when the client cannot say (the partner route leader is the crown holder,
 -- Engine/Sync.lua falls back to name order when this returns nil).
 function C.GroupLeader()
   local f = _G.UnitIsGroupLeader or _G.UnitIsPartyLeader
@@ -380,29 +454,166 @@ end
 -------------------------------------------------------------------------------
 -- Rules (Forever rulesets / hardcore)
 -------------------------------------------------------------------------------
-function C.Ruleset()
-  local hc = G("C_GameRules.IsHardcoreActive")   -- Era hardcore realms
-  if C.IsEra() then
-    if hc then local ok, on = pcall(hc) if ok and on then return "hardcore" end end
-    return "era"
-  end
-  local isActive = G("C_GameRules.IsGameRuleActive")
+-- C.Ruleset() returns ONLY one of these fixed lowercase tokens, never Blizzard's enum member names
+-- (keys stay stable if Blizzard renames a member) and never "era" / "hardcore" (the words before this).
+C.RULESET_TOKENS = { normal = true, pvp = true, rp = true, rppvp = true, hc = true, unknown = true }
+-- The account-wide setting rulesetOverride: "auto" (detect, default) or one of normal / pvp / rp / rppvp / hc, which then wins over
+-- detection on both clients. It is how a player corrects a wrong reading (RP-PvP as "both flags on" is NOT CHECKED in the game).
+C.RULESET_OVERRIDES = { "auto", "normal", "pvp", "rp", "rppvp", "hc" }
+if Panoply.defaults and Panoply.defaults.account and Panoply.defaults.account.rulesetOverride == nil then
+  Panoply.defaults.account.rulesetOverride = "auto"
+end
+
+-- One game rule: true / false; false when this client's Enum.GameRule has no such member (Classic Era has no PvPRuleset or
+-- RPRuleset); nil when it cannot be read (no API, an error, or a secret value). IsGameRuleActive is documented
+-- SecretArguments = AllowedWhenUntainted, so every call is pcall'd and its answer goes through Readable, as R() does.
+local function ruleOn(member)
   local enum = G("Enum.GameRule")
-  if not (isActive and enum) then missing("Ruleset") return "unknown" end
-  local active = {}
-  for k, v in pairs(enum) do
-    if type(k) == "string" and k:find("Ruleset") then
-      local ok, on = pcall(isActive, v)
-      if ok and R(on) then active[#active + 1] = k end
+  local isActive = G("C_GameRules.IsGameRuleActive")
+  if type(enum) ~= "table" then return nil end
+  local v = enum[member]
+  if v == nil then return false end
+  if type(isActive) ~= "function" then return nil end
+  local ok, on = pcall(isActive, v)
+  if not ok then C.errors["Ruleset." .. member] = on return nil end
+  on = R(on)
+  if on == nil then return nil end
+  return on and true or false
+end
+local function hardcoreOn()
+  local f = G("C_GameRules.IsHardcoreActive")
+  if type(f) == "function" then
+    local ok, on = pcall(f)
+    if ok and R(on) then return true end
+  end
+  return ruleOn("HardcoreRuleset") == true
+end
+
+-- Classic Era: no in-game API names a realm's type (PvP / RP / Normal): the realm list that shows it exists only on the login
+-- screen. So the type comes from this table, built by hand from the realm list on warcraft.wiki.gg, "Classic realms list",
+-- sections "Classic Era" > "Classic Era (2019)" and "Hardcore": https://warcraft.wiki.gg/wiki/Classic_realms_list
+-- (page "Current as of 28 October 2026", last edited 3 November 2026; retrieved 30 November 2026). Blizzard's own status pages
+-- (worldofwarcraft.blizzard.com/en-us/classic1x/us/server-status and .../game/status/classic-era-us) were tried the same day
+-- and send no realm list without JavaScript, so they could not be read. A realm not listed here is "unknown" (never guessed).
+-- Region = GetCurrentRegion(): 1 Americas & Oceania, 2 Korea, 3 Europe, 4 Taiwan. Names are matched with spaces, '-' and '\''
+-- removed and lower-cased, so GetNormalizedRealmName's spelling and the list's both match.
+C.ERA_REALM_TYPES = {
+  [1] = {   -- Americas & Oceania: US West, US East, Oceanic, and the Hardcore realms
+    ["Anathema"] = "pvp", ["Arcanite Reaper"] = "pvp", ["Atiesh"] = "normal", ["Azuresong"] = "normal",
+    ["Bigglesworth"] = "pvp", ["Blaumeux"] = "pvp", ["Fairbanks"] = "pvp", ["Grobbulus"] = "rppvp",
+    ["Kurinnaxx"] = "pvp", ["Myzrael"] = "normal", ["Old Blanchy"] = "normal", ["Rattlegore"] = "pvp",
+    ["Smolderweb"] = "pvp", ["Thunderfury"] = "pvp", ["Whitemane"] = "pvp",
+    ["Ashkandi"] = "normal", ["Benediction"] = "pvp", ["Bloodsail Buccaneers"] = "rp", ["Deviate Delight"] = "rppvp",
+    ["Earthfury"] = "pvp", ["Faerlina"] = "pvp", ["Heartseeker"] = "pvp", ["Herod"] = "pvp", ["Incendius"] = "pvp",
+    ["Kirtonos"] = "pvp", ["Kromcrush"] = "pvp", ["Loatheb"] = "pvp", ["Mankrik"] = "normal", ["Netherwind"] = "pvp",
+    ["Pagle"] = "normal", ["Skeram"] = "pvp", ["Stalagg"] = "pvp", ["Sul'thraze"] = "pvp", ["Sulfuras"] = "pvp",
+    ["Thalnos"] = "pvp", ["Westfall"] = "normal", ["Windseeker"] = "normal",
+    ["Arugal"] = "pvp", ["Felstriker"] = "pvp", ["Remulos"] = "normal", ["Yojamba"] = "pvp",
+    ["Defias Pillager"] = "hc", ["Skull Rock"] = "hc", ["Doomhowl"] = "hc",
+  },
+  [2] = {   -- Korea
+    ["Hillsbrad"] = "pvp", ["Iceblood"] = "pvp", ["Lokholar"] = "pvp", ["Ragnaros"] = "pvp", ["Shimmering Flats"] = "normal",
+    ["Mak'gora"] = "hc",
+  },
+  [3] = {   -- Europe: English, French, Russian, Spanish, German, and the Hardcore realms
+    ["Amnennar"] = "pvp", ["Ashbringer"] = "pvp", ["Auberdine"] = "normal", ["Bloodfang"] = "pvp", ["Celebras"] = "rp",
+    ["Dragonfang"] = "pvp", ["Dreadmist"] = "pvp", ["Earthshaker"] = "pvp", ["Firemaw"] = "pvp", ["Flamelash"] = "pvp",
+    ["Gandling"] = "pvp", ["Gehennas"] = "pvp", ["Golemagg"] = "pvp", ["Hydraxian Waterlords"] = "rp", ["Judgement"] = "pvp",
+    ["Mirage Raceway"] = "normal", ["Mograine"] = "pvp", ["Nethergarde Keep"] = "normal", ["Noggenfogger"] = "pvp",
+    ["Pyrewood Village"] = "normal", ["Razorgore"] = "pvp", ["Shazzrah"] = "pvp", ["Skullflame"] = "pvp",
+    ["Stonespine"] = "pvp", ["Ten Storms"] = "pvp", ["Zandalar Tribe"] = "rppvp",
+    ["Finkle"] = "pvp", ["Sulfuron"] = "pvp",
+    ["Хроми"] = "normal", ["Chromie"] = "normal", ["Пламегор"] = "pvp", ["Flamegor"] = "pvp",
+    ["Harbinger of Doom"] = "pvp", ["Рок-Делар"] = "pvp", ["Rhok'delar"] = "pvp", ["Змейталак"] = "pvp", ["Wyrmthalak"] = "pvp",
+    ["Mandokir"] = "pvp",
+    ["Dragon's Call"] = "pvp", ["Everlook"] = "normal", ["Heartstriker"] = "pvp", ["Lakeshire"] = "normal",
+    ["Lucifron"] = "pvp", ["Patchwerk"] = "pvp", ["Razorfen"] = "normal", ["Transcendence"] = "pvp", ["Venoxis"] = "pvp",
+    ["Nek'Rosh"] = "hc", ["Stitches"] = "hc",
+  },
+  [4] = {   -- Taiwan
+    ["Ivus"] = "pvp", ["Maraudon"] = "normal", ["Teremus"] = "hc", ["Voidwalker"] = "hc",
+  },
+}
+local function realmMatch(s) return s and (tostring(s):gsub("[%s%-']", "")):lower() or nil end
+local eraIndex
+-- The type of a Classic Era realm from the table (region nil or unknown: every region, if they agree), else "unknown".
+function C.EraRealmType(realm, region)
+  local want = realmMatch(realm)
+  if not want or want == "" then return "unknown" end
+  if not eraIndex then
+    eraIndex = {}
+    for reg, list in pairs(C.ERA_REALM_TYPES) do
+      local idx = {}
+      for name, t in pairs(list) do idx[realmMatch(name)] = t end
+      eraIndex[reg] = idx
     end
   end
-  table.sort(active)
-  return #active > 0 and table.concat(active, ",") or "normal"
+  region = tonumber(region)
+  if region and eraIndex[region] then return eraIndex[region][want] or "unknown" end
+  local found
+  for _, idx in pairs(eraIndex) do
+    local t = idx[want]
+    if t then
+      if found and found ~= t then return "unknown" end
+      found = t
+    end
+  end
+  return found or "unknown"
+end
+
+-- What the game says, before the player's override. Forever: game rules, in the order hc, rppvp (RP and PvP both on: the
+-- recommended reading, NOT CHECKED in the game; there is no RPPvPRuleset member), rp, pvp, normal; never the realm name or id
+-- (since the 20 Nov 2026 hotfix they read "" and 0 there, and before it the names changed between sessions). Classic Era:
+-- hardcore, else the realm table. Read once and kept; re-read on PLAYER_LOGIN and (Forever only) GAME_RULES_CHANGED.
+function C.DetectRuleset()
+  if hardcoreOn() then return "hc" end
+  if C.IsEra() then
+    local function read(f)
+      if type(f) ~= "function" then return nil end
+      local ok, v = pcall(f)
+      if ok then return R(v) end
+    end
+    local n = read(_G.GetNormalizedRealmName)
+    if type(n) ~= "string" or n == "" then n = read(_G.GetRealmName) end
+    return C.EraRealmType(n, read(_G.GetCurrentRegion))
+  end
+  local enum = G("Enum.GameRule")
+  if type(enum) ~= "table" or type(G("C_GameRules.IsGameRuleActive")) ~= "function"
+     or (enum.PvPRuleset == nil and enum.RPRuleset == nil) then
+    missing("Ruleset")
+    return "unknown"
+  end
+  local pvp, rp = ruleOn("PvPRuleset"), ruleOn("RPRuleset")
+  if pvp == nil or rp == nil then return "unknown" end   -- one flag unreadable: RP-PvP and the others cannot be told apart
+  if rp and pvp then return "rppvp" end
+  if rp then return "rp" end
+  if pvp then return "pvp" end
+  return "normal"
+end
+function C.ResetRuleset() C.rulesetDetected = nil end
+-- The player's override when it is one of the tokens (not "auto"), else nil
+function C.RulesetOverride()
+  local o = Panoply.db and Panoply.db.rulesetOverride
+  if type(o) == "string" and o ~= "auto" and o ~= "unknown" and C.RULESET_TOKENS[o] then return o end
+  return nil
+end
+function C.Ruleset()
+  local o = C.RulesetOverride()
+  if o then return o end
+  if C.rulesetDetected == nil then
+    local ok, t = pcall(C.DetectRuleset)
+    C.rulesetDetected = (ok and C.RULESET_TOKENS[t]) and t or "unknown"
+    if not ok then C.errors.Ruleset = t end
+  end
+  return C.rulesetDetected
+end
+if Panoply.On then
+  Panoply:On("PLAYER_LOGIN", C.ResetRuleset)
+  if C.IsForever() then Panoply:On("GAME_RULES_CHANGED", C.ResetRuleset) end   -- the event exists on Forever only
 end
 
 function C.IsHardcore()
-  local r = C.Ruleset()
-  return type(r) == "string" and r:lower():find("hardcore") ~= nil
+  return C.Ruleset() == "hc"
 end
 
 -------------------------------------------------------------------------------
@@ -444,10 +655,12 @@ function C.IterQuestLog()
     local n = num()
     for i = 1, n or 0 do
       local ok, q = pcall(info, i)
-      if ok and type(q) == "table" and not q.isHeader and q.questID and q.questID ~= 0 and not q.isHidden then
-        local done = C.IsReadyForTurnIn(q.questID)
-        list[#list + 1] = { questID = q.questID, title = q.title, level = q.level, isComplete = done, logIndex = i,
-                            suggestedGroup = tonumber(q.suggestedGroup) or 0 }
+      -- Every field through Readable (a hidden value reads as unknown); a row whose quest id cannot be read is skipped
+      local id = ok and type(q) == "table" and R(q.questID)
+      if type(id) == "number" and id ~= 0 and not R(q.isHeader) and not R(q.isHidden) then
+        local done = C.IsReadyForTurnIn(id)
+        list[#list + 1] = { questID = id, title = R(q.title), level = R(q.level), difficultyLevel = R(q.difficultyLevel), isComplete = done,
+                            logIndex = i, suggestedGroup = tonumber(R(q.suggestedGroup)) or 0 }
       end
     end
     return list
@@ -519,10 +732,10 @@ function C.QuestTitle(questID)
   return nil
 end
 
--- After 0.8.2: where the game itself points for a quest in the log: its next waypoint (the objective area, or the
+-- Where the game itself points for a quest in the log: its next waypoint (the objective area, or the
 -- turn-in once the quest is complete). Returns mapID, x, y (0..1) or nil. Only clients that have
 -- C_QuestLog.GetNextWaypoint answer (Forever); Classic Era has none, so it is nil there. Also used by log-driven mode
--- (Engine/Planner.lua LogDrivenSteps). Nov 13 2026: a second, looser copy of this function further down (no map id or number
+-- (Engine/Planner.lua LogDrivenSteps). A second, looser copy of this function further down (no map id or number
 -- checks) replaced this one at load; it was removed.
 function C.QuestWaypoint(questID)
   local f = G("C_QuestLog.GetNextWaypoint")
@@ -600,7 +813,7 @@ function C.KnowsSpell(spellID)
 end
 
 -------------------------------------------------------------------------------
--- WoW Forever's class talents (0.9.9.4 hotfix): Blizzard's trait tree (C_ClassTalents and C_Traits). Classic Era's GetTalentInfo,
+-- WoW Forever's class talents: Blizzard's trait tree (C_ClassTalents and C_Traits). Classic Era's GetTalentInfo,
 -- GetNumTalents, GetNumTalentTabs and UnitCharacterPoints are not in that game and are never called there (Modules/SpecTrainer).
 -- Reading only: no function here spends, refunds, stages or commits a point. Each returns nil when the game does not answer.
 -------------------------------------------------------------------------------
@@ -642,7 +855,7 @@ function C.TalentNode(config, nodeID)
   local rank = tonumber(R(info.activeRank)) or 0
   local entry = type(info.activeEntry) == "table" and tonumber(R(info.activeEntry.entryID)) or nil
   if not entry and type(info.entryIDs) == "table" then entry = tonumber(R(info.entryIDs[1])) end
-  -- (0.9.9.4: where the node is drawn, its arrows out and whether it is shown: the game's own tree, ST:LiveTree. Its gates are the static
+  -- (where the node is drawn, its arrows out and whether it is shown: the game's own tree, ST:LiveTree. Its gates are the static
   -- tree's, Blizzard's tables: the game's own conditions are not read)
   local edges = {}
   for _, e in ipairs(type(info.visibleEdges) == "table" and info.visibleEdges or {}) do
@@ -776,12 +989,16 @@ end
 function C.GreetingSelectActive(i) if _G.SelectActiveQuest then SelectActiveQuest(i) return true end return false end
 function C.GreetingSelectAvailable(i) if _G.SelectAvailableQuest then SelectAvailableQuest(i) return true end return false end
 
+-- The quest id of the open quest window, or nil when there is none to read (the game answers 0 when no quest is in the
+-- window, and may for a moment as the window opens).
 function C.DialogQuestID()
   local f = _G.GetQuestID
-  return f and R(f()) or nil
+  local id = f and tonumber(R(f())) or nil
+  if not id or id <= 0 then return nil end
+  return id
 end
 function C.AcceptQuest() if _G.AcceptQuest then AcceptQuest() return true end missing("AcceptQuest") return false end
--- 0.9.6.1 (PS-0011): what the game's own Accept button reads before it answers a quest window (WoW Forever's quest window; a
+-- What the game's own Accept button reads before it answers a quest window (WoW Forever's quest window; a
 -- client without one of these answers false). QuestGetAutoAccept: the game gave the quest as the window opened, and the window
 -- is only acknowledged (AcknowledgeAutoAcceptQuest), never accepted again. QuestIsFromAreaTrigger: a quest offered by walking
 -- into a place (the game shows its own pop-up). QuestFlagsPVP: taking it turns PvP on, and the game asks the player first.
@@ -838,7 +1055,7 @@ C.fallbackMapSize = {
   [1433] = { 2170.8, 1447.9 }, [1431] = { 2700.0, 1800.0 }, [1437] = { 4135.4, 2756.3 },
 }
 
--- 0.6.0 (zone-change arrow fix): C_Map.GetMapWorldSize is a retail / Forever API; the Classic Era
+-- Zone-change arrow fix: C_Map.GetMapWorldSize is a retail / Forever API; the Classic Era
 -- 1.15 client does not have it. Before, every zone outside the 12-entry fallback table (Arathi,
 -- Hillsbrad and everything past the low-level zones) had no size, so the arrow lost its direction
 -- and fell back to "Head to <zone>" even inside the target's zone. Now the size is measured from
@@ -902,7 +1119,7 @@ function C.MapName(mapID)
   return (type(name) == "string" and name ~= "") and name or nil
 end
 
--- 0.6.1: the kind of a map (Enum.UIMapType: 0 cosmic, 1 world, 2 continent, 3 zone, 4 dungeon...).
+-- The kind of a map (Enum.UIMapType: 0 cosmic, 1 world, 2 continent, 3 zone, 4 dungeon...).
 function C.MapType(mapID)
   local f = G("C_Map.GetMapInfo")
   if not f or not mapID then return nil end
@@ -921,25 +1138,56 @@ end
 
 function C.OnTaxi()
   local f = _G.UnitOnTaxi
-  return f and R(f("player")) and true or false
+  if type(f) ~= "function" then return false end
+  local ok, v = pcall(f, "player")
+  return ok and R(v) and true or false
 end
+
+-- The game pin Panoply last placed this session ({ map, x, y } in 0-1), or nil. Only that pin is cleared.
+C.blizzAt = nil
+
+local function ourBlizzPin()
+  local at = C.blizzAt
+  if not at then return false end
+  local get = G("C_Map.GetUserWaypoint")
+  if not get then return true end
+  local ok, p = pcall(get)
+  if not (ok and p and p.uiMapID == at[1] and p.position) then return false end
+  local x, y = p.position.x, p.position.y
+  if p.position.GetXY then x, y = p.position:GetXY() end
+  return x ~= nil and y ~= nil and math.abs(x - at[2]) < 1e-4 and math.abs(y - at[3]) < 1e-4
+end
+C.OurBlizzPin = ourBlizzPin
 
 function C.SetBlizzWaypoint(mapID, x, y)
   local set = G("C_Map.SetUserWaypoint")
   local mk = G("UiMapPoint.CreateFromCoordinates")
   if not (set and mk) then missing("SetBlizzWaypoint") return false end
   local can = G("C_Map.CanSetUserWaypointOnMap")
-  if can then local ok, v = pcall(can, mapID) if ok and not v then return false end end
+  if can then
+    local ok, v = pcall(can, mapID)
+    if ok and not v then C.ClearBlizzWaypoint() return false end
+  end
   local ok = pcall(set, mk(mapID, x, y))
-  if not ok then return false end
+  if not ok then C.ClearBlizzWaypoint() return false end
+  C.blizzAt = { mapID, x, y }
   local st = G("C_SuperTrack.SetSuperTrackedUserWaypoint")
   if st then pcall(st, true) end
   return true
 end
 
 function C.ClearBlizzWaypoint()
+  -- Only the pin Panoply placed: a pin the player set themselves is left alone.
+  if C.blizzAt and not ourBlizzPin() then C.blizzAt = nil return end
+  if not C.blizzAt then
+    -- nothing of ours to clear (do not touch a pin we did not set)
+    return
+  end
   local f = G("C_Map.ClearUserWaypoint")
   if f then pcall(f) end
+  local st = G("C_SuperTrack.SetSuperTrackedUserWaypoint")
+  if st then pcall(st, false) end
+  C.blizzAt = nil
 end
 
 -------------------------------------------------------------------------------

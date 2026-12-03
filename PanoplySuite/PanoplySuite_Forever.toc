@@ -4,10 +4,13 @@
 ## Author: Panoply Suite
 ## X-Publisher: Ostrowski Holdings LLC
 ## IconTexture: Interface\AddOns\PanoplySuite\Media\Shield
-## Version: 0.9.9.7
+## AddonCompartmentFunc: PanoplySuite_OnAddonCompartmentClick
+## AddonCompartmentFuncOnEnter: PanoplySuite_OnAddonCompartmentEnter
+## AddonCompartmentFuncOnLeave: PanoplySuite_OnAddonCompartmentLeave
+## Version: 0.9.9.8
 ## DefaultState: enabled
 ## X-License: GPL-3.0-only (see LICENSE and NOTICE.md)
-## OptionalDeps: PanoplySuite_QuestData, PanoplySuite_RouteData, Hearthpath_Data, PanoplySuite_Data, Hearthpath
+## OptionalDeps: PanoplySuite_QuestData, PanoplySuite_RouteData, PanoplySuite_Data
 ## SavedVariables: PanoplySuiteDB, PanoplySuiteAuctionDB, PanoplySuiteReportsDB, PanoplySuiteSpotsDB, PanoplySuitePetLogDB, PanoplySuiteProbeDB, PanoplySuiteFavoritesDB, PanoplySuiteBoatTimerDB, PanoplyGuideDB, PanoplyGuideRecorderDB
 ## SavedVariablesPerCharacter: PanoplySuiteCharDB, PanoplySuiteRotationsDB, PanoplyGuideCharDB, PanoplyGuideRecorderCharDB
 ## X-Flavor: WoW Forever (Camelot)
@@ -216,7 +219,7 @@ GuideEngine\PanoplyGuide\UI\Thanks.lua
 GuideEngine\PanoplyGuide\UI\OptionsLoader.lua
 GuideEngine\PanoplyGuide\UI\Toasts.lua
 GuideEngine\PanoplyGuide\UI\Trackers.lua
-GuideEngine\PanoplyGuide\UI\QuestieTurnIns.lua
+GuideEngine\PanoplyGuide\UI\TrackerTurnIns.lua
 GuideEngine\PanoplyGuide\UI\Movers.lua
 GuideEngine\PanoplyGuide\Rares\Rares.lua
 GuideEngine\PanoplyGuide\Rares\Detect.lua
@@ -527,7 +530,6 @@ GuideEngine\PanoplyGuide_Recorder\Panel.lua
 GuideEngine\PanoplyGuide_Recorder\Commands.lua
 # Guide engine end
 Core\Init.lua
-Core\Migrate.lua
 Core\Look.lua
 Core\ErrorCapture.lua
 Core\Reports.lua
@@ -540,6 +542,7 @@ Core\Alerts.lua
 Core\HelpRegistry.lua
 Core\Sharing.lua
 Core\Answers.lua
+Core\Inventory.lua
 Data\XPTable.lua
 Data\LevelStatsSim.lua
 Data\LocationNotes.lua
@@ -549,6 +552,7 @@ Data\ProfForever.lua
 Data\GearWeights.lua
 Data\GearRules.lua
 Data\ForeverDungeons.lua
+Data\TransportSchedule.lua
 Engine\QuestData.lua
 Engine\Difficulty.lua
 Engine\Nav.lua
@@ -590,6 +594,8 @@ Modules\Gear\Gear.lua
 Engine\Profiles.lua
 Engine\PanoplyGuideVoice.lua
 Engine\GuidePicker.lua
+Engine\UserRoute.lua
+Engine\MyGuides.lua
 Engine\PanoplyGuideParty.lua
 Engine\PartnerHold.lua
 Engine\Plans.lua
@@ -671,6 +677,7 @@ Modules\QuestTracker\Menu.lua
 Modules\QuestTracker\ItemButtons.lua
 Modules\SpecTrainer\Data\TalentData.lua
 Modules\SpecTrainer\Data\ForeverTalentData.lua
+Modules\SpecTrainer\Data\ForeverTalentText.lua
 Modules\SpecTrainer\Data\ForeverBuilds.lua
 Modules\SpecTrainer\Specs.lua
 Modules\SpecTrainer\Core.lua
@@ -740,13 +747,33 @@ Modules\Legacy\Legacy.lua
 Modules\Legacy\Page.lua
 Modules\AtLevel\AtLevel.lua
 Modules\AtLevel\Page.lua
+Modules\FarmFinder\Core.lua
+Modules\FarmFinder\Value.lua
+Modules\FarmFinder\DataCheck.lua
+Modules\FarmFinder\Log.lua
+Modules\FarmFinder\Loop.lua
+Modules\FarmFinder\Public.lua
+Modules\FarmFinder\Planner.lua
+Modules\FarmFinder\Library.lua
+Modules\FarmFinder\PlanFarm.lua
+Modules\FarmFinder\History.lua
+Modules\FarmFinder\Atlas.lua
+Modules\FarmFinder\Session.lua
+Modules\FarmFinder\ItemsForever.lua
+Modules\FarmFinder\Items.lua
+Modules\FarmFinder\Window.lua
+Modules\FarmFinder\Recent.lua
+Modules\FarmFinder\Tooltip.lua
+Modules\FarmFinder\Page.lua
 UI\Misc.lua
+Modules\MarkKeys\MarkKeys.lua
 Modules\Bags\Page.lua
 UI\AlertSources.lua
 UI\PaceMark.lua
 UI\LevelCard.lua
 UI\ReportCopy.lua
 UI\Plans.lua
+UI\MyGuides.lua
 Core\SelfTest.lua
 Core\Slash.lua
 Core\Bootstrap.lua

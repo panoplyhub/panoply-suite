@@ -1,4 +1,4 @@
--- Panoply Suite Pace (0.6.0 M5, SPEC section 21.6): your own pace, learned while you play. Own code.
+-- Panoply Suite Pace: your own pace, learned while you play. Own code.
 --   * Travel pace: how your real walking times compare with the router's estimates. Learned from walks that
 --     ended where the route said (no combat, no AFK, no detours); bounded to PACE_MIN..PACE_MAX so one odd
 --     trip cannot throw the times off. The router divides its ground speed by this factor.
@@ -100,8 +100,8 @@ function Pace:TickTrip(dt)
 end
 
 function Pace:Away()
-  local f = _G.UnitIsAFK
-  return f and f("player") and true or false
+  -- Hidden AFK flags (a secret boolean in a dungeon on Forever) count as not away: never boolean-test the raw flag.
+  return C.IsAFK and C.IsAFK() or false
 end
 
 -------------------------------------------------------------------------------
@@ -243,7 +243,7 @@ function Pace:TimeToLevel(target)
 end
 
 -- The level line: "Level 25 in about 47 min at your pace · plan end (level 30) in about 6 h 10 min".
--- short = true (0.9.5 phase 4K): only "Level 16 in about 1 h 22 min at your pace", without the plan-end part (the guide window's and the
+-- short = true: only "Level 16 in about 1 h 22 min at your pace", without the plan-end part (the guide window's and the
 -- Guide page's trip line)
 function Pace:LevelLine(short)
   local D = Panoply.Route and Panoply.Route.Duration
@@ -262,7 +262,7 @@ function Pace:LevelLine(short)
   return s
 end
 
--- 0.8.4, the XP horizon: where your experience bar will be after `minutes` of play (HORIZON_MIN when not given) at the
+-- The XP horizon: where your experience bar will be after `minutes` of play (HORIZON_MIN when not given) at the
 -- pace XPH() gives. Returns { frac = 0..1 along this level's bar, now = where the bar is now, levelUp = true when the
 -- next level comes first (frac is 1 then), level, minutes, source = "pace" | "plan" }, or nil when there is no pace yet
 -- or nothing left to gain. Advice only: UI/Misc.lua draws it as a small mark on the experience bar.

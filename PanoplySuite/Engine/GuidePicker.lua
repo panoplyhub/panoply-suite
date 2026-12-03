@@ -1,4 +1,4 @@
--- Panoply Suite 0.9.7: the guide picker (which written guide the character follows). Own code; it calls the engine, it does not copy it.
+-- The guide picker (which written guide the character follows). Own code; it calls the engine, it does not copy it.
 -- The engine's public calls only: Guides.List / Guides.GuideMatches / Guides.Suggest / Guides.Get, Engine.GetTabs / Engine.GetGuide /
 -- Engine.GetGuideState / Engine.SetGuide, Compat.GetPlayerInfo. The windows draw from this file; nothing here makes a frame.
 --   GuidePicker:Available()  -> true when the guide engine runs and a guide can be picked (else GuidePicker.NOT_AVAILABLE is the one line to show)

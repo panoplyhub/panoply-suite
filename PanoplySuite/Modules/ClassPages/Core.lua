@@ -1,18 +1,18 @@
--- Panoply Suite 0.8.4: the class pages. 0.9.5 phase 4H: ONE Class page (Class & Spec and the Class Guide merged, spec 03); see CP.TOPICS.
+-- The class pages. ONE Class page (Class & Spec and the Class Guide merged); see CP.TOPICS.
 -- Before that: one page for each of the nine classes, all with the same layout: a row that says how much
 -- you have played (remembered for the character), a fixed list of topics, and under the topic that is picked the write-up for that
 -- class at that experience level. This file is the data side: the classes, the experience levels, the topics, what a write-up is
 -- made of, and Panoply.ClassPages:Open(class, topic). The window is Modules/ClassPages/Page.lua; the write-ups are Data/<Class>.lua.
 --
--- 0.9.4 (our items 4 and 5): a macro shows on a game only when tools/check_class_macros.lua passed it there (Data/Verified.lua), and
--- the Rotation topic carries a display-only next ability display (the 0.9.4 Rotation sequencer) card (Modules/ClassPages/Sequencer.lua, Data/Sequences.lua).
--- 0.9.4: the old Rotation panel (a secure cast-sequence button; Modules/Rotation/Panel.lua) is removed, so the Rotation topic is the
+-- A macro shows on a game only when tools/check_class_macros.lua passed it there (Data/Verified.lua), and
+-- the Rotation topic carries a display-only next ability display (once the Rotation sequencer) card (Modules/ClassPages/Sequencer.lua, Data/Sequences.lua).
+-- The old Rotation panel (a secure cast-sequence button; Modules/Rotation/Panel.lua) is removed, so the Rotation topic is the
 -- written advice and the sequencer card, and holds no other module's panel. Gear holds another module's panel when that module is in
 -- the build, and a short placeholder when it is not:
 --   Gear                Panoply.ClassGear:BuildPanel(parent)
 -- What the parent is, and what BuildPanel may return, is at CP:Mount in Page.lua.
--- 0.9.1 (11 Nov 2026: no third menu level; the left list plus ONE row of top tabs; "why a diff page for hunters? Should be in
--- the class page"): the topics are that one row of tabs, the same seven on every class, and on the Hunter page an eighth, Pet:
+
+-- No third menu level, only the left list plus ONE row of top tabs: the topics are that one row of tabs, the same seven on every class, and on the Hunter page an eighth, Pet:
 --   Pet                 Panoply.HunterPet:BuildPanel(parent)    (Hunter only, when the pet module is in the build)
 -- Pet's four parts (Families, Planner, To tame, Training points) are collapsible sections inside that one tab, not tabs, so the row
 -- stays one row of whole names at 1.3x text.
@@ -34,8 +34,8 @@ CP.CLASSES = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAG
 CP.CLASS_NAME = { WARRIOR = "Warrior", PALADIN = "Paladin", HUNTER = "Hunter", ROGUE = "Rogue", PRIEST = "Priest", SHAMAN = "Shaman",
   MAGE = "Mage", WARLOCK = "Warlock", DRUID = "Druid" }
 
--- the four experience levels, in the words we chose
--- (0.9.5 phase 4A4: one list, shared with setup's experience question: Core/Answers.lua reads this one; tools/check_class_macros.lua
+-- the four experience levels
+-- (one list, shared with setup's experience question: Core/Answers.lua reads this one; tools/check_class_macros.lua
 -- loads this file on its own, without the rest of the add-on)
 CP.LEVELS = { "New to the game", "Played before but never max level", "Max level but no raids", "Raids and endgame" }
 CP.LEVEL_TIP = {
@@ -45,16 +45,16 @@ CP.LEVEL_TIP = {
   "For players who raided, here or in the modern game. Mostly what is different here.",
 }
 
--- 0.9.5 phase 4H (docs/specs/page-redesigns-03-class.md): Class & Spec and the Class Guide are ONE page, "Class", with at most six tabs:
+-- Class & Spec and the Class Guide are ONE page, "Class", with at most six tabs:
 -- Overview, Talents, Spells, How to play, Gear and Pet (Pet only for a class with a pet system that Panoply Suite has data for: the
 -- Hunter today; a Warlock's demons wait for their own spec). The old topics live on as sections of How to play (CP.HOWTO) and as names
 -- that still open the right tab (CP.TOPIC_ALIAS: a door, a slash command or a search that says "rotation" or "class & spec").
 -- own = true: the tab is about the character playing (its plan, its spells, its gear, its pet); reading another class shows only the
--- text tabs and one line in place of the others (spec 03 section 2.7).
+-- text tabs and one line in place of the others.
 CP.TOPICS = {
   { key = "overview", label = "Overview", tip = "What to do next for your class, and what your class is." },
   { key = "talents", label = "Talents", own = true, module = "SpecTrainer", tip = "Your plan's talent trees, the next point and the level-by-level list." },
-  -- 0.9.9.4 (the builds shown everywhere they are needed): every suggested build of the class, on the shared build card
+  -- The builds shown everywhere they are needed: every suggested build of the class, on the shared build card
   { key = "builds", label = "Builds", own = true, module = "SpecTrainer", tip = "Every suggested talent build for your class, from public guides, by spec. Follow one or show it on the tree." },
   { key = "spells", label = "Spells", own = true, module = "SpecTrainer", tip = "What to buy at each trainer visit, with its cost, and what your plan skips." },
   { key = "howto", label = "How to play", short = "Play", tip = "Leveling, what to press, shots and spells, macros and group play." },
@@ -64,7 +64,7 @@ CP.TOPICS = {
 CP.TOPIC = {}
 for _, t in ipairs(CP.TOPICS) do CP.TOPIC[t.key] = t end
 
--- How to play: one section index instead of more tabs (spec 03 section 6). topic: the write-up it shows (Data/<Class>.lua's own keys).
+-- How to play: one section index instead of more tabs. topic: the write-up it shows (Data/<Class>.lua's own keys).
 CP.HOWTO = {
   { key = "leveling", label = "Leveling", topic = "leveling" },
   { key = "press", label = "What to press", topic = "rotation" },
@@ -174,7 +174,7 @@ function CP:ViewTopic(classFile)
   return t.key
 end
 
--- 1 to 4; kept for the character as PanoplySuiteCharDB.classExperience. 0.9.5 phase 4A4: that is the shared setup answer (Core/Answers.lua),
+-- 1 to 4; kept for the character as PanoplySuiteCharDB.classExperience. That is the shared setup answer (Core/Answers.lua),
 -- so setup's experience question and this page's picker write the same value, and the page's "Written for" reads it.
 function CP:Experience()
   if Panoply.Answers then return Panoply.Answers:Experience() end
@@ -221,7 +221,7 @@ function CP:Blocks(classFile, topicKey, level, forever)
         if (kind == "f") == forever then out[#out + 1] = { kind = "p", text = b[2], tag = self.GAME_TAG[kind] } end
       elseif kind == "m" then
         local only = b[5]
-        -- 0.9.4: a macro is shown only when the checker passed it on this game (Data/Verified.lua, written by
+        -- A macro is shown only when the checker passed it on this game (Data/Verified.lua, written by
         -- tools/check_class_macros.lua); no list, or a macro not on it, means it is not shown
         if (only == nil or (only == "f") == forever) and self:MacroVerified(classFile, b[3], forever) then
           out[#out + 1] = { kind = "m", name = b[2], body = b[3], note = b[4] }
@@ -240,13 +240,13 @@ function CP:Blocks(classFile, topicKey, level, forever)
   return out
 end
 
--- 0.9.4: did this macro pass tools/check_class_macros.lua on this game? (Data/Verified.lua)
+-- Did this macro pass tools/check_class_macros.lua on this game? (Data/Verified.lua)
 function CP:MacroVerified(classFile, body, forever)
   local v = self.verified and self.verified[forever and "forever" or "era"]
   return v ~= nil and v.macros[classFile .. "|" .. body] == true
 end
 
--- 0.9.4: the rotation sequences of a class for one game, with every step the checker did not pass on that game left out and
+-- The rotation sequences of a class for one game, with every step the checker did not pass on that game left out and
 -- any sequence left with no step dropped: { { key, label, steps = { { name, note, once } } } } (Data/Sequences.lua)
 function CP:Sequences(classFile, forever)
   if forever == nil then forever = C.IsForever() and true or false end

@@ -1,5 +1,5 @@
--- Panoply Suite, Step 2 item C: the words of Class & Spec (docs/step2/ABC-SPEC.md C-01, C-02; "Spec & Trainer" renamed).
--- 0.9.5 phase 4H (docs/specs/page-redesigns-03-class.md): the Class & Spec page is gone. Its Plan tab is the Class page's header (the plan
+-- The words of Class & Spec ("Spec & Trainer" renamed).
+-- The Class & Spec page is gone. Its Plan tab is the Class page's header (the plan
 -- dropdown) and Talents tab; its Spells to buy tab is the Class page's Spells tab (Modules/ClassPages/PageTabs.lua). What stays here are
 -- the words other parts still say (Home's lines, the trainer card, the tests) and the old door, which now opens the Class page.
 -- Nothing here buys anything or spends a talent point; buying is the Learn button at the trainer (TrainerPanel.lua).
@@ -19,7 +19,7 @@ end
 local function plural(n, one, many) return n == 1 and one or (many or (one .. "s")) end
 
 -------------------------------------------------------------------------------
--- The words (also read by the previews and the tests)
+-- The words (also read by the tests)
 -------------------------------------------------------------------------------
 -- "Mirabel: level 12 Mage"
 function ST:WhoLine()
@@ -50,7 +50,7 @@ function ST:FollowText()
   else
     lines[#lines + 1] = "No talent to take right now."
   end
-  -- Nov 2026: how the plan stands against the talents the character really has
+  -- How the plan stands against the talents the character really has
   local okS, sync, differs = pcall(self.SyncLine, self, t)
   if okS and sync then
     lines[#lines + 1] = differs and (sync .. " On the Talents tab, Match my talents starts the plan from them.") or sync
@@ -109,7 +109,7 @@ end
 function ST:PlanIntro(sp)
   local name = sp.plan and self:ShownName(sp.plan.name) or "your class's plan"
   if sp.how == "plan" then return ("Following %s. Each trainer visit: what to buy, what it costs, and what is skipped."):format(name) end
-  -- (0.9.9.4: no plan and no suggested build for this class yet)
+  -- (no plan and no suggested build for this class yet)
   if sp.how == "class" then return "No plan yet, so every spell your trainer has for you is listed. Plan your talents on the Talents tab." end
   return ("No plan picked yet, so this uses %s. Pick one at the top of the page."):format(name)
 end

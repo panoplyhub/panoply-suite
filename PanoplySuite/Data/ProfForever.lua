@@ -1,6 +1,6 @@
--- Panoply Suite 0.9.5, phase 4B: WoW Forever profession facts for the Professions page (docs/specs/page-redesigns-v1.md section 2.4).
+-- WoW Forever profession facts for the Professions page.
 -- ONE file, easy to update. Every value here is community / beta data from around the Nov 2026 launch, may change with hotfixes and is
--- UNVERIFIED until it is checked live (the /panoply probe 's own characters). Where a source is not confirmed it is nil, and the
+-- UNVERIFIED until it is checked live (the /panoply probe and our own characters). Where a source is not confirmed it is nil, and the
 -- page says "Source unknown". No item, spell, species or mount ID is written here: only names, which the page matches in the game.
 -- Classic Era never reads this file's tables (the page hides every Forever-only part there).
 local ADDON, Panoply = ...

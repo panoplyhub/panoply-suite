@@ -1,4 +1,4 @@
--- Panoply Suite 0.9.5, phase 4A4: the one sharing rule (docs/specs/page-redesigns-06-help.md section 4, as settled by 06b sections 2 and 3).
+-- The one sharing rule.
 -- Original code for Panoply Suite.
 --
 -- Reports and noted problems are always saved on this computer (PanoplySuiteReportsDB). They leave it only through Panoply Hub, and only
@@ -6,12 +6,12 @@
 --
 -- Saved data (all NEW keys; nothing is renamed):
 --   PanoplySuiteReportsDB.settings.share  true / false: the setting. A file from before 0.9.5 gets false once (shareV = 1 marks that).
---   PanoplySuiteReportsDB.settings.send   kept, and kept equal to share: it is the key Panoply Hub 0.9.4 reads (it sends nothing from
+--   PanoplySuiteReportsDB.settings.send   kept, and kept equal to share: it is the key an older Panoply Hub reads (it sends nothing from
 --                                         an account whose send is false), so the new default holds with the Hub that is out today.
 --   PanoplySuiteReportsDB.shareV          1 once the setting has been brought in.
 --   report.sendOnce = true                "Send this one": the player agreed for this report only; the setting stays off.
 --   report.keepLocal = true               "Keep it on this computer": never asked again for this report, never sent.
---   PanoplySuiteReportsDB.hub             written by Panoply Hub (queue item 11), never by the add-on: { installed = true, lastSent = <time> }.
+--   PanoplySuiteReportsDB.hub             written by Panoply Hub, never by the add-on: { installed = true, lastSent = <time> }.
 -- Until Hub writes that marker, Hub counts as installed when it has marked a report or a noted problem sent (sent = true, sentAt).
 local ADDON, Panoply = ...
 local S = {}
@@ -22,7 +22,7 @@ S.LINE_NO_HUB = "Reports stay on this computer."
 S.LINE_OFF = "Reports stay on this computer. Panoply Hub asks before sending one."
 S.LINE_ON = "Panoply Hub sends your reports. Last sent: %s."
 S.LINE_ON_NONE = "Panoply Hub sends your reports. None sent yet."
--- Muster's "?" tooltip (phase 4I shows it): this first, then the line for the current state
+-- Muster's "?" tooltip: this first, then the line for the current state
 S.MUSTER_TIP = "Your characters' bags, bank and mail are saved in your game's files on this computer."
 -- the setting's name and the one-time question (06b section 2)
 S.SETTING = "Send reports with Panoply Hub"
@@ -129,7 +129,7 @@ function S:MusterTip() return S.MUSTER_TIP .. " " .. self:Line() end
 -- Is this report one Panoply Hub may send: sharing on (and the player did not keep it), or agreed for this one.
 function S:WillSend(rep)
   if type(rep) == "table" and rep.keepLocal then return false end
-  -- "Send this one" needs a Panoply Hub that knows it (queue item 11; that Hub writes the marker): an older Hub sends nothing while send
+  -- "Send this one" needs a Panoply Hub that knows it (that Hub writes the marker): an older Hub sends nothing while send
   -- is off, so the report waits here, marked, and nothing claims it will be sent
   if type(rep) == "table" and rep.sendOnce then local d = db() return d and type(d.hub) == "table" and d.hub.installed == true or false end
   return self:State() == "on"

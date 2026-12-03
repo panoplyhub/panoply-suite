@@ -408,15 +408,16 @@ RD.legs = {
 {10552,84,85,1453,"3006,-3054 3172,-3114 3295,-3324 3303,-3454 3052,-3871 3040,-4005 3099,-4273"},
 }
 -- ships, zeppelins, tram: {id, name, kind, faction, departure interval s, stops = {{name, cont, wx, wy, uiMap, x, y}}, rides = {{from, to, seconds}}}
+-- a ship's or zeppelin's stop has an eighth value: the seconds it waits at that dock (the path's own stop delays there)
 RD.transports = {
-{20808,"Ratchet and Booty Bay","ship","N",351,{{"Ratchet",1,-1005.6,-3841.6,1413,0.638,0.3875},{"Booty Bay",0,-14277.7,582.9,1434,0.2567,0.7308}},{{1,2,110},{2,1,121}}},
-{164871,"Orgrimmar and Undercity","zeppelin","H",356,{{"Orgrimmar",1,1318.1,-4658,1411,0.5098,0.1391},{"Undercity",0,2062.4,293,1420,0.6064,0.5893}},{{1,2,137},{2,1,99}}},
-{175080,"Grom'Gol Base Camp and Orgrimmar","zeppelin","H",303,{{"Grom'gol",0,-12464,231.6,1434,0.3117,0.3045},{"Orgrimmar",1,1360.9,-4631.3,1411,0.5047,0.1269}},{{1,2,110},{2,1,73}}},
-{176231,"Menethil Harbor and Theramore Isle","ship","A",329,{{"Menethil Harbor",0,-3905.2,-585.8,1437,0.0474,0.6376},{"Theramore",1,-4016.4,-4740.6,1445,0.7173,0.5666}},{{1,2,103},{2,1,107}}},
-{176244,"Teldrassil and Auberdine","ship","A",316,{{"Rut'theran Village",1,8533.7,1025.1,1438,0.5479,0.9717},{"Auberdine",1,6594.4,759.8,1439,0.3331,0.3982}},{{1,2,97},{2,1,100}}},
-{176310,"Menethil Harbor and Auberdine","ship","A",296,{{"Menethil Harbor",0,-3709.5,-575.1,1437,0.0449,0.5666},{"Auberdine",1,6406.2,823.1,1439,0.3234,0.4413}},{{1,2,96},{2,1,79}}},
-{176495,"Grom'Gol Base Camp and Undercity","zeppelin","H",333,{{"Grom'gol",0,-12406.9,211.8,1434,0.3148,0.291},{"Undercity",0,2062.6,235.3,1420,0.6192,0.5892}},{{1,2,30},{2,1,183}}},
-{177233,"Feathermoon Ferry","ship","A",317,{{"Feathermoon Stronghold",1,-4197.3,3286.6,1444,0.3101,0.3951},{"the Forgotten Coast",1,-4347.8,2444.4,1444,0.4313,0.4276}},{{1,2,36},{2,1,161}}},
+{20808,"Ratchet and Booty Bay","ship","N",351,{{"Ratchet",1,-1005.6,-3841.6,1413,0.638,0.3875,60},{"Booty Bay",0,-14277.7,582.9,1434,0.2567,0.7308,60}},{{1,2,110},{2,1,121}}},
+{164871,"Orgrimmar and Undercity","zeppelin","H",356,{{"Orgrimmar",1,1318.1,-4658,1411,0.5098,0.1391,60},{"Undercity",0,2062.4,293,1420,0.6064,0.5893,60}},{{1,2,137},{2,1,99}}},
+{175080,"Grom'Gol Base Camp and Orgrimmar","zeppelin","H",303,{{"Grom'gol",0,-12464,231.6,1434,0.3117,0.3045,60},{"Orgrimmar",1,1360.9,-4631.3,1411,0.5047,0.1269,60}},{{1,2,110},{2,1,73}}},
+{176231,"Menethil Harbor and Theramore Isle","ship","A",329,{{"Menethil Harbor",0,-3905.2,-585.8,1437,0.0474,0.6376,60},{"Theramore",1,-4016.4,-4740.6,1445,0.7173,0.5666,60}},{{1,2,103},{2,1,107}}},
+{176244,"Teldrassil and Auberdine","ship","A",316,{{"Rut'theran Village",1,8533.7,1025.1,1438,0.5479,0.9717,60},{"Auberdine",1,6594.4,759.8,1439,0.3331,0.3982,60}},{{1,2,97},{2,1,100}}},
+{176310,"Menethil Harbor and Auberdine","ship","A",296,{{"Menethil Harbor",0,-3709.5,-575.1,1437,0.0449,0.5666,60},{"Auberdine",1,6406.2,823.1,1439,0.3234,0.4413,60}},{{1,2,96},{2,1,79}}},
+{176495,"Grom'Gol Base Camp and Undercity","zeppelin","H",333,{{"Grom'gol",0,-12406.9,211.8,1434,0.3148,0.291,60},{"Undercity",0,2062.6,235.3,1420,0.6192,0.5892,60}},{{1,2,30},{2,1,183}}},
+{177233,"Feathermoon Ferry","ship","A",317,{{"Feathermoon Stronghold",1,-4197.3,3286.6,1444,0.3101,0.3951,60},{"the Forgotten Coast",1,-4347.8,2444.4,1444,0.4313,0.4276,60}},{{1,2,36},{2,1,161}}},
 {176080,"Deeprun Tram","tram","N",48,{{"Stormwind City (Deeprun Tram)",0,-8346.5,514,1453,0.6449,0.0754},{"Ironforge (Deeprun Tram)",0,-4840.3,-1330.5,1455,0.7802,0.5137}},{{1,2,90},{2,1,90}}},
 {900527,"the Rut'theran portal","portal","A",2,{{"Darnassus (portal to Rut'theran Village)",1,9947.5,2630,1457,0.2913,0.4121},{"Rut'theran Village",1,8785.8,967,1438,0.5593,0.8974}},{{1,2,5}}},
 {900542,"the Darnassus portal","portal","A",2,{{"Rut'theran Village (portal to Darnassus)",1,8799.4,969.8,1438,0.5587,0.8934},{"Darnassus",1,9946.2,2613,1457,0.3075,0.4139}},{{1,2,5}}},
@@ -473,7 +474,7 @@ RD.inns = {
 --   nodes = {wx, wy, label|false, id, ...} (4 values per node), links = {a, b, kind, ...} (1-based node numbers;
 --   kind 1 road 2 trail 3 bridge 4 pass 5 tunnel 6 swim 7 elevator 8 zone line),
 --   nogo = {{id, x1, y1, x2, y2, ...}} (no-go polygons: lakes, cliffs, mountain walls; world yd),
---   layers = {uiMap, ...} (0.6.0 M5: zones under another one; their points and walls are their own layer)}
+--   layers = {uiMap, ...} (zones under another one; their points and walls are their own layer)}
 RD.roads = {
 [0]={nodes={
 253.1,-653.1,false,"1416:a1",310.9,-647.5,false,"1416:a2",365.1,-622.3,false,"1416:a3",497.6,-686.7,false,"1416:b1",531.2,-728.7,false,"1416:b2",570.4,-765.1,false,"1416:b3",
@@ -1176,7 +1177,7 @@ RD.roads = {
 {"1456:cliffs_e",-884.8,-339.2,-884.8,-370.5,-1358,-370.5,-1358,-339.2},
 },layers={}},
 }
--- zone exits (Step 2 item E): [uiMap] = { x, y, next zone's uiMap, ... } 3 values per exit; x and y are fractions of the zone map where
+-- zone exits: [uiMap] = { x, y, next zone's uiMap, ... } 3 values per exit; x and y are fractions of the zone map where
 -- one of the road graph's zone lines leaves the zone (hand-placed, so up to about 450 yd from the true border)
 RD.exits = {
 [1411]={0.454,0.139,1454,0.329,0.432,1413,0.345,0.047,1454},

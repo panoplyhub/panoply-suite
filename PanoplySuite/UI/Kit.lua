@@ -1,4 +1,4 @@
--- Panoply Suite 0.9.4 step 20 ("One consistent menu system across the whole main window"): ONE set of UI pieces that every
+-- ONE set of UI pieces that every
 -- page of the main window uses, so a player learns them once. Panoply.Kit, built on Skin's own primitives (nothing here draws a texture
 -- or a font that Skin does not already draw):
 --
@@ -6,8 +6,8 @@
 --                                    (the gear, the switch, an extra readout, extra controls a page registers, Small / Normal / Large)
 --   Kit.Section(parent, page, id, o) a collapsible group: a card whose header has a chevron, a title and a summary slot; the body is a
 --                                    frame the page puts its members in. Open or closed is remembered (Kit.State)
---   Kit.Tabs(parent, opts)           the tabs of a page that has more than one view: a row across the top (the standard: 0.9.1,
---                                    "no third menu level, only the left list plus ONE row of top tabs") or a vertical rail
+--   Kit.Tabs(parent, opts)           the tabs of a page that has more than one view: a row across the top (the standard:
+--                                    no third menu level, only the left list plus ONE row of top tabs) or a vertical rail
 --                                    (orientation = "side"); icons in both icon styles; the last tab is remembered
 --   Kit.Dropdown(parent, opts)       a button that shows the choice and opens Skin.Menu under it (Skin.Popups closes it: click
 --                                    outside, Esc, its button going away with its page)
@@ -19,7 +19,7 @@
 -- profile): { [page key] = { tab = "bank", open = { [section id] = true | false } } }. A section or tab that is not there takes the
 -- page's own default. "Reset this page" (Catalog:ResetPage) clears the page's entry.
 --
--- Combat (Step 20 fix round, review B1): nothing here creates, shows, hides, moves or sizes a protected frame, and the game forbids add-on
+-- Combat: nothing here creates, shows, hides, moves or sizes a protected frame, and the game forbids add-on
 -- code those calls on a protected frame and on every frame ABOVE a protected one (a secure button makes its parents protected). So every
 -- piece asks, before it changes what is drawn in a fight, whether the frame it would move holds protected frames:
 --   Kit.Protected(frame)   frame:IsProtected() (true for a secure button and for a parent of one), else a look through its children
@@ -154,7 +154,7 @@ function Kit.SetOpen(page, id, open)
   if type(s.open) ~= "table" then s.open = {} end
   s.open[id] = open and true or false
 end
--- 0.9.5 phase 4D: forget a section's saved state (it shows its default again; a page with nothing left remembered has nothing to reset)
+-- Forget a section's saved state (it shows its default again; a page with nothing left remembered has nothing to reset)
 function Kit.ForgetOpen(page, id)
   local s = entry(page, false)
   if not (s and type(s.open) == "table") then return end
@@ -340,7 +340,7 @@ local function layoutStrip(b, w, title, summary, open, x, y, indent)
   return hh
 end
 
--- 0.9.5: the strip by itself, for a piece that brings its own card (the settings panel's sections, UI/Gear.lua): Kit.Strip(card, owner)
+-- The strip by itself, for a piece that brings its own card (the settings panel's sections, UI/Gear.lua): Kit.Strip(card, owner)
 -- makes it (owner:Toggle() is what a click does) and Kit.LayoutStrip(strip, w, title, summary, open, x, y) lays it out and returns its height
 Kit.Strip, Kit.LayoutStrip = newStrip, layoutStrip
 
@@ -434,7 +434,7 @@ function Section:Head(w)
   if self.shown == nil then open = self:IsOpen() end
   self.w = w
   self.card:SetWidth(w)
-  -- 0.9.5 phase 4L: opts.icon(texture) draws an icon in the header, after the chevron and before the title (Help's Tips by page)
+  -- opts.icon(texture) draws an icon in the header, after the chevron and before the title (Help's Tips by page)
   local indent = 0
   if self.opts.icon then
     local t = self.strip.icon
@@ -520,14 +520,14 @@ Kit.TabsClass = Tabs
 -- opts.page: the page key (the last tab is remembered under it); opts.items: { { key, label, short, tip, tipBody, icon, own } };
 -- opts.orientation: "top" (a row, the standard) or "side" (a rail); opts.default: the tab that shows first; opts.get(): a page's
 -- own working copy of the tab, when it has one (it wins while it names a tab of this page); opts.onSelect(key)
--- opts.style: "underline" for underlined text tabs (0.9.5, the redesigned pages); the boxed tabs when not said
+-- opts.style: "underline" for underlined text tabs (the redesigned pages); the boxed tabs when not said
 function Kit.Tabs(parent, opts)
   opts = opts or {}
   local t = setmetatable({ page = opts.page, opts = opts, parent = parent, buttons = {}, byKey = {}, items = opts.items or {},
     orientation = opts.orientation == "side" and "side" or "top" }, Tabs)
   for i, it in ipairs(t.items) do
     local key = it.key
-    -- 0.9.5 (spec 1.2): opts.style = "underline" draws the tabs as underlined text (Kit.TextTab, UI/KitParts.lua), not boxed buttons
+    -- opts.style = "underline" draws the tabs as underlined text (Kit.TextTab, UI/KitParts.lua), not boxed buttons
     local make = (opts.style == "underline" and Kit.TextTab) or Skin.Tab
     local b = make(parent, it.label, 100, function() t:Select(key) end, it.tip or it.label, it.tipBody, it.icon, it.own)
     b.panoplyTab, b.panoplyFullLabel, b.panoplyShortLabel = key, it.label, it.short
@@ -586,7 +586,7 @@ function Tabs:Select(key, quiet)
     if key == self:Current() then Panoply:Print(("The %s tab stays as it is."):format(label)) else waitLine(("The %s tab"):format(label), "opens") end
     return false
   end
-  -- 0.9.5 (spec 1.4): switching tabs is a step of the window's history (not when a page or the history itself sets it quietly)
+  -- Switching tabs is a step of the window's history (not when a page or the history itself sets it quietly)
   local H = (not quiet) and Panoply.History or nil
   if H then H:Begin() end
   if self.opts.onSelect then self.opts.onSelect(key) end
@@ -630,7 +630,7 @@ function Tabs:HideAll() for _, b in ipairs(self.buttons) do b:Hide() end end
 -- shortened ones, never a second row); returns the row's height. Side: a rail w wide, one tab under another; returns the rail's
 -- width and its height.
 function Tabs:Layout(x, y, w, mode)
-  -- 0.9.5 (spec 1.3): on a narrow page the tabs become one dropdown (mode = "dropdown"); returns the dropdown's height
+  -- On a narrow page the tabs become one dropdown (mode = "dropdown"); returns the dropdown's height
   if mode == "dropdown" then return self:LayoutDropdown(x, y, w) end
   if self.dd then self.dd:Hide() end
   local cur = self:Current()
@@ -950,7 +950,7 @@ function List:Show() self.frame:Show() end
 --   onReset(), resetTip (Reset view: the one button every page has, to show the page as it first opens)
 -- h:Layout(spec, W) with spec = { icon, label, text, hasGear, switch = { on, word } | nil, extra = { label, value } | nil,
 --   size = { current = id } | nil, controls = { frames } | nil, reset = { can = bool } | nil }; returns the header's height
---   spec.chip (0.9.5): the return chip of a page reached by a jump (UI/History.lua), a button with panoplyControlW
+--   spec.chip: the return chip of a page reached by a jump (UI/History.lua), a button with panoplyControlW
 function Kit.PageHeader(area, opts)
   opts = opts or {}
   local H = Kit.HEADER
@@ -970,7 +970,7 @@ function Kit.PageHeader(area, opts)
   for _, fs in ipairs({ h.extraLabel, h.extraValue }) do if fs.SetWordWrap then fs:SetWordWrap(false) end end
   h.switch = Skin.Switch(h, opts.onSwitch, "On or off", opts.switchTip)
   h.gear = Skin.IconButton(h, "Settings", H.gear, opts.onGear, "Settings", opts.gearTip)
-  -- Reset view (step 20: one way to reset a page's remembered tab and sections, the same on every page, gear or no gear)
+  -- Reset view (one way to reset a page's remembered tab and sections, the same on every page, gear or no gear)
   h.reset = Skin.Button(h, "Reset view", 84, H.rowH, opts.onReset, "Reset view", opts.resetTip)
   h.reset.panoplyKit = "ResetView"
   -- Small / Normal / Large (UI/Presets.lua): on every page except Profiles and Help
@@ -989,7 +989,7 @@ function Kit.PageHeader(area, opts)
   h.slot = {}          -- the extra controls a page registered, shown while that page is
   function h:Layout(spec, W)
     local TWf, THf = Skin.TextWidth, Skin.TextHeight
-    -- 0.9.5 phase 4H: a page may be headed by a game texture cut to one part (the Class page's class crest); the next page's own icon
+    -- A page may be headed by a game texture cut to one part (the Class page's class crest); the next page's own icon
     -- gets the whole texture back
     if self.panoplyCrest and not spec.crest then
       if self.icon.SetTexCoord then self.icon:SetTexCoord(0, 1, 0, 1) end
@@ -1049,7 +1049,7 @@ function Kit.PageHeader(area, opts)
     -- Reset view: the tab and the sections of this page as they first open (greyed while the page is already so). It sits in the top row
     -- with the other controls. If it alone would push the Size choice below the title (a narrow window or big text: the whole header
     -- then grows by a row, and the settings sheet under it loses that height), it sits on the second line under the Size choice instead
-    -- (0.9.4 integration: the Map gear's front no longer fitted at 1.3x text on 1024 x 668)
+    -- (the Map gear's front no longer fitted at 1.3x text on 1024 x 668)
     local resetBelow
     if spec.reset then
       local rw = Skin.FitButton(self.reset, 76, 130)
@@ -1087,7 +1087,7 @@ function Kit.PageHeader(area, opts)
     self.text:ClearAllPoints(); self.text:SetPoint("TOPLEFT", self, "TOPLEFT", H.textX, -6 - nh - 2); self.text:SetWidth(tw)
     local th = THf(self.text, tw)
     local total = max(H.minH, 6 + nh + 2 + th + 8)
-    -- 0.9.5 (spec 1.4): the return chip of a page reached by a jump ("< Field Kit"): beside the title when the title's line has
+    -- The return chip of a page reached by a jump ("< Field Kit"): beside the title when the title's line has
     -- the room, else on a line of its own under the help line (the header grows by that line)
     if self.chipShown and self.chipShown ~= spec.chip then self.chipShown:Hide() end
     self.chipShown = spec.chip

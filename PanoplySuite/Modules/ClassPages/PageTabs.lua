@@ -1,4 +1,4 @@
--- Panoply Suite 0.9.5 phase 4H: the Class page's Talents, Spells and Gear tabs (docs/specs/page-redesigns-03-class.md sections 4, 5, 7).
+-- The Class page's Talents, Spells and Gear tabs.
 -- The frame and the other tabs are Page.lua; Pet is Modules/HunterPet/PetTab.lua.
 --
 --   Talents   the talent planner (Modules/SpecTrainer/Planner.lua), drawn inside the tab: Next point, the three trees (left-click adds the
@@ -22,7 +22,7 @@ local function plural(n, one, many) return n == 1 and one or (many or (one .. "s
 local function stOn() return ST() ~= nil and Panoply.Modules:IsOn("spectrainer") end
 local OFF = "Talents & spells is switched off, so this tab is empty. Turn it on with the switch at the top right. Your plan is kept."
 
--- icon slots of the page (spec 03 section 11); every fallback is the game's own file, drawn only when the game says it has it
+-- icon slots of the page; every fallback is the game's own file, drawn only when the game says it has it
 local I = "Interface\\Icons\\"
 Kit.RegisterIcon("icon.badge.new", { glyph = "Star" })
 Kit.RegisterIcon("icon.ui.copy", { game = { I .. "INV_Misc_Note_01", I .. "INV_Scroll_03" } })
@@ -66,7 +66,7 @@ CP.TABS.talents = {
       return offMessage(holder, w)
     end
     if holder.offText then holder.offText:Hide() end
-    -- (0.9.9.4: neither the game's tree nor a static one for this class: one plain line)
+    -- (neither the game's tree nor a static one for this class: one plain line)
     if not s:Trees() then
       if s.planner then s.planner:Hide() end
       if not holder.noTree then holder.noTree = select(2, U.Text(holder, 0, 0, w, 13, "text.muted", s.NO_TREE_LINE, true)) end
@@ -94,7 +94,7 @@ CP.TABS.talents = {
 }
 
 -------------------------------------------------------------------------------
--- Builds (0.9.9.4)
+-- Builds
 -------------------------------------------------------------------------------
 -- Every suggested build of the class by spec, on the shared build card (Modules/SpecTrainer/BuildCard.lua): Follow this build, Show on
 -- tree, In use on the one followed. Filter chips: the spec, and the kind (a level by level order, or a level-60 layout only). A spec no
@@ -151,7 +151,7 @@ CP.TABS.builds = {
       kindChips[#kindChips + 1] = b
     end
     y = y - Skin.FlowButtons(holder, kindChips, 0, y, w, SP.s, 70) - SP.m
-    -- (0.9.9.4: no tree for this class at all: one plain line, then Plan by hand)
+    -- (no tree for this class at all: one plain line, then Plan by hand)
     if not s:Trees(v.class) then
       y = y - U.Text(holder, 0, y, w, 12, "text.muted", s.NO_TREE_LINE, true) - SP.m
     end
@@ -562,7 +562,7 @@ CP.TABS.gear = {
       p.weighedLink = link
       y = y - (link:GetHeight() or 14) - SP.s
     end
-    -- 0.9.9.4: the build the weights come from, on the shared build card
+    -- The build the weights come from, on the shared build card
     p.gearBuildCard = nil
     local build = stOn() and ST():FollowedBuild() or nil
     if build and build.source == "public" then

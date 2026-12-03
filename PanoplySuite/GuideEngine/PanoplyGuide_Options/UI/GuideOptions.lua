@@ -1,7 +1,7 @@
 PanoplySuiteBundle.File("PanoplyGuide_Options", "UI/GuideOptions.lua", function(...) -- The guide window's modules' rows (docs/ARCHITECTURE.md, "Options
 -- registry"): the Gamepad page (UI/GamepadGuide.lua: button names, window
 -- navigation, hints, and a binding row per action), the journey's steps
--- (UI/JourneyPanel.lua) and Questie's planned turn-ins (UI/QuestieTurnIns.lua).
+-- (UI/JourneyPanel.lua). (PANOPLY SWAP gop-4)
 -- Part of the settings' addon: none of it is in memory before the settings
 -- open.
 
@@ -69,33 +69,6 @@ if Nav and Nav.HandoffOption and UI and UI.JourneyPanel then
 	})
 end
 
--- Integrations > Questie, there only while Questie is installed.
--- PANOPLY CHANGE BEGIN (0.9.7 hotfix: no Questie text)
--- The settings section below no longer names the other add-on. PanoplyGuide's call is left as written; its section title,
--- label and help are swapped for plain words as it registers them (the wrapper puts PanoplyGuide's function back at once).
-local panoplyguideRegisterOptions = ns.RegisterOptions
-if panoplyguideRegisterOptions then
-	ns.RegisterOptions = function(spec)
-		ns.RegisterOptions = panoplyguideRegisterOptions
-		if type(spec) == "table" and spec.section == "Questie" then
-			spec.section = L["Quest tracker add-on"]
-			for _, c in ipairs(spec.controls or {}) do
-				if c.key == "routePlan.questie" then
-					c.label = L["Show planned turn-ins in its tracker"]
-					c.help = L["Completed quests in that add-on's tracker show their PanoplyGuide turn-in step. Earlier, skipped and unplanned hand-ins are flagged."]
-				end
-			end
-		end
-		return panoplyguideRegisterOptions(spec)
-	end
-end
--- PANOPLY CHANGE END
-if ns.QuestieTurnIns then
-	register({ page = L["Integrations"], section = "Questie", controls = {
-		{ kind = "toggle", key = "routePlan.questie", label = L["Show planned turn-ins in Questie"],
-			help = L["Completed quests in Questie's tracker show their PanoplyGuide turn-in step. Earlier, skipped and unplanned hand-ins are flagged."],
-			needs = function() return ns.Compat.AddOnPresent("Questie") end },
-	} })
-end
+-- No setting for another add-on's tracker. (PANOPLY SWAP gop-72)
 
 end)

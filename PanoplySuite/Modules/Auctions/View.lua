@@ -1,4 +1,4 @@
--- Auctions: the one view of the saved auction data (0.9.5 phase 4E, docs/specs/page-redesigns-v1.md section 7). The Auctions page of
+-- Auctions: the one view of the saved auction data. The Auctions page of
 -- the main window and the pop-out window (Browser.lua) both draw this view; they share what is chosen in it (the tab, the search, the
 -- category, the open item, the History filters), so the pop-out shows the same tabs as the page.
 --
@@ -52,7 +52,7 @@ local function setColor(fs, c, a) fs:SetTextColor(c[1], c[2], c[3], a or 1) end
 local function clamp(v, lo, hi) return max(lo, min(hi, v)) end
 
 -------------------------------------------------------------------------------
--- Words (also read by the tests and the previews)
+-- Words (also read by the tests)
 -------------------------------------------------------------------------------
 V.WORDS = {
   viewOnly = "View only here. Buying and posting happen in the Auction window.",
@@ -64,7 +64,7 @@ V.WORDS = {
   freshTip = "Scan at the auction house",
   popTip = "Opens these tabs in their own window, to keep beside the game.",
   searchBuy = "Search in Buy",
-  searchBuyTip = "Opens the Auction window's Panoply Suite Buy tab and asks the auction house for this item: one search per click. Nothing is bought from this page.",
+  searchBuyTip = "Opens the Auction window's Buy tab and asks the auction house for this item: one search per click. Nothing is bought from this page.",
 }
 V.HELP = {
   prices = "One row per item of the last scan: how many listings, how many items in all, the lowest buyout for one, and the market price (the middle of all the listed items' prices, counted by quantity). The arrow compares the lowest price with the scan before. Click a row for its lowest price on each of the last 14 days it was scanned.",
@@ -124,7 +124,7 @@ function V:Load()
   local snap = self:Snap()
   local c = self.cache
   if c and c.snap == snap and c.t == (snap and snap.t) then
-    -- 0.9.7 in-game hotfix: items the game named while this page was closed were never filled in (the answer is only listened for
+    -- Items the game named while this page was closed were never filled in (the answer is only listened for
     -- while the page shows), so their rows kept "Item 123" and the "?". They are looked at again here, at most every V.INFO_EVERY s.
     local now = C.GetTime()
     if next(c.pending) and (not c.pendingAt or now - c.pendingAt >= V.INFO_EVERY) then
@@ -255,7 +255,7 @@ function V.Feed()
   V.feedDirty = nil
   if not snap then V.feed = { snap = nil } return nil end
   local items, pending = {}, 0
-  -- 0.9.6: the items whose kind the game has not said yet, by item id -> their scan keys. Only an answer for one of these makes the
+  -- The items whose kind the game has not said yet, by item id -> their scan keys. Only an answer for one of these makes the
   -- summary grow (V.FeedArrived); an item the game never names stays here and costs nothing.
   local waiting = {}
   local keys = {}
@@ -826,7 +826,7 @@ function View:DrawStrip(W, band)
   s.meter:SetProgress(min(1, bytes / R.BUDGET))
   s.meter.tip, s.meter.tipBody = "Saved on this computer", R.MeterText(bytes)
   s.meter:Show()
-  -- 0.9.9.2: which auction house is yours (Panoply Hub finds it from your scans), or what to do so it can
+  -- Which auction house is yours (Panoply Hub finds it from your scans), or what to do so it can
   local line, found, short = P.HubHouseLine()
   local token = found and "text.primary" or "text.muted"
   local tw, hh = word(s, s.house, pad, y2, 11, token, line, inner)
@@ -1511,7 +1511,7 @@ function V:SearchInBuy(c)
   return Buy.SearchFor(c.name, { id = c.itemID, price = c.price })
 end
 
--- 0.9.5 phase 4G (spec 01 section 8): another page's link to one item on the Prices tab (the Professions Shopping tab): the Auctions page
+-- Another page's link to one item on the Prices tab (the Professions Shopping tab): the Auctions page
 -- opens (a step of history, with the return chip) searched for that item and with its row open when the scan has it
 function V:OpenItem(name, key)
   local st = self.state
@@ -1596,7 +1596,7 @@ for _, ev in ipairs({ "AUCTION_RECORD_CHANGED", "AUCTION_SCAN_DONE" }) do
   end)
 end
 -- the gear engine finished (or changed) a result: the Upgrades tab shows it. Its progress while it works is shown at most a few
--- times a second (0.9.6: before, every slice of the engine's work drew the whole tab again).
+-- times a second (before, every slice of the engine's work drew the whole tab again).
 V.PROGRESS_EVERY = 0.25
 Panoply:Listen("GEAR_CHANGED", function(_, what)
   if not (V:Visible() and V.state.tab == "upgrades") then return end
@@ -1629,7 +1629,7 @@ function V:ResolvePending()
   end
   return changed
 end
--- 0.9.6: the items of the scan the game has named since the summary was made: the weapons and armour among them are added to the
+-- The items of the scan the game has named since the summary was made: the weapons and armour among them are added to the
 -- summary and handed to the gear engine as new rows (it fills them in; nothing is worked out again from the start). Returns how
 -- many rows were added.
 function V.FeedArrived()

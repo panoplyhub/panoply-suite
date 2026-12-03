@@ -1,4 +1,4 @@
--- Panoply Suite 0.9.5 phase 4K: trainer visits as steps of the route (spec 05 section 4.3, spec 05b section 2.2).
+-- Trainer visits as steps of the route.
 -- Own code.
 --
 -- When the Class page has spells to buy now (Spec & Trainer's waiting list) or the Professions page says a rank can be learned now
@@ -6,7 +6,7 @@
 -- 24s". It is put in BESIDE the guide, the way Engine/Travel.lua puts in its "Fly to" steps: the guide's own steps and data are
 -- never edited, and the step lives only on the screens that show the route (the Guide page; Panoply.TrainerStep:Steps() for any other).
 -- The game gives no event for "these spells were bought", so the step is one the engine can't see done (isTrainer: it shows the
--- "Won't hold you up" chip and a Done tick, spec 05b section 2.2). Done hides it until what waits changes (a new spell, a new rank).
+-- "Won't hold you up" chip and a Done tick). Done hides it until what waits changes (a new spell, a new rank).
 -- Done is saved per character in the NEW key PanoplySuiteCharDB.trainerStepDone ({ [step key] = true }), made only the first time
 -- Done is pressed; a key that no longer matches what waits is dropped (TS:Prune), so it never grows.
 -- The old Trainer line under the Guide page's cards is replaced by this; its switch (trainerMenuLine) now turns these steps on or off.

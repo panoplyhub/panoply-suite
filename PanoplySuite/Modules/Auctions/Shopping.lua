@@ -1,4 +1,4 @@
--- Auctions: Shopping tab (0.7.3). Shopping lists of item names and searches in the auction house.
+-- Auctions: Shopping tab. Shopping lists of item names and searches in the auction house.
 -- One click = one search (Blizzard policy; see Trade.lua). "Search next" walks the list one term per
 -- click instead of firing every search at once. Lists are saved account wide (Panoply.db.auctionLists;
 -- at most 20 lists of 100 terms), plus the last 10 searches. Share a list as text (Export / Import).
@@ -9,6 +9,7 @@ local Auc = Panoply.Auctions
 local T = Auc.Trade
 local Panel = Auc.Panel
 local S = { best = {} }
+S.BTN_GAP = 8                 -- the least room between two buttons (tests/uirender.lua "buttons touch")
 Auc.Shopping = S
 S.LEFT_W, S.RIGHT_W = 232, 366
 S.WHY = {
@@ -65,9 +66,11 @@ function S.FromRecipe()
   return true
 end
 
-local function build(body)
+local function build(body, W)
   local ui = {}
   S.ui = ui
+  -- A view of the Buy tab of the one docked window; the results take the width it gives
+  if W then S.LEFT_W = 260 S.RIGHT_W = W - S.LEFT_W - 12 end
   local LW = S.LEFT_W
   ui.pick = Skin.Button(body, "", 116, 24, function(b)
     local items = {}
@@ -87,8 +90,11 @@ local function build(body)
     else say("No more lists (the limit is " .. T.MAX_LISTS .. ").", true) end
     Panel:Refresh()
   end, "New list", "Makes a list. Type its name in the box below first, or leave the box empty.")
-  ui.new:SetPoint("LEFT", ui.pick, "RIGHT", 4, 0)
-  -- 0.9.5 phase 4J (spec 02 section 1, theme pass): Delete is in a ⋯ menu and asks first (it was a button that deleted at once)
+  -- S.BTN_GAP between two buttons, and each button wide enough
+  -- for its words with room on both sides (tests/uirender.lua "buttons touch")
+  Skin.FitButton(ui.new, 46)
+  ui.new:SetPoint("LEFT", ui.pick, "RIGHT", S.BTN_GAP, 0)
+  -- Theme pass: Delete is in a ⋯ menu and asks first (it was a button that deleted at once)
   local function deleteList(cur)
     if cur.recent then return end
     T.DeleteList(cur)
@@ -107,13 +113,27 @@ local function build(body)
     return { { text = "Delete this list", tip = "Asks first, then deletes the list shown (not the items in your bags).",
       func = function() Panoply.Kit.Ask(ui.del, ("Delete the list \"%s\"?"):format(nm), "Yes, delete it", function() deleteList(cur) end, "Keep it") end } }
   end, "Delete the list shown (asks first).", 24)
-  ui.del:SetPoint("LEFT", ui.new, "RIGHT", 4, 0)
+  ui.del:SetPoint("LEFT", ui.new, "RIGHT", S.BTN_GAP, 0)
 
-  ui.terms = Panel.List(body, LW, 168, 24, function(parent)
+  -- The list's columns are named (the price is the cheapest a
+  -- search of that name found)
+  local TNW, TPX = LW - 12 - 6 - 20 - 2 - 16 - 96 - 6, LW - 12 - 20 - 2 - 16 - 96
+  ui.termHead = {}
+  for i, c in ipairs({ { "Item", 6, TNW, "LEFT" }, { "Cheapest", TPX, 96, "RIGHT" } }) do
+    local fs = Skin.Label(body, 11)
+    fs:SetPoint("TOPLEFT", body, "TOPLEFT", c[2], -32)
+    fs:SetWidth(c[3]); if fs.SetJustifyH then fs:SetJustifyH(c[4]) end
+    fs:SetText(c[1])
+    ui.termHead[i] = fs
+  end
+  ui.terms = Panel.List(body, LW, 150, 24, function(parent)
     local r = Panel.Row(parent)
-    r.name = Panel.Cell(r, 6, 114)
-    r.price = Panel.Cell(r, 124, 78, "RIGHT", 11)
-    r.x = Skin.Button(r, "x", 18, 18, function(self)
+    -- The price keeps clear of the remove button (the row is LW - 12 wide; the x is 18 wide, 2 in from the right)
+    -- 16 (not 8) between the price and the remove button, the layout checker's column gap
+    -- The remove button 20 wide (its x had 4 px each side at 1.3x text)
+    r.name = Panel.Cell(r, 6, TNW)
+    r.price = Panel.Cell(r, TPX, 96, "RIGHT", 11)
+    r.x = Skin.Button(r, "x", 20, 18, function(self)
       local cur = S.Current()
       if not cur.recent then T.RemoveTerm(cur, self:GetParent().index) Panel:Refresh() end
     end, "Remove", "Takes this item name off the list.")
@@ -122,9 +142,9 @@ local function build(body)
     Skin.Tooltip(r, "Search", "One click asks the auction house for this item once.")
     return r
   end)
-  ui.terms.sf:SetPoint("TOPLEFT", body, "TOPLEFT", 0, -30)
+  ui.terms.sf:SetPoint("TOPLEFT", body, "TOPLEFT", 0, -50)
 
-  ui.add = Panel.Box(body, 168, 24, "Item name")
+  ui.add = Panel.PlainBox(body, 168, 24, "Item name")
   ui.add:SetPoint("TOPLEFT", body, "TOPLEFT", 0, -204)
   ui.addBtn = Skin.Button(body, "Add", 56, 24, function()
     local cur = S.Current()
@@ -135,17 +155,18 @@ local function build(body)
   ui.addBtn:SetPoint("LEFT", ui.add, "RIGHT", 6, 0)
   ui.addBtn.panoplyDefault = true
 
-  ui.next = Skin.Button(body, "Search next", 100, 24, function() S.SearchNext() end, "Search the next item",
+  ui.next = Skin.Button(body, "Search next", 104, 24, function() S.SearchNext() end, "Search the next item",
     "Searches the next item name in the list, one search per click.")
   ui.next:SetPoint("TOPLEFT", body, "TOPLEFT", 0, -236)
+  ui.next:SetPrimary(true)                         -- the screen's one main action (one search per click)
   ui.export = Skin.Button(body, "Export", 62, 24, function()
     local cur = S.Current()
     Panel.SetBox(ui.share, T.Export(cur))
     if ui.share.HighlightText then ui.share:HighlightText() end
     say("The list is in the box below: copy it (Ctrl+C) to share it.")
   end, "Export list", "Puts the list as text in the box below so you can copy it.")
-  ui.export:SetPoint("LEFT", ui.next, "RIGHT", 4, 0)
-  ui.import = Skin.Button(body, "Import", 62, 24, function()
+  ui.export:SetPoint("LEFT", ui.next, "RIGHT", S.BTN_GAP, 0)
+  ui.import = Skin.Button(body, "Import", 64, 24, function()
     local l, n = T.Import(ui.share:GetText())
     if l then
       for i, x in ipairs(S.Lists()) do if x == l then S.index = i end end
@@ -153,8 +174,8 @@ local function build(body)
     else say(S.WHY[n] or tostring(n), true) end
     Panel:Refresh()
   end, "Import list", "Reads a list that was exported from Panoply Suite (paste it in the box below first).")
-  ui.import:SetPoint("LEFT", ui.export, "RIGHT", 4, 0)
-  ui.share = Panel.Box(body, LW, 24, "Paste a list here")
+  ui.import:SetPoint("LEFT", ui.export, "RIGHT", S.BTN_GAP, 0)
+  ui.share = Panel.PlainBox(body, LW, 24, "Paste a list here")
   ui.share:SetPoint("TOPLEFT", body, "TOPLEFT", 0, -268)
   ui.recipe = Skin.Button(body, "Materials of the open recipe", LW, 24, function() S.FromRecipe() end, "Materials of the open recipe",
     "Makes a list of the materials of the recipe picked in the Panoply Suite profession window, ready to search.")
@@ -169,7 +190,11 @@ local function build(body)
   ui.info:SetPoint("TOPLEFT", body, "TOPLEFT", x, -22)
   if ui.info.SetWordWrap then ui.info:SetWordWrap(false) end
   ui.colHead = {}
-  for i, c in ipairs({ { "Item", 6, 104, "LEFT" }, { "Qty", 114, 34, "RIGHT" }, { "Each", 152, 98, "RIGHT" }, { "Total", 254, 98, "RIGHT" } }) do
+  -- The columns from the right edge of the results (the row is RIGHT_W - 12 wide), the item name takes what is left
+  local RW = S.RIGHT_W - 12
+  local COLS = { { "Item", 6, RW - 6 - 40 - 140 - 140 - 3 * 8, "LEFT" }, { "Qty", RW - 140 - 140 - 40 - 16, 40, "RIGHT" },
+    { "Each", RW - 140 - 140 - 8, 140, "RIGHT" }, { "Total", RW - 140, 140, "RIGHT" } }
+  for i, c in ipairs(COLS) do
     local fs = Skin.Label(body, 11)
     fs:SetPoint("TOPLEFT", body, "TOPLEFT", x + c[2], -44)
     fs:SetWidth(c[3]); if fs.SetJustifyH then fs:SetJustifyH(c[4]) end
@@ -178,10 +203,10 @@ local function build(body)
   end
   ui.results = Panel.List(body, S.RIGHT_W, 214, 22, function(parent)
     local r = Panel.Row(parent)
-    r.name = Panel.Cell(r, 6, 104)
-    r.qty = Panel.Cell(r, 114, 34, "RIGHT")
-    r.each = Panel.Cell(r, 152, 98, "RIGHT")
-    r.total = Panel.Cell(r, 254, 98, "RIGHT")
+    r.name = Panel.Cell(r, COLS[1][2], COLS[1][3])
+    r.qty = Panel.Cell(r, COLS[2][2], COLS[2][3], "RIGHT")
+    r.each = Panel.Cell(r, COLS[3][2], COLS[3][3], "RIGHT")
+    r.total = Panel.Cell(r, COLS[4][2], COLS[4][3], "RIGHT")
     return r
   end)
   ui.results.sf:SetPoint("TOPLEFT", body, "TOPLEFT", x, -62)
@@ -211,7 +236,7 @@ local function refresh(body)
     r.index = i
     Panel.Put(r.name, term)
     local b = S.best[term:lower()]
-    Panel.Put(r.price, b and b.unit and money(math.floor(b.unit)) or "")
+    Panel.PutMoney(r.price, b and b.unit and money(math.floor(b.unit)) or "")
     if cur.recent then r.x:Hide() else r.x:Show() end
   end)
   local res = T.results
@@ -226,8 +251,8 @@ local function refresh(body)
     ui.results:Set(rows, function(r, it)
       Panel.Put(r.name, it.name .. (it.mine and " (yours)" or ""))
       Panel.Put(r.qty, tostring(it.count))
-      Panel.Put(r.each, money(math.floor(it.unit)))
-      Panel.Put(r.total, it.browse and "" or money(it.buyout))
+      Panel.PutMoney(r.each, money(math.floor(it.unit)))
+      Panel.PutMoney(r.total, it.browse and "" or money(it.buyout))
     end)
     ui.more:SetEnabledLook(res.more and not busy and true or false)
     ui.hint:SetText(res.more and "More auctions exist than shown." or "")

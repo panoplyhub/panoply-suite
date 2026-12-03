@@ -1,5 +1,5 @@
--- Panoply Suite, Step 2 item D: the Look of the map, the front of the Map page's gear (docs/step2/DEF-SPEC.md section D, mockups/step2/D-01 to D-05).
--- Three parts, side by side (the Map gear is as wide as the page: our decision 15):
+-- The Look of the map, the front of the Map page's gear.
+-- Three parts, side by side (the Map gear is as wide as the page):
 --   1. a list of the things drawn on a map (Trail, Quest givers, Hand-ins, Objectives, Gathering, Waypoints; Info icons and Connections
 --      join with item E): one is lit, a click lights another;
 --   2. two columns, World map and Minimap, with the controls of that one thing on that one map: a slider has its name and its value on
@@ -27,7 +27,7 @@ LP.WM_W, LP.WM_H, LP.MM_D = 108, 64, 56     -- the live preview's true-size piec
 LP.SWATCH, LP.SWATCH_PITCH = 24, 28
 LP.GROUND = { 0.36, 0.30, 0.19 }            -- the preview's map ground: a plain earth tone (the marks have dark outlines)
 
--- one plain line each, for the tooltip of a thing in the list (the one-line help of Step 2 B)
+-- one plain line each, for the tooltip of a thing in the list (the one-line help)
 LP.THING_HELP = {
   trail = "How your route looks on the maps: dots, dashes or a line, their size and colour.",
   giver = "The ! where a quest can be picked up.",

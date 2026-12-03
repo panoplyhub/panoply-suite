@@ -1,4 +1,4 @@
--- Panoply Suite gear engine, part 3: Panoply.Gear, the one engine every page asks (docs/specs/page-redesigns-04-gear-engine.md).
+-- Panoply Suite gear engine, part 3: Panoply.Gear, the one engine every page asks.
 -- Pages call only these (section 5 of the spec):
 --   Panoply.Gear:GetContext(characterKey)   -> ctx    who is asking: class, level, plan, weights, what is worn, training, gold
 --   Panoply.Gear:Score(itemRef, ctx)        -> { score, breakdown, hasEffect, pending, delta, upgrade, slot, replaces, locked, ... }
@@ -23,7 +23,7 @@
 --     when it is done; asking again then gives the finished result at once.
 --   * Nothing is worked out in combat: what was worked out before stays as it is, and the rest waits for the fight to end.
 --   * What changed decides what is worked out again: new gear in a slot ranks that slot again, nothing else.
---   * 0.9.6 ("the engine is constantly running over and over"): a result is worked out again only when something it reads has
+--   * A result is worked out again only when something it reads has
 --     changed. An event that says "maybe something changed" (a loading screen, the trainer, a talent window) rebuilds the
 --     character, and a result whose inputs are the same as before (level, plan, talents, training, what is worn, quests handed in)
 --     is kept. An item the game names late is filled into the results that were waiting for it, and only the slots it goes in are
@@ -33,7 +33,7 @@ local ADDON, Panoply = ...
 local C = Panoply.Compat
 local S, R, W, Src = Panoply.GearScore, Panoply.GearRules, Panoply.GearWeights, Panoply.GearSources
 
--- UI/Gear.lua (the settings panel every page shares) used this name until 0.9.5; it is Panoply.PageSettings now.
+-- UI/Gear.lua (the settings panel every page shares) once used this name; it is Panoply.PageSettings now.
 local Gear = { results = {}, verdicts = {}, items = {}, byId = {}, pendingItems = {}, tries = {}, asks = {}, gone = {}, subs = {}, jobs = {}, stamp = 0,
   uses = 0, questsDone = 0 }
 Panoply.Gear = Gear
@@ -157,7 +157,7 @@ function Gear:RequestItem(id)
 end
 
 Gear.MAX_ITEMS = 8000      -- items kept read (an auction scan reads thousands); past this the store starts over
--- (0.9.6: only a new item counts, and starting over forgets what was read, never how often an item was asked for: before, an
+-- (only a new item counts, and starting over forgets what was read, never how often an item was asked for: before, an
 -- evening's reading passed the limit again and again, and every time the items that had been waited for were asked for again)
 local function remember(ref, id, it)
   if Gear.items[ref] == nil then
@@ -240,7 +240,7 @@ function Gear:Item(ref)
 end
 
 -- forget what was read of one item (the game has just named it), or of every item. How often an item was waited for is kept
--- (0.9.6: forgetting it here let an item whose numbers never come be waited for again on every answer, without end).
+-- (forgetting it here let an item whose numbers never come be waited for again on every answer, without end).
 function Gear:ForgetItem(id)
   if id == nil then
     Gear.items, Gear.byId, Gear.itemCount = {}, {}, 0
@@ -384,7 +384,7 @@ function Gear:LiveContext()
   return ctx
 end
 
--- Everything about the character a result depends on, as one string (0.9.6): when a rebuilt character has the same, the results
+-- Everything about the character a result depends on, as one string: when a rebuilt character has the same, the results
 -- worked out for the old one still hold. Gold is not in it (only "Only what I can afford" reads gold: OnMoney), nor a source's
 -- rows (SourceChanged, AddCandidates); which sources are on is (raids open on a date on WoW Forever, a data table appears).
 function Gear:InputSig(ctx)
@@ -450,7 +450,7 @@ function Gear:GetContext(characterKey)
     scores = {}, done = characterKey.done or function() return false end }
   if class == me.classFile then weigh(ctx, trackedPlan(class), liveTree(class)) else weigh(ctx, nil, nil) end
   ctx.proficiencies = { rules = rules, dualWield = S.DualWield(class, level) }
-  -- (0.9.6: the stamp no longer counts every rebuild of the player's own character: a what-if has nothing worn, so only its plan,
+  -- (the stamp no longer counts every rebuild of the player's own character: a what-if has nothing worn, so only its plan,
   -- the quests handed in and the data can change what it is worth)
   ctx.stamp = "v" .. versionStamp() .. tostring(ctx.planName) .. "/" .. tostring(self.questsDone) .. (characterKey.done and tostring(characterKey.done) or "")
   return ctx
@@ -476,10 +476,10 @@ function Gear:Reset()
 end
 
 -- The Class page's Talents tab is where the plan is picked (the "Weighed for" line links there). Until that page exists
--- (phase 4H) this opens Class & Spec on its plan.
+-- this opens Class & Spec on its plan.
 function Gear:OpenPlan()
   local ST = Panoply.SpecTrainer
-  -- 0.9.5 phase 4H: the plan lives on the Class page; its Talents tab shows it (spec 03 section 7: the plan name links to Talents)
+  -- The plan lives on the Class page; its Talents tab shows it (the plan name links to Talents)
   local CP = Panoply.ClassPages
   if CP and CP.Open then return CP:Open(nil, "talents") end
   if ST and ST.OpenClassSpec then return ST:OpenClassSpec("plan") end
@@ -709,7 +709,7 @@ function Gear:BestPerSlot(ctx, filter)
   local e = self.results[key]
   self.uses = self.uses + 1
   if e then e.at = self.uses end
-  -- 0.9.6: the character was rebuilt (an event said something might have changed) but nothing this result reads did: it still holds
+  -- The character was rebuilt (an event said something might have changed) but nothing this result reads did: it still holds
   if e and e.stamp ~= ctx.stamp and not e.dirty and e.inputSig and e.inputSig == ctx.inputSig then
     e.ctx, e.stamp = ctx, ctx.stamp
     if e.result then e.result.stamp = ctx.stamp end
@@ -770,7 +770,7 @@ end
 -- When to work it out again (spec section 7)
 -------------------------------------------------------------------------------
 -- Everything about the character may have changed (level, plan, talents, training, a quest handed in): a new ctx. A result is
--- worked out again when it is next asked for only when what it reads is not the same any more (0.9.6: BestPerSlot compares the
+-- worked out again when it is next asked for only when what it reads is not the same any more (BestPerSlot compares the
 -- inputs; before, every loading screen and every trainer or talent event threw every result away). Nobody is told unless the
 -- character really changed.
 function Gear:Invalidate(why)
@@ -815,7 +815,7 @@ function Gear:SourceChanged(kind, quiet)
 end
 
 -- What is worn changed: the slots that changed are ranked again in every result of the character, nothing else.
--- pendingToo (0.9.6): also read again the slots whose piece the game had not sent the numbers of (they were named since); when
+-- pendingToo: also read again the slots whose piece the game had not sent the numbers of (they were named since); when
 -- one of them is still waiting, nothing is ranked for it yet.
 function Gear:OnEquipment(pendingToo)
   local ctx = self.live
@@ -866,7 +866,7 @@ function Gear:OnEquipment(pendingToo)
 end
 
 -------------------------------------------------------------------------------
--- Filling in (0.9.6): items the game names late, and rows a source hands over later, go into the results already worked out
+-- Filling in: items the game names late, and rows a source hands over later, go into the results already worked out
 -------------------------------------------------------------------------------
 -- rows = { { ref, source, price }, ... } into one finished result: what is ready is merged into its slots and only those slots
 -- are ranked again. Returns whether the result changed, and the rows still waiting (the caller keeps them for the next time).
@@ -953,7 +953,7 @@ end
 
 -- The game has just named an item it did not know (success = false: it has no such item).
 -- retry: a timed second look for items the game had not sent (nothing is forgotten but what is still waiting)
--- 0.9.6: an item nobody here waited for (chat links, tooltips, other add-ons) does nothing; one that was waited for is filled into
+-- An item nobody here waited for (chat links, tooltips, other add-ons) does nothing; one that was waited for is filled into
 -- the results that wanted it, and the worn piece that waited is read again. Nothing is worked out again from the start.
 function Gear:OnItemInfo(id, retry, success)
   id = tonumber(id)
@@ -1003,7 +1003,7 @@ function Gear:AfterCombat()
   self:Pump()
 end
 
--- (0.9.9.4 review: WoW Forever's trait tree events too, so a talent point spent there re-weighs the gear like Classic's event did)
+-- (WoW Forever's trait tree events too, so a talent point spent there re-weighs the gear like Classic's event did)
 for _, e in ipairs({ "CHARACTER_POINTS_CHANGED", "PLAYER_ENTERING_WORLD", "TRAIT_CONFIG_UPDATED", "TRAIT_NODE_CHANGED", "ACTIVE_TALENT_GROUP_CHANGED" }) do
   Panoply:On(e, function() Gear:Invalidate(e) end)
 end
@@ -1029,7 +1029,7 @@ function Gear:WeightReport()
   local rows, missing = {}, {}
   local SB = Panoply.SpecBasic
   local ST = Panoply.SpecTrainer
-  -- WoW Forever (0.9.9.4 hotfix): the ready-made plans there are Class & Spec's (ReadyMade: the public builds, none until they ship), not
+  -- WoW Forever: the ready-made plans there are Class & Spec's (ReadyMade: the public builds, none until they ship), not
   -- Specs.lua's; one that Data/GearWeights.lua does not name is weighed with its main tree
   local forever = C.IsForever and C.IsForever() and ST and ST.ReadyMade
   for _, class in ipairs(W.CLASSES) do

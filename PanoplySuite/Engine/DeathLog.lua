@@ -1,4 +1,4 @@
--- Panoply Suite death log (0.8.4): where, when and at what level this character died. Own code.
+-- Panoply Suite death log: where, when and at what level this character died. Own code.
 -- Each death is one small record in PanoplySuiteCharDB.deathLog (a new key; nothing else is touched):
 --   { t = time, level =, zone =, sub =, map = (zone map id), x =, y = (0..1 on that map; none inside a dungeon),
 --     inst = true inside a dungeon or raid, hc = true on a Hardcore realm (kept for later; nothing reads it yet) }

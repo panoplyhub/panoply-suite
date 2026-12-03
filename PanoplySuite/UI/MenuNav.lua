@@ -6,9 +6,10 @@ local Skin, Cat = Panoply.Skin, Panoply.Catalog
 local SP = Skin.SP
 
 local ROW_W, ROW_H, ROW_GAP = 188, 34, 4
--- 0.8.4: the list grew (Class Guide, At your level, Miscellaneous, Forever Legacy) past what the window holds at the full row height.
+-- The list grew (Class Guide, At your level, Miscellaneous, Forever Legacy) past what the window holds at the full row height.
 -- When the rows would run under the buttons at the bottom, they get shorter (never under MIN_ROW_H) and closer; the window stays its size.
-local MIN_ROW_H, MIN_ROW_GAP = 26, 2
+-- 25, so 15 rows (in a group, or with a plan waiting) fit the standard window at 1.3x text
+local MIN_ROW_H, MIN_ROW_GAP = 25, 2
 
 -------------------------------------------------------------------------------
 -- The left list
@@ -24,7 +25,7 @@ local function makeRow(list, page)
   row.tag:SetPoint("RIGHT", row, "RIGHT", -10, 0)
   if row.tag.SetJustifyH then row.tag:SetJustifyH("RIGHT") end
   if row.tag.SetWordWrap then row.tag:SetWordWrap(false) end
-  -- 0.9.5 phase 4A3 (spec 05 section 2): a small dot while the page has something that needs you (an "act" alert of the shared
+  -- A small dot while the page has something that needs you (an "act" alert of the shared
   -- registry, Core/Alerts.lua). It used to mark the pages that come and go; those are simply in the list while they are useful.
   row.dot = row:CreateTexture(nil, "OVERLAY")
   row.dot:SetTexture(Skin.TEX.CircleMask); row.dot:SetSize(8, 8)
@@ -44,7 +45,7 @@ end
 
 function Menu:BuildList(list)
   self.rows = {}
-  -- 0.9.5 phase 4A3: the rows and the section labels sit in a scroll area above the buttons. They get shorter first (down to
+  -- The rows and the section labels sit in a scroll area above the buttons. They get shorter first (down to
   -- MIN_ROW_H); when even that does not fit (the smallest window, many pages, large text) the list scrolls, like a page does.
   local sc = Skin.ScrollArea(list)
   sc:SetPoint("TOPLEFT", list, "TOPLEFT", 0, 0)
@@ -59,7 +60,7 @@ function Menu:BuildList(list)
   edge:SetWidth(1)
   edge:SetPoint("TOPRIGHT", list, "TOPRIGHT", 5, 0); edge:SetPoint("BOTTOMRIGHT", list, "BOTTOMRIGHT", 5, 0)
   self.hiddenLabel = Skin.Label(holder, 9, Skin.colors.inkSoft); self.hiddenLabel:SetText("HIDDEN")
-  -- 0.9.5 phase 4A3: the section labels (spec 05 section 1), in the same muted small capitals as HIDDEN
+  -- The section labels, in the same muted small capitals as HIDDEN
   self.secLabels = {}
   for _, sec in ipairs(Cat.NAV_SECTIONS) do
     local l = Skin.Label(holder, 9, Skin.colors.inkSoft)
@@ -75,7 +76,7 @@ function Menu:BuildList(list)
   self.doneBtn = Skin.Button(list, "Done", ROW_W, 28, function() Menu:EndEdit() end, "Done", "Leave Edit pages.")
   self.doneBtn.panoplyAccent = true
   self.listButtons = { self.editBtn, self.resetBtn, self.doneBtn }
-  -- 0.9.5 r095: the buttons sit above the list's rows (scroll area, its content, the row: three levels down), so a row scrolled
+  -- r095: the buttons sit above the list's rows (scroll area, its content, the row: three levels down), so a row scrolled
   -- under them (the smallest window) never takes their click
   if list.GetFrameLevel then
     for _, b in ipairs(self.listButtons) do if b.SetFrameLevel then b:SetFrameLevel(list:GetFrameLevel() + 8) end end
@@ -217,7 +218,7 @@ function Menu:RowClick(key)
     if self.frame.EnableKeyboard then self.frame:EnableKeyboard(true) end
     return
   end
-  -- 0.9.5: a click on the list is a plain move for the history (no return chip on the page it opens)
+  -- A click on the list is a plain move for the history (no return chip on the page it opens)
   if Panoply.History then Panoply.History:Via("nav") end
   self:Select(key)
 end
@@ -308,7 +309,7 @@ function Menu:StartDrag(key)
   self.frame:SetScript("OnUpdate", function() Menu:DragStep() end)
 end
 
--- 0.9.5: the slot under the pointer (a row, or a section label in Edit pages; Menu:LayoutList records them), the nearest by its middle
+-- The slot under the pointer (a row, or a section label in Edit pages; Menu:LayoutList records them), the nearest by its middle
 function Menu:DragIndex()
   local list = self.list
   local _, cy = GetCursorPosition()
@@ -421,6 +422,7 @@ end
 function Menu:BuildResults()
   if self.results then return self.results end
   local f = Skin.Card(self.area)
+  Skin.Opaque(f)        -- byo-guide fix pass: the results drop over the page; at a card's 70% the page read through them
   f:SetPoint("TOPLEFT", self.area, "TOPLEFT", 0, 0)
   f:SetPoint("TOPRIGHT", self.area, "TOPRIGHT", 0, 0)
   f:SetFrameStrata("DIALOG")

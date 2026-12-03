@@ -1,4 +1,4 @@
--- Panoply Suite 0.9.4 (next), step 17: the highlight on the player's own action bars for the Rotation sequencer. DISPLAY ONLY.
+-- The highlight on the player's own action bars for the Rotation sequencer. DISPLAY ONLY.
 --
 -- When the sequencer shows an ability as the next one (Sequencer.lua, S:Next), the button that holds that ability on the game's own
 -- action bars gets a thin coloured border. That is all it does. It never presses, casts, targets, binds or changes anything, and it
@@ -22,9 +22,9 @@
 --   * Settings, per character, saved only after a change, in the NEW key PanoplySuiteCharDB.classGlow = { on = true | false, style =
 --     "subtle" | "strong" }. No `on` means "follow the sequencer switch": on while the sequencer is on, until the player changes it.
 --   * Look (Skin v3 colours, no bloom, no glow texture): Subtle = a steady 2 px cerulean border; Strong = a 3 px gold border that pulses
---     (an alpha animation of our own frame). It is the highlight of an action button that we asked for; the skin's rule against glow
+--     (an alpha animation of our own frame). It is the highlight of an action button; the skin's rule against glow
 --     effects in the window chrome stands.
--- What of this only the real game can prove is listed in logs/094/step-17.md (UNVERIFIED).
+-- What of this only the real game can prove is listed (UNVERIFIED).
 -- Original code; no other add-on's code, layout or art was used.
 local ADDON, Panoply = ...
 local CP = Panoply.ClassPages
@@ -206,7 +206,7 @@ end
 
 function G:Scan()
   if C.InCombat() then self.dirty = true return false end
-  -- the rectangles are read afresh: they can be trusted again (Nov 14 2026, 17-22 review backlog 2: see G:Rebuild)
+  -- the rectangles are read afresh: they can be trusted again (see G:Rebuild)
   self.dirty, self.stale, self.untrusted = false, true, nil
   self.replaced = false
   local n = 0
@@ -286,7 +286,7 @@ function G:Moved()
 end
 
 -- the map made again soon (a burst of bar events becomes one scan); in a fight it waits for the end of it
--- Nov 14 2026 (17-22 review, backlog 2): a bar event (page, stance, bonus or override bar, screen size or scale) that fires IN A FIGHT may have
+-- A bar event (page, stance, bonus or override bar, screen size or scale) that fires IN A FIGHT may have
 -- moved or replaced the buttons the rectangles were read from. The map cannot be made again in a fight (nothing of ours is moved there), so the
 -- rectangles are marked as not to be trusted: the highlight is hidden (Refresh) rather than left on a place that may now be another button, and
 -- comes back when the fight ends and the map is made again (Scan).

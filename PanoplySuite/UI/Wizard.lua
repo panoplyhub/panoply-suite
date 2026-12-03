@@ -1,24 +1,24 @@
--- Panoply Suite setup (Step 2, item A: "Welcome and setup", docs/step2/ABC-SPEC.md section A).
+
+-- Panoply Suite setup ("Welcome and setup").
 --
 -- Two things live in this one window (PanoplySuiteWizard):
 --   * the first page (mode "thanks"), in two kinds:
---       - the welcome page (0.9.6 item 5, Nov 16 2026: "a very short intro, Panoply Suite page and then into the setup ... a
---         splash page maybe? ... It should pickup whether they have alts or this is their very first character"): every character
---         that still has to be set up sees it once (PanoplySuiteCharDB.welcomeShown, 0.9.6 phase H), after a splash of
+--       - the welcome page:
+--         every character that still has to be set up sees it once (PanoplySuiteCharDB.welcomeShown), after a splash of
 --         W.SPLASH_SECONDS (a click skips it). It counts as seen only once the welcome page itself was on screen, or "Set up" was
 --         clicked; until then every way of opening setup shows the splash and the welcome first (W:Start), and the first run waits
 --         for a cinematic to end and comes back after one closed it (a new character's intro: the game closes every window). What it says depends on W:AltState(): "alts" when Panoply Suite already knows other characters on this
 --         account (it names them), "first" when it knows none. It shows what the suite does, "Set up <character>" (opens step 1)
 --         and the off switch (UI/Minimap.lua). Nothing is asked on it.
 --       - the thank-you page, once per account (PanoplySuiteDB.thanksSeen), for a character that already finished setup (an
---         account updated from 0.7.3.6 or earlier: our decision #19): the approved sentences and "Close".
---   * the setup: five short steps for the character being played (0.9.5 phase 4L, spec 06a section 1), each already answered:
+--         account updated from 0.7.3.6 or earlier): the sentences and "Close".
+--   * the setup: five short steps for the character being played, each already answered:
 --       1 settings (a profile: same as my other characters / a saved profile / start fresh). Left out when there is nothing to
 --         choose (no other character on the account, or only one profile): then the counter reads "Step 1 of 4".
 --       2 experience: how much have you played (the Class page's four levels; saved once, Core/Answers.lua)
 --       3 class plan (the ready-made plans for the class, from Modules/SpecTrainer/Specs.lua; WizardPage.lua). Recommended goes on the
 --         plan that suits the answer to step 2.
---       4 group quests (0.9.7: the levelling styles are gone; three cards, Ask me each time / Always include them / Leave them
+--       4 group quests (the levelling styles are gone; three cards, Ask me each time / Always include them / Leave them
 --         out, saved as PanoplySuiteDB.groupQuests; UI/Settings.lua has the words)
 --       5 solo or partner, the choices as labelled lines, and Start guiding
 --     One "Skip setup" button is on every step; its tooltip says exactly what it applies. Nothing changes until Start guiding (or
@@ -35,20 +35,20 @@ W.ORDER = { "settings", "experience", "plan", "group", "partner" }
 W.TITLES = { settings = "Settings", experience = "Experience", plan = "Class plan", group = "Group quests", partner = "Partner" }
 -- the plan step is added by Modules/SpecTrainer/WizardPage.lua (W.builders.plan); without that module on it is left out
 W.SIZE = { setup = { 720, 600 }, thanks = { 560, 480 }, welcome = { 620, 520 } }
-W.SPLASH_SECONDS = 1.5          -- 0.9.6 item 5: how long the splash shows before the welcome page (a click skips it)
-W.TIME = "About 30 seconds"     -- shown on the first step only (spec 06a 2.6)
-W.SKIP_TEXT = "Skip setup"      -- the one skip button (spec 06a 2.6); what it applies is its tooltip
--- our decision #7 (2026-11-04): the three proposed sentences of the thank-you page
+W.SPLASH_SECONDS = 1.5          -- how long the splash shows before the welcome page (a click skips it)
+W.TIME = "About 30 seconds"     -- shown on the first step only
+W.SKIP_TEXT = "Skip setup"      -- the one skip button; what it applies is its tooltip
+-- The three sentences of the thank-you page
 W.THANKS = {
   "Panoply Suite is free. It has no ads, and it never goes online.",
   "It plans your quest route and shows one clear step at a time. It only does what you click or press, as the game's rules ask.",
   "Next, a few quick questions about %s. They take about 30 seconds, and one button skips them.",
 }
--- our decision #19 (2026-11-04), "Thank-you, no setup": the third sentence when no setup follows (wording is new: we may change it)
+-- "Thank-you, no setup": the third sentence when no setup follows
 W.THANKS_CLOSE = "Nothing needs setting up: %s keeps the settings you already have. You can run the setup again any time from Help."
 W.FINE = "From Ostrowski Holdings LLC. For WoW Forever."
--- 0.9.6 item 5: the splash and the welcome page.
-
+-- The splash and the welcome page.
+-- everything in W.SPLASH and W.WELCOME
 W.SPLASH = { title = "Panoply Suite", tagline = "Everything for your adventure, in one place." }
 W.WELCOME = {
   head = { first = "Welcome to Panoply Suite", alts = "Welcome, %s" },
@@ -66,7 +66,7 @@ W.WELCOME = {
   off = "Not for you right now? Turn Panoply Suite off",
   offTip = "Turns Panoply Suite off (the game reloads its interface). Nothing is lost, and the game's AddOns list turns it back on.",
 }
--- 0.9.9.4 (the builds are shown the same way everywhere, setup included): the own path is "Plan by hand", as on the Class page
+-- The builds are shown the same way everywhere, setup included: the own path is "Plan by hand", as on the Class page
 W.OWN_TEXT = "Plan by hand"
 W.OWN_TIP = "The Class page opens on its Talents tab when setup ends: click talents in the order you want them."
 -- the four answers to "How much have you played?": the Class page's own levels (Modules/ClassPages/Core.lua CP.LEVELS), one line each
@@ -76,17 +76,17 @@ W.EXPERIENCE_TEXT = {
   "You reached the top level, but have not raided.",
   "You raid and play the endgame.",
 }
--- 0.9.7 (Nov 18 2026): step 4, the three Group quests cards. The names and the cards' lines are UI/Settings.lua's (SUI.GROUP_QUESTS),
+-- The three Group quests cards. The names and the cards' lines are UI/Settings.lua's (SUI.GROUP_QUESTS),
 -- so setup and the Guide page's settings never disagree.
 W.GROUP_HEAD = "What should the guide do with group quests?"
 W.GROUP_INTRO = "Some quests need a group, such as elite and dungeon quests."
 W.GROUP_NOTE = "You can change this any time in the Guide page's settings."
 -- the choice inside a sentence (the Skip setup tooltip)
 W.GROUP_PHRASE = { ask = "ask me about group quests", ["do"] = "always include group quests", skip = "leave group quests out" }
--- the partner step's line (0.9.7: what Level together does on WoW Forever)
+-- the partner step's line (what Level together does on WoW Forever)
 W.PARTNER_INTRO = "You see each other's progress, wait for each other at turn-ins, and can sync to the same step."
 local MAX_PICKS = 8
-local BOOK_TOP, BOOK_BOTTOM = 64, 66     -- the card's gap above and below it inside the window (0.9.5: no skip line under it any more)
+local BOOK_TOP, BOOK_BOTTOM = 64, 66     -- the card's gap above and below it inside the window (no skip line under it any more)
 
 local function copy(t) local o = {} for k, v in pairs(t or {}) do o[k] = v end return o end
 local function has(t, v) for i, x in ipairs(t) do if x == v then return i end end return nil end
@@ -106,7 +106,7 @@ function W:PlanActive()
   return ST ~= nil and W.builders.plan ~= nil and Panoply.Modules:IsOn("spectrainer")
 end
 
--- Is there anything to choose on step 1? Not on the account's first character, and not while only one profile exists (spec 06a 1).
+-- Is there anything to choose on step 1? Not on the account's first character, and not while only one profile exists.
 function W:ProfileStepNeeded()
   local P = Panoply.Profiles
   if not P then return false end
@@ -157,7 +157,7 @@ function W:OtherChars()
   return out
 end
 
--- 0.9.6 item 5: is this the account's first character, as far as Panoply Suite knows? -> "alts" or "first", and the other characters'
+-- Is this the account's first character, as far as Panoply Suite knows? -> "alts" or "first", and the other characters'
 -- names. Panoply Suite can only know a character that has logged in with it: on a fresh install every character is "first" until
 -- the others have logged in once.
 function W:AltState()
@@ -167,7 +167,7 @@ function W:AltState()
   return #names > 0 and "alts" or "first", names
 end
 
--- The profile most of the account's other characters use (spec 06a 2.1), and every profile they use with its characters, most used
+-- The profile most of the account's other characters use, and every profile they use with its characters, most used
 -- first: { { profile, names = { ... } }, ... }. A tie goes to the profile the last finished setup chose, then Default, then by name.
 -- nil when there is no other character.
 function W:MajorityProfile()
@@ -294,7 +294,7 @@ function W:PartnerShort(ch)
   return "anyone in my group"
 end
 
--- The summary on the last step, as labelled lines (spec 06a 2.5): { { "Profile", "Default" }, { "Experience", ... }, ... }
+-- The summary on the last step, as labelled lines: { { "Profile", "Default" }, { "Experience", ... }, ... }
 function W:SummaryRows(ch)
   ch = ch or self.choices
   local rows = { { "Profile", self:ProfileOf(ch) } }
@@ -334,7 +334,7 @@ function W:Usual()
   local last = type(db.setupLast) == "table" and db.setupLast or nil
   local u = { profile = P and P.DEFAULT or "Default" }
   if last and P and type(last.profile) == "string" and P:Exists(last.profile) then u.profile = last.profile end
-  -- 0.9.5 phase 4L (spec 06a 2.1): "Same as my other characters" is the profile most of them use; with no other character, the one
+  -- "Same as my other characters" is the profile most of them use; with no other character, the one
   -- this character has now (nothing changes)
   local major = self:MajorityProfile()
   if major and P and P:Exists(major) then u.profile = major
@@ -346,7 +346,7 @@ function W:Usual()
     u.partner = u.solo and "" or tostring(last.partner or "")
   else
     -- nobody finished setup yet on this account. A brand-new account (db.newAccount, set when the thank-you first showed
-    -- on an empty account) gets the standard choices of decision #2: solo. An account that already had
+    -- on an empty account) gets the standard choices: solo. An account that already had
     -- settings keeps its own: "no partner" with waiting on is "anyone in my group", not solo, so nothing is reset
     u.partner = db.syncPartner or ""
     u.solo = u.partner == "" and (db.newAccount == true or db.syncWaitForPartner == false)
@@ -387,9 +387,9 @@ function W:Create()
   local sz = W.SIZE.setup
   local f = Skin.Window("PanoplySuiteWizard", sz[1], sz[2], "Set up", "")
   f:SetFrameStrata("FULLSCREEN_DIALOG")
-  Panoply.Windows:OwnPlace(f)      -- 0.9.5: setup stays in the middle of the screen, above everything
+  Panoply.Windows:OwnPlace(f)      -- setup stays in the middle of the screen, above everything
   self.frame = f
-  if f.HookScript then f:HookScript("OnHide", function() W:NoteHidden() end) end   -- 0.9.6 phase H: hidden by a cinematic (W:Resume)
+  if f.HookScript then f:HookScript("OnHide", function() W:NoteHidden() end) end   -- hidden by a cinematic (W:Resume)
   self.stepText = Skin.Ink(f, 12, Skin.colors.inkSoft)
   self.stepText:SetPoint("TOPRIGHT", f, "TOPRIGHT", -50, -18)
   if self.stepText.SetJustifyH then self.stepText:SetJustifyH("RIGHT") end
@@ -399,7 +399,7 @@ function W:Create()
   self.book = page
   self.back = Skin.Button(f, "Back", 110, 34, function() W:Back() end, "Back", "Go to the previous step. Nothing is lost.")
   self.back:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 18, 16)
-  -- one skip wording (spec 06a 2.6): "Skip setup" skips the whole setup, on any step; what it applies is its tooltip
+  -- one skip wording: "Skip setup" skips the whole setup, on any step; what it applies is its tooltip
   self.skip = Skin.Button(f, W.SKIP_TEXT, 150, 34, function() W:Skip() end, W.SKIP_TEXT, "")
   self.next = Skin.Button(f, "Next", 130, 34, function() W:Next() end, "Next", "Go to the next step.")
   self.next:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -18, 16)
@@ -418,6 +418,9 @@ local function sizeTo(self, which, h)
   local sz = W.SIZE[which]
   f:SetSize(sz[1], h or sz[2])
   if Panoply.Windows and Panoply.Windows.Apply then Panoply.Windows:Apply(f) end
+  -- Wholly
+  -- on the screen at each step's size, as soon as it is set
+  if Panoply.Windows and Panoply.Windows.KeepOn then Panoply.Windows:KeepOn(f) end
 end
 
 -- the setup's own parts shown or hidden, for the thank-you page and the steps
@@ -446,7 +449,7 @@ function W:BuildThanks()
   t.go = Skin.Button(t, "Set up", 240, 40, function() if W.thanksClose then W.frame:Hide() else W:MarkWelcomeShown() W:Start() end end, "Set up",
     "Open the four short setup questions for this character.")
   t.fine = Skin.Ink(t, 11, Skin.colors.inkSoft); t.fine:SetText(W.FINE)
-  -- 0.9.6 item 5: the welcome page's lead line and its four tiles (what the suite does)
+  -- The welcome page's lead line and its four tiles (what the suite does)
   t.lead = Skin.Ink(t, 14)
   t.tiles = {}
   for i = 1, #W.WELCOME.tiles do
@@ -459,13 +462,13 @@ function W:BuildThanks()
     for _, fs in ipairs({ tile.title, tile.text }) do if fs.SetJustifyH then fs:SetJustifyH("LEFT") end end
     t.tiles[i] = tile
   end
-  -- 0.9.6 item 4: the off switch, on the first page every player sees (a quiet text button, not a second big button)
+  -- The off switch, on the first page every player sees (a quiet text button, not a second big button)
   local off = CreateFrame("Button", nil, t)
   off.label = Skin.Ink(off, 12, Skin.colors.inkSoft)
   off.label:SetPoint("CENTER", off, "CENTER", 0, 0)
   if off.label.SetJustifyH then off.label:SetJustifyH("CENTER") end
   off.label:SetText(W.WELCOME.off)
-  Skin.Tooltip(off, "Turn Panoply Suite off", W.WELCOME.offTip)
+  Skin.Tooltip(off, "Turn Panoply Suite off", W.WELCOME.offTip)   -- the title (offTip is in W.WELCOME)
   off:SetScript("OnClick", function() if Panoply.Minimap and Panoply.Minimap.AskTurnOff then Panoply.Minimap:AskTurnOff() end end)
   off:SetScript("OnEnter", function(self)
     local c = Skin.colors.text or { 1, 1, 1 } self.label:SetTextColor(c[1], c[2], c[3], 1)
@@ -499,7 +502,7 @@ local function layoutOff(t, cw, y)
   return y - math.max(20, lh + 6)
 end
 
--- The thank-you page (a character that finished setup; our decisions #7 and #19): the approved sentences and Close.
+-- The thank-you page (a character that finished setup): the sentences and Close.
 function W:LayoutThanks()
   local f, t = self.frame, self.thanks
   local w = W.SIZE.thanks[1]
@@ -525,7 +528,7 @@ function W:LayoutThanks()
   sizeTo(self, "thanks", math.max(-y, 400))
 end
 
--- 0.9.6 item 5: the welcome page (a character still to be set up), for the first character or one with alts.
+-- The welcome page (a character still to be set up), for the first character or one with alts.
 function W:LayoutWelcome()
   local f, t = self.frame, self.thanks
   local w = W.SIZE.welcome[1]
@@ -542,7 +545,7 @@ function W:LayoutWelcome()
     t.lead:SetText(WL.lead.first)
   end
   t.lead:Show()
-  -- the approved third sentence (our decision #7) says what comes next; the first two are the thank-you page's
+  -- the third sentence says what comes next; the first two are the thank-you page's
   for i, fs in ipairs(t.paras) do if i == #W.THANKS then fs:SetText(W.THANKS[i]:format(name)) fs:Show() else fs:Hide() end end
   t.go.label:SetText("Set up " .. name)
   t.go.tip = "Set up " .. name
@@ -590,7 +593,7 @@ function W:LayoutWelcome()
 end
 
 -------------------------------------------------------------------------------
--- The splash (0.9.6 item 5): for W.SPLASH_SECONDS the window shows only the crest, the name and a line, then the welcome page takes
+-- The splash: for W.SPLASH_SECONDS the window shows only the crest, the name and a line, then the welcome page takes
 -- its place. A click anywhere on it skips it.
 -------------------------------------------------------------------------------
 function W:BuildSplash()
@@ -652,9 +655,9 @@ function W:EndSplash()
 end
 
 -------------------------------------------------------------------------------
--- 0.9.6 phase H (Nov 17 2026: a new character got setup with no splash and no welcome page). The welcome is due for a character
+-- A new character got setup with no splash and no welcome page. The welcome is due for a character
 -- still to be set up until it was really seen: the welcome page on screen (not only the splash, not a window the game hid), or its
--- "Set up" clicked. NEW per-character key PanoplySuiteCharDB.welcomeShown; the 0.9.6 test builds' welcomeSeen was written when the
+-- "Set up" clicked. NEW per-character key PanoplySuiteCharDB.welcomeShown; the older key welcomeSeen was written when the
 -- splash started, so it is not read for this any more (it is still written, with the same meaning as welcomeShown now).
 -------------------------------------------------------------------------------
 function W:WelcomeDue()
@@ -709,8 +712,8 @@ Panoply:On("CINEMATIC_STOP", function() C.After(1, function() W:Resume() end) en
 Panoply:On("PLAYER_REGEN_ENABLED", function() if W.resume or W.pendingAuto then W:Resume() end end)
 
 -- The first page. The flags are set when it is shown, so it never comes back, even after a /reload.
--- our decision #19: on a character that already finished setup (an account from 0.7.3.6 or earlier) it is the thank-you with "Close"
--- and no setup opens; a character that still has to be set up gets the splash and the welcome page with "Set up <name>" (0.9.6).
+-- On a character that already finished setup (an account from 0.7.3.6 or earlier) it is the thank-you with "Close"
+-- and no setup opens; a character that still has to be set up gets the splash and the welcome page with "Set up <name>".
 function W:ShowThanks()
   if self:WaitForCombat("thanks") then return end
   self:Create()
@@ -739,7 +742,7 @@ end
 -------------------------------------------------------------------------------
 -- Start (or run again) the setup. startAt may be a step number or name ("spec" is the old name of the plan step, "style" of the
 -- Group quests step).
--- 0.9.6 phase H: setup never opens first. While this character's welcome is due, every way in (Home's next step, /panoply setup,
+-- Setup never opens first. While this character's welcome is due, every way in (Home's next step, /panoply setup,
 -- Help, the menu, the update card) shows the splash and the welcome page; its "Set up" opens step 1.
 function W:Start(startAt)
   if self:WelcomeDue() then return self:ShowThanks() end
@@ -759,11 +762,11 @@ function W:Start(startAt)
   if Panoply.Menu and Panoply.Menu.frame then Panoply.Menu.frame:Hide() end
 end
 
--- What a fresh login does: a character still to be set up gets the splash and the welcome page the first time (0.9.6 item 5), the
+-- What a fresh login does: a character still to be set up gets the splash and the welcome page the first time, the
 -- setup after that; an account that never saw the thank-you sees it once (a character that finished setup: Close).
 function W:AutoStart()
   local db, cdb = Panoply.db, Panoply.cdb
-  -- 0.9.6 phase H: a cinematic (a new character's intro) is playing: the first run waits for its end (W:Resume at CINEMATIC_STOP)
+  -- A cinematic (a new character's intro) is playing: the first run waits for its end (W:Resume at CINEMATIC_STOP)
   if (cdb and not cdb.setupDone or db and not db.thanksSeen) and inCinematic() then self.pendingAuto = true return true end
   if self:WelcomeDue() then self:ShowThanks()
   elseif db and not db.thanksSeen then self:ShowThanks()
@@ -791,7 +794,7 @@ function W:Page(name)
 end
 
 -------------------------------------------------------------------------------
--- 0.9.7: nothing of setup is made during a fight. The window, the first page, the splash and the steps this file builds (settings,
+-- Nothing of setup is made during a fight. The window, the first page, the splash and the steps this file builds (settings,
 -- experience, group quests, partner) are made once at login, hidden (W:Prebuild); after a login in the middle of a fight, when the
 -- fight ends. Until they are made, opening setup in a fight waits for the fight to end and says so once (W:WaitForCombat).
 -- (The class plan step's cards are the Spec & Trainer module's, Modules/SpecTrainer/WizardPage.lua: it makes them when its step shows.)
@@ -856,7 +859,7 @@ function W:Go(i)
   Panoply:Fire("WIZARD_PAGE", name)
 end
 
--- 0.9.5 phase 4L (spec 06a 2.3): the window grows to show a step whole (four plan cards at Normal size) and scrolls only when the
+-- The window grows to show a step whole (four plan cards at Normal size) and scrolls only when the
 -- step is taller than the screen allows. Never smaller than the standard size.
 function W:FitPage(p, contentH)
   local f = self.frame
@@ -886,7 +889,7 @@ function W:RefreshBottom()
   self.next.tip = last and "Start guiding" or "Next"
   self.next.tipBody = last and "Save these choices, build your route and show the first step." or "Go to the next step."
   self.next.onLast = last
-  -- the time estimate on the first step only (spec 06a 2.6)
+  -- the time estimate on the first step only
   self.stepText:SetText(i == 1 and ("Step %d of %d \194\183 %s"):format(i, n, W.TIME) or ("Step %d of %d"):format(i, n))
   self.skip.tipBody = self:SkipLine()
   for k, t in ipairs(self.pips) do
@@ -976,7 +979,7 @@ function W:ApplyProfile(ch)
   return self:CurrentProfile()
 end
 
--- 0.9.6.2 (PS-0011): setup leaves nothing of its own on screen when it ends: the window, its splash and any pop-up opened from it
+-- Setup leaves nothing of its own on screen when it ends: the window, its splash and any pop-up opened from it
 -- (a profile list) are closed, so no frame of setup's is left over the world to take the next click (a quest giver's).
 local function inside(f, root)
   while f do
@@ -1005,11 +1008,11 @@ function W:Finish()
   local partner = ch.solo and "" or (ch.partner or "")
   if (db.syncPartner or "") ~= partner then Panoply:SetPartner(partner) end
   if ch.solo then db.syncWaitForPartner = false end
-  -- 0.9.7: the Group quests answer, through the one place that changes a setting, so the guide engine gets it right away. The old
+  -- The Group quests answer, through the one place that changes a setting, so the guide engine gets it right away. The old
   -- levellingStyle key is left in the saved file as it is: setup neither reads nor writes it any more.
   local group = self:GroupKey(ch.group)
   Panoply:SetOption("groupQuests", group)
-  -- 0.9.5 phase 4L (spec 06a 2.2): the experience answer, saved once where the Class page's "Written for" reads it (asked only when
+  -- The experience answer, saved once where the Class page's "Written for" reads it (asked only when
   -- the step ran: Skip setup leaves it for the Class page's first-run card)
   if Panoply.Answers and ch.experience and has(self:Steps(), "experience") then Panoply.Answers:Set("experience", ch.experience) end
   -- professions are never asked here: they come from your skills (and Settings overrides)
@@ -1022,7 +1025,7 @@ function W:Finish()
                    style = before and before.style or nil, group = group, solo = ch.solo and true or false, partner = partner }
   if Panoply.Profiles then Panoply.Profiles:SaveCurrent() end   -- the profile's saved copy has the group quests choice and the rest right away
   Panoply.cdb.setupDone = true
-  if Panoply.Answers then Panoply.Answers:MarkDone() end   -- 0.9.5 phase 4A4: finished, so the Class page does not ask again
+  if Panoply.Answers then Panoply.Answers:MarkDone() end   -- finished, so the Class page does not ask again
   self:ClearScreen()
   local first
   Panoply:Replan("setup")
@@ -1042,7 +1045,7 @@ function W:Skip()
   self.choices.profileName = self:OtherProfiles()[1]
   self.choices.experience = nil          -- skipped: not answered here, so the Class page may ask it
   local first = self:Finish()
-  -- 0.9.5 phase 4A4 (spec 06 section 3.2): skipped, so the Class page's first-run card may ask what setup did not
+  -- Skipped, so the Class page's first-run card may ask what setup did not
   if Panoply.Answers then Panoply.Answers:MarkSkipped() end
   return first
 end
@@ -1081,7 +1084,7 @@ local RADIO = 18
 local function optionCard(parent, o)
   local b = Skin.Button(parent, "", 100, 56, o.onClick, o.tip, o.tipBody)
   b.label:SetText("")
-  -- 0.9.5 phase 4L (spec 06a 2.6): the card shows its whole text, so it has no tooltip repeating it. A card whose tooltip adds
+  -- The card shows its whole text, so it has no tooltip repeating it. A card whose tooltip adds
   -- something shows it beside the window, outside the cards (never over the card above or beside)
   -- (panoplyNoTip says so on purpose; the skin test accepts it only from a card whose title shows text)
   if not o.tip then b.tip, b.tipBody, b.panoplyNoTip = nil, nil, "card" end
@@ -1213,7 +1216,7 @@ end
 W.Grid = grid
 
 -------------------------------------------------------------------------------
--- Step 1: which settings
+-- Which settings
 -------------------------------------------------------------------------------
 W.builders.settings = function(p)
   p.ttl = heading(p, "")
@@ -1271,8 +1274,8 @@ W.refreshers.settings = function(p)
   local ch = W.choices
   local name = W:CharName()
   p.ttl:SetText(("Which settings should %s use?"):format(name))
-  -- "Same as my other characters" is the profile most of them use, and says how they are split; with no other character it is hidden
-  -- (spec 06a 2.1), and Recommended goes on it only when it is there
+  -- "Same as my other characters" is the profile most of them use, and says how they are split; with no other character it is hidden,
+  -- and Recommended goes on it only when it is there
   local same = W:SameText()
   if same then p.same.body:SetText(same) p.same:Show() p.same:SetRecommended(true)
   else p.same:Hide() p.same:SetRecommended(false) if ch.profile == "same" then ch.profile = "saved" end end
@@ -1302,12 +1305,12 @@ function W:OpenProfileMenu(owner)
       tip = "Use the profile " .. n .. ".", func = function() W:SetProfileChoice("saved", n) end }
   end
   if #items == 0 then return end
-  -- above the setup window (both are on the top layer): the list never draws under the card's border (spec 06a 2.1)
+  -- above the setup window (both are on the top layer): the list never draws under the card's border
   return Skin.Menu(owner, items, { strata = "TOOLTIP" })
 end
 
 -------------------------------------------------------------------------------
--- Step 2: how much have you played (0.9.5 phase 4L, spec 06a 2.2): the Class page's four levels, in the setup's choice cards.
+-- How much have you played: the Class page's four levels, in the setup's choice cards.
 -- Saved once (Core/Answers.lua) when setup finishes; the Class header's "Written for" reads it.
 -------------------------------------------------------------------------------
 W.builders.experience = function(p)
@@ -1333,7 +1336,7 @@ W.refreshers.experience = function(p)
 end
 
 -------------------------------------------------------------------------------
--- Step 4: group quests (0.9.7, Nov 18 2026: "the style step is replaced by the three Group quests cards"). Ask me each time /
+-- Group quests. Ask me each time /
 -- Always include them / Leave them out; saved as PanoplySuiteDB.groupQuests by Start guiding. The words are UI/Settings.lua's.
 -------------------------------------------------------------------------------
 W.builders.group = function(p)
@@ -1369,7 +1372,7 @@ W.refreshers.group = function(p)
 end
 
 -------------------------------------------------------------------------------
--- Step 5: solo or partner, your choices, Start guiding
+-- Solo or partner, your choices, Start guiding
 -------------------------------------------------------------------------------
 W.builders.partner = function(p)
   p.ttl = heading(p, "Do you level with a partner?")
@@ -1391,7 +1394,7 @@ W.builders.partner = function(p)
   if eb.icon then eb.icon:Hide() end
   if eb.SetTextInsets then eb:SetTextInsets(8, 8, 0, 0) end
   if eb.placeholder then eb.placeholder:ClearAllPoints(); eb.placeholder:SetPoint("LEFT", eb, "LEFT", 8, 0) end
-  -- spec 06a 2.5: a picked chip clears this box (its placeholder shows); typing a name deselects the chips
+  -- A picked chip clears this box (its placeholder shows); typing a name deselects the chips
   eb:SetScript("OnTextChanged", function(b, user)
     if b.placeholder then if (b:GetText() or "") == "" then b.placeholder:Show() else b.placeholder:Hide() end end
     if user and (b:GetText() or "") ~= "" then W.choices.chip = nil W:MarkChips(p) end
@@ -1407,7 +1410,7 @@ W.builders.partner = function(p)
   -- the choices in one line
   p.sum = Skin.Card(p); p.sum.panoplyGapOK = true
   p.sum.label = Skin.Label(p.sum, 11, Skin.colors.inkSoft)
-  -- the choices as labelled lines (spec 06a 2.5): "Profile: Default", "Experience: New to the game", ...
+  -- the choices as labelled lines: "Profile: Default", "Experience: New to the game", ...
   p.sum.keys, p.sum.vals = {}, {}
   for i = 1, 5 do
     p.sum.keys[i] = Skin.Ink(p.sum, 13, Skin.colors.inkSoft)
@@ -1478,7 +1481,7 @@ W.refreshers.partner = function(p)
     else b:Hide() end
   end
   p.empty:SetText(#cands == 0 and "Nobody in your group or online friends right now. Type a name, or leave it empty to pair with whoever you group with." or "")
-  -- a chip's name is never typed in the box as well (spec 06a 2.5, run A): the box holds only a name typed there
+  -- a chip's name is never typed in the box as well (run A): the box holds only a name typed there
   local typedName = (not ch.chip) and (ch.partner or "") or ""
   -- a partner saved before is shown as its chip when that player is in the list
   if not ch.chip and not ch.solo and typedName ~= "" then

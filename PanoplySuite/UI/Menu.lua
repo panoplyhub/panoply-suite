@@ -1,6 +1,6 @@
 -- Panoply Suite: the one window. Left: the pages in the player's own order. Top: the "All settings"
 -- box. Each page has a switch (its feature on or off) and a gear (its settings, UI/Gear.lua) in its
--- header. There is no Settings, Modules or Guide menu any more: docs/menus/MENUS-SPEC-v2.md.
+-- header. There is no Settings, Modules or Guide menu any more.
 -- This file is the window, the page header and the doors (open, select, jump); the left list and the
 -- search results are UI/MenuNav.lua; the page bodies register themselves with Menu:RegisterTab.
 local ADDON, Panoply = ...
@@ -8,23 +8,26 @@ local Menu = { defs = {}, pages = {}, rows = {}, current = nil }
 Panoply.Menu = Menu
 local Skin, C = Panoply.Skin, Panoply.Compat
 local Cat = Panoply.Catalog
--- 0.9.7: the shared pop-out menu and its rows are built at load (UI/Skin.lua); here, with UI/Controls.lua loaded, each row gets its
+-- The shared pop-out menu and its rows are built at load (UI/Skin.lua); here, with UI/Controls.lua loaded, each row gets its
 -- On / Off switch too, so opening a menu never creates a frame
 if Skin.BuildMenu then Skin.BuildMenu() end
 
-_G.BINDING_NAME_HEARTHPATH_MENU = "Open Panoply Suite"
+_G.BINDING_NAME_PANOPLY_MENU = "Open Panoply Suite"
 Menu.W, Menu.H = 900, 616          -- 616: the pages keep the room they had at 600 before the resize grip took a strip under them
-Menu.NAV_X = 236             -- 0.9.5: where Back sits in the top bar (Forward is beside it), after the window's name
+Menu.NAV_X = 236             -- where Back sits in the top bar (Forward is beside it), after the window's name
 Menu.BOX_X = 236 + 24 + 4 + 24 + 8   -- and the All settings box after them
 Menu.AREA_BOTTOM = 28        -- the page area ends this far above the window's bottom edge (the resize grip sits in the corner under it)
 Menu.LIST_W = 200
 -- names the older code and the slash commands still use
 Menu.ALIAS = { Leveling = "guide", Professions = "professions", Partner = "partner", Help = "help", Hall = "hall",
-  Settings = "guide", Modules = "guide", Guide = "guide", Bags = "hall", Profiles = "profiles", Auctions = "auctions", Map = "map", Home = "home",
-  -- 0.9.5 phase 4A3: the names the pages have now (spec 05 section 1)
+  -- (Bags opens the Bags page, it opened Muster before there was one, and still does where there is none)
+  Settings = "guide", Modules = "guide", Guide = "guide", Bags = "bags", Profiles = "profiles", Auctions = "auctions", Map = "map", Home = "home",
+  -- The names the pages have now
   Muster = "hall", Class = "class", Legacy = "legacy",
-  -- 0.9.5 phase 4H (spec 03 section 2.1): Class & Spec ("Talents & spells") is part of the Class page now
+  -- Class & Spec ("Talents & spells") is part of the Class page now
   classspec = "class", ClassSpec = "class", ClassGuide = "class", ClassPages = "class" }
+-- a page this build may not have, and the page that opens in its place (before Home): the Bags page needs the bags module
+Menu.ALIAS_FALLBACK = { bags = "hall" }
 Menu.TIPS = {
   guide = "Your next step and the route. The gear holds the guide's settings.",
 }
@@ -36,7 +39,7 @@ end
 
 -------------------------------------------------------------------------------
 -- Saved data: PanoplySuiteDB.menu = { order = { page keys }, hidden = { key = true }, last = "guide",
---   sections = { key = "play" | "character" | "account" | "setup" } }   (0.9.5 phase 4A3, a NEW key: only the pages the player moved
+--   sections = { key = "play" | "character" | "account" | "setup" } }   (a NEW key: only the pages the player moved
 --   to another section than their own; Cat.NAV_SECTIONS)
 -------------------------------------------------------------------------------
 function Menu:Saved()
@@ -46,8 +49,8 @@ function Menu:Saved()
   if type(db.menu.order) ~= "table" then db.menu.order = {} end
   if type(db.menu.hidden) ~= "table" then db.menu.hidden = {} end
   if type(db.menu.sections) ~= "table" then db.menu.sections = {} end
-  -- 0.9.5 phase 4A3, once (a NEW key, navV): an order saved before the sections had Class & Spec above the Class Guide; Character is
-  -- Class, then Talents & spells (spec 05 section 1), so Class goes right above it. Nothing else in the saved order moves.
+  -- Once (a NEW key, navV): an order saved before the sections had Class & Spec above the Class Guide; Character is
+  -- Class, then Talents & spells, so Class goes right above it. Nothing else in the saved order moves.
   if db.menu.navV == nil then
     db.menu.navV = 1
     local o = db.menu.order
@@ -58,7 +61,7 @@ function Menu:Saved()
   return db.menu
 end
 
--- The section a page sits in: where the player moved it, else its own (spec 05 section 1). A section this build does not know is
+-- The section a page sits in: where the player moved it, else its own. A section this build does not know is
 -- read as the page's own.
 function Menu:SectionIndex(key)
   for i, sec in ipairs(Cat.NAV_SECTIONS) do if sec.key == key then return i end end
@@ -100,7 +103,7 @@ function Menu:PageList(includeHidden)
       table.insert(out, at + 1, p); seen[p.key] = true
     end
   end
-  -- 0.9.5: the four sections, in their order; inside a section the player's order
+  -- The four sections, in their order; inside a section the player's order
   local buckets = {}
   for _, p in ipairs(out) do
     local i = self:SectionIndex(self:SectionOf(p.key))
@@ -127,7 +130,7 @@ function Menu:FullOrder()
 end
 
 -- Move a page by one (delta = -1 up, 1 down) or to a place in the full order (toIndex; the caller sets its section first, see
--- Menu:StopDrag). 0.9.5: a page keeps its section while it moves inside it; one more step past the first or last page of its section
+-- Menu:StopDrag). A page keeps its section while it moves inside it; one more step past the first or last page of its section
 -- takes it into the section before or after (to its end going up, to its start going down).
 function Menu:MovePage(key, delta, toIndex)
   local order = self:FullOrder()
@@ -200,10 +203,13 @@ function Menu:Create()
   local f = Skin.Window("PanoplySuiteMenu", self.W, self.H, "Panoply Suite")
   f:ClearAllPoints(); f:SetPoint("CENTER", UIParent, "CENTER", 0, 0)   -- 900 x 600 fits 1024 x 668 with room to spare
   self.frame = f
+  -- The main window's fill is fully opaque. At the panel's 97% (Skin.ALPHA.panel) a window lying under it
+  -- showed through as a faint second title beside the page's own: the quest tracker's first place is under the window's header.
+  if f.panoplyBg then local c = Skin.colors.panel f.panoplyBg:SetVertexColor(c[1], c[2], c[3], 1) end
   local hb = f.panoplyHeaderBottom or 50
   self.hb = hb
   -- All settings: one box, always there (results: UI/MenuNav.lua)
-  -- 0.9.5 (spec 1.4): Back and Forward at the left of the top bar, before the search box (UI/History.lua draws and runs them)
+  -- Back and Forward at the left of the top bar, before the search box (UI/History.lua draws and runs them)
   if Panoply.History then Panoply.History:BuildButtons(f, Menu.NAV_X, -math.floor((hb - 24) / 2)) end
   local box = Skin.Input(f, 400, 26, Menu.BOX_HINT)
   box:SetPoint("TOPLEFT", f, "TOPLEFT", Menu.BOX_X, -math.floor((hb - 26) / 2))
@@ -232,15 +238,15 @@ function Menu:Create()
   host:SetPoint("TOPLEFT", area, "TOPLEFT", 0, 0)
   host:SetPoint("BOTTOMRIGHT", area, "BOTTOMRIGHT", 0, 0)
   self.host = host
-  -- Nov 2026: the window resizes in both directions and remembers its size; every page re-flows to the new width and scrolls
+  -- The window resizes in both directions and remembers its size; every page re-flows to the new width and scrolls
   -- when it is too short (Menu:Resized)
   Skin.Resizable(f, { key = "menu", minW = function() return Menu:MinWidthFor(Menu.pageDef) end, minH = Menu.MIN_H, w0 = self.W0, h0 = self.H0,
     onSize = function(w, h, done) Menu:Resized(w, h, done) end })
-  -- 0.9.5 (item 3): a click on the main window brings it to the front again (the game does it for a top-level frame; the hook is for
+  -- A click on the main window brings it to the front again (the game does it for a top-level frame; the hook is for
   -- the windows above it that were lifted to its strata), and windows opened from it open in front of and beside it (Panoply.Windows:Child)
   if f.SetToplevel then f:SetToplevel(true) end
   f:HookScript("OnMouseDown", function(self) Panoply.Windows:Front(self) end)
-  -- 0.9.5 (spec 1.4): the mouse's fourth and fifth buttons on the main window go back and forward. The game tells every button
+  -- The mouse's fourth and fifth buttons on the main window go back and forward. The game tells every button
   -- release anywhere (GLOBAL_MOUSE_UP); the window's own OnMouseUp would only hear the ones on its bare edges, because a row, a
   -- card or a scroll area under the pointer takes the click first. A window lying in front of this one keeps its own clicks.
   Panoply:On("GLOBAL_MOUSE_UP", function(_, button)
@@ -267,11 +273,11 @@ function Menu:Create()
   for _, ev in ipairs({ "ALTS_CHANGED", "INVENTORY_CHANGED", "AUCTION_SCAN_DONE", "SPEC_TRAINER_CHANGED" }) do
     Panoply:Listen(ev, function() if Menu.frame and Menu.frame:IsShown() and Menu.current == "home" then Menu:RefreshCurrent() end end)
   end
-  -- 0.9.5 phase 4K: the Guide page's trainer steps (Engine/TrainerStep.lua) follow what waits at the trainer
+  -- The Guide page's trainer steps (Engine/TrainerStep.lua) follow what waits at the trainer
   for _, ev in ipairs({ "SPEC_TRAINER_CHANGED", "TRAINER_STEPS_CHANGED" }) do
     Panoply:Listen(ev, function() if Menu.frame and Menu.frame:IsShown() and Menu.current == "guide" and not Menu.batching then Menu:RefreshCurrent() end end)
   end
-  -- 0.9.5 phase 4A3: the nav dots follow the shared alerts (Core/Alerts.lua); Home redraws on the next frame (its own drawing works the
+  -- The nav dots follow the shared alerts (Core/Alerts.lua); Home redraws on the next frame (its own drawing works the
   -- alerts out again, which may say they changed: never inside that drawing)
   Panoply:Listen("ALERTS_CHANGED", function()
     if not (Menu.frame and Menu.frame:IsShown()) then return end
@@ -284,6 +290,8 @@ function Menu:Create()
   -- the list follows the character: a profession learned, a group joined or left
   local function listChanged() if Menu.frame and Menu.frame:IsShown() then Menu:RefreshCurrent() end end
   Panoply:On("GROUP_ROSTER_UPDATE", listChanged)
+  -- The Plans row comes and goes with the plans (Cat:Useful, Panoply.Plans:InList)
+  Panoply:Listen("PLANS_CHANGED", function() if Menu.frame and Menu.frame:IsShown() then Menu:LayoutList() end end)
   Panoply:On("PLAYER_MONEY", function() if Menu.frame and Menu.frame:IsShown() and Menu.current == "home" then Menu:RefreshCurrent() end end)
   return f
 end
@@ -293,7 +301,7 @@ end
 -- wraps their text and a shorter one scrolls them; nothing is cut off.
 Menu.W0, Menu.H0 = Menu.W, Menu.H        -- the size it is made at
 Menu.MIN_W, Menu.MIN_H = 860, 520        -- 860 wide: the Guide page's cards and the Map page's Look table keep their columns; 520 tall: every row of the left list fits
--- 0.9.5 (spec 1.3, the resize bands): how narrow the window goes depends on the page that is showing. A page says the least width it
+-- The resize bands: how narrow the window goes depends on the page that is showing. A page says the least width it
 -- can be laid out for (page.minWidth in UI/Catalog.lua, the width of its own area); a page that does not say keeps the 628 that the
 -- 860 window always gave it. So a page rebuilt for the Narrow band lets the window be dragged narrower while it shows, and the window
 -- widens again by itself for a page that needs the room (Menu:FitWindow). Beside the settings drawer a page that does not say is
@@ -320,7 +328,8 @@ function Menu:FitWindow()
   local want = math.max(need, uw or f:GetWidth() or self.W0)
   local sw = Panoply.Windows:ScreenSize()
   local sc = f:GetScale() or 1
-  if sw and sc > 0 then want = math.max(need, math.min(want, math.floor(sw / sc))) end
+  -- (room for the corner caps, Skin.CAP_OUT outside each corner)
+  if sw and sc > 0 then want = math.max(need, math.min(want, math.floor((sw - 2 * Skin.CAP_OUT) / sc))) end
   local now = f:GetWidth() or want
   if math.abs(now - want) < 0.5 then return false end
   if Panoply.Kit.InCombat() and Panoply.Kit.Protected(f) then
@@ -335,11 +344,27 @@ Menu.BOX_W = 400
 function Menu:Resized(w, h, done)
   local f = self.frame
   if not f then return end
-  -- review B1: the page area is a parent of protected frames while the page showing carries secure buttons (Professions' trainer rows):
+  -- The page area is a parent of protected frames while the page showing carries secure buttons (Professions' trainer rows):
   -- in a fight the room is not sized again; it is when the fight ends, for the size the window has then
   if Panoply.Kit.InCombat() and self.area and Panoply.Kit.Protected(self.area) then
     Panoply.Kit.Defer("menu/resized", function() Menu:Resized(f:GetWidth() or w, f:GetHeight() or h, true) end)
     return
+  end
+  -- Never wider than the screen less room for the corner caps (Skin.CAP_OUT outside each corner), as the grip and FitWindow hold it:
+  -- a width set from outside them (a page's own width, a size kept from a bigger screen) ran the right corner caps off a 1024-wide
+  -- screen (fieldkit: layout, Field Kit and Profiles Wide at 1024x668)
+  if not f.panoplySizing and not (Panoply.Kit.InCombat() and Panoply.Kit.Protected(f)) then
+    local sw = Panoply.Windows and Panoply.Windows:ScreenSize()
+    local sc = f:GetScale() or 1
+    if sw and type(w) == "number" and sc > 0 then
+      local most = math.floor((sw - 2 * Skin.CAP_OUT) / sc)
+      if self.pageDef then most = math.max(most, self:MinWidthFor(self.pageDef)) end
+      if w > most then
+        w = most
+        f:SetWidth(w)
+        Panoply.Windows:KeepOn(f)
+      end
+    end
   end
   self.W, self.H = w, h
   local bodyX = 10 + self.LIST_W + 10
@@ -348,7 +373,7 @@ function Menu:Resized(w, h, done)
   -- the All settings box keeps clear of the close button
   self:FitBox(w)
   if not self.pageDef then return end
-  -- 0.9.5: the settings panel first (a drawer beside a Wide page, the whole page area otherwise: UI/Gear.lua), because where it
+  -- The settings panel first (a drawer beside a Wide page, the whole page area otherwise: UI/Gear.lua), because where it
   -- sits says how much room the page has
   -- (the header before it: the panel hangs under the header, whose help line may wrap to another height at the new width)
   self:LayoutHeader()
@@ -361,10 +386,11 @@ function Menu:Resized(w, h, done)
   self:LayoutList()
   if self.results and self.results:IsShown() and self.ShowResults and self.lastQuery then pcall(self.ShowResults, self, self.lastQuery) end
   self:RefreshCurrent()
+  Panoply.Windows:KeepOn(f)   -- the whole window (border and corners) on the screen at its new size
 end
 
 -- The All settings box keeps clear of the close button, and its hint is the long one only while the box is wide enough for it
--- (0.9.5: a page rebuilt for the Narrow band lets the window go narrower than the long hint)
+-- (a page rebuilt for the Narrow band lets the window go narrower than the long hint)
 Menu.BOX_HINT, Menu.BOX_HINT_SHORT = "All settings: type what you want to change", "All settings"
 function Menu:FitBox(w)
   local box = self.box
@@ -392,7 +418,7 @@ function Menu:SizePages()
   end
 end
 
--- 0.9.5 (spec 1.5): the settings panel as a drawer beside a Wide page. w = the room it takes at the right of the page area (its
+-- The settings panel as a drawer beside a Wide page. w = the room it takes at the right of the page area (its
 -- width and the gap), or nil when it is closed or takes the whole page area. The page keeps the rest and is laid out for it.
 -- Returns false when the page area may not be sized now (a fight, and the page carries secure buttons): it is sized when it ends.
 function Menu:SetDrawer(w)
@@ -416,12 +442,12 @@ end
 -------------------------------------------------------------------------------
 Menu.headerExtra = {}   -- page key -> function() return "SMALL LABEL", "value" end (Hearth Hall: account gold)
 
--- Step 20 (0.9.4): the header is one of the kit's pieces (UI/Kit.lua, Kit.PageHeader), the same frame for every page; this file says
+-- The header is one of the kit's pieces (UI/Kit.lua, Kit.PageHeader), the same frame for every page; this file says
 -- what goes in it (LayoutHeader) and what its buttons do.
 -- Page key -> function() returning the extra controls (frames) that page puts in the header's right-hand slot (none today).
 Menu.headerControls = {}
--- 0.9.5 phase 4H: page key -> function() returning { label, text, crest = { tex, cut } } for a page whose title is not its list name (the
--- Class page is titled with the character's class, "Hunter", under the class crest: docs/specs/page-redesigns-03-class.md section 2.1)
+-- Page key -> function() returning { label, text, crest = { tex, cut } } for a page whose title is not its list name (the
+-- Class page is titled with the character's class, "Hunter", under the class crest)
 Menu.headerTitle = {}
 function Menu:BuildHeader(area)
   local sizes = {}
@@ -495,14 +521,14 @@ function Menu:LayoutHeader()
       spec.label, spec.text, spec.crest = t.label or spec.label, t.text or spec.text, t.crest
     end
   end
-  -- 0.9.5 (spec 1.4): reached by a jump from another page: a small chip in the header that goes back there ("< Field Kit"). The
+  -- Reached by a jump from another page: a small chip in the header that goes back there ("< Field Kit"). The
   -- header puts it beside the title when there is room, else on a line of its own under the help line (Kit.PageHeader).
   spec.chip = Panoply.History and Panoply.History:Chip(h) or nil
   if self.sizeShown ~= false and Panoply.Presets and Panoply.Presets:Has(page.key) then spec.size = { current = Panoply.Presets:Current(page.key) } end
   local total = h:Layout(spec, W)
   self.headerH = total
   -- the page's room: placed again only when it changed (a page may carry secure buttons, which makes this frame a parent of protected
-  -- ones: it is not moved or sized in a fight, and is placed when the fight ends, review B1)
+  -- ones: it is not moved or sized in a fight, and is placed when the fight ends)
   local drawer = self.drawerW or 0
   local key = table.concat({ total, W, self.areaH or 0, drawer }, ":")
   if self.hostKey == key then return end
@@ -517,9 +543,9 @@ function Menu:LayoutHeader()
   self.hostW, self.hostH = W - drawer, self.areaH - total - SP.s
   self.host:SetSize(self.hostW, self.hostH)
   -- every page takes the room it has now: beside a drawer the pages have less room than the window gives them, and a header that grew
-  -- or shrank (another page's header, a jump's return chip) changes the height under it. (0.9.5 phase 4G: before, the pages were sized
+  -- or shrank (another page's header, a jump's return chip) changes the height under it. (before, the pages were sized
   -- again only when the drawer changed, so a page drawn under a shorter header kept its old height and its scrolling part ran under the
-  -- window's corner and resize grip: the layout checker's Professions, At Your Level and Legacy findings since phase 4B.)
+  -- window's corner and resize grip: the layout checker's Professions, At Your Level and Legacy findings.)
   self.hostDrawer = drawer
   self:SizePages()
 end
@@ -571,7 +597,7 @@ function Menu:Page(name)
   return p
 end
 
--- review B1: the room that holds the pages is a parent of protected frames while the page showing carries secure buttons (Professions'
+-- The room that holds the pages is a parent of protected frames while the page showing carries secure buttons (Professions'
 -- trainer rows): in a fight it is not shown or hidden. ShowHost does nothing when it already is as asked and says false when it may not.
 function Menu:HostLocked() return self.host and Panoply.Kit.InCombat() and Panoply.Kit.Protected(self.host) and true or false end
 function Menu:ShowHost(on)
@@ -605,7 +631,7 @@ function Menu:RefreshCurrent()
   self:LayoutHeader()
   if def and def.refresh and p then local ok, err = pcall(def.refresh, p) if not ok then Panoply:Debug("menu refresh", err) end end
   -- a page that carries secure buttons (Professions) is a parent of protected frames: in a fight its scroll area and content are not
-  -- sized (review B1); the page is drawn again when the fight ends
+  -- sized; the page is drawn again when the fight ends
   local held = p and Panoply.Kit.InCombat() and Panoply.Kit.Protected(p)
   if held then Panoply.Kit.MarkDirty(self.current) end
   if p and p.Layout and p.panoplyArea then
@@ -633,8 +659,12 @@ function Menu:Resolve(key)
   if not key then
     key = self.openedThisSession and self:Saved().last or "home"
   end
-  local def = Cat:Page(key)
-  if not def or (def.sections and not Cat:PageExists(def)) then key = "home" end
+  local function missing(k)
+    local def = Cat:Page(k)
+    return not def or (def.sections and not Cat:PageExists(def))
+  end
+  if missing(key) and self.ALIAS_FALLBACK[key] then key = self.ALIAS_FALLBACK[key] end
+  if missing(key) then key = "home" end
   return key
 end
 
@@ -650,7 +680,7 @@ end
 function Menu:SelectPage(key)
   key = self:Resolve(key)
   local page = Cat:Page(key)
-  -- review B1: the page showing carries secure buttons (Professions' trainer rows) and it is a fight: the page cannot be hidden, so
+  -- The page showing carries secure buttons (Professions' trainer rows) and it is a fight: the page cannot be hidden, so
   -- the new one opens when the fight ends
   if Panoply.Kit.InCombat() and self.pageDef and page and page.body ~= self.pageDef.body then
     local cur = self.pages[self.pageDef.body]
@@ -674,7 +704,7 @@ function Menu:SelectPage(key)
   end
   self:LayoutHeader()
   local p = self:ShowBody(page.body)
-  -- 0.9.5: the window is as wide as this page needs (it lays the page out itself when it changes the width)
+  -- The window is as wide as this page needs (it lays the page out itself when it changes the width)
   if not self:FitWindow() then self:RefreshCurrent() end
   return p
 end
@@ -682,12 +712,13 @@ end
 function Menu:Open(key)
   self:Create()
   if not self.frame:IsShown() then
-    -- 0.9.5: the page the window is opened on was not reached by a jump from another page (no return chip in its header)
+    -- The page the window is opened on was not reached by a jump from another page (no return chip in its header)
     if Panoply.History then Panoply.History:Via("open") end
-    -- 0.9.5: the nav dots are worked out now, before the list is drawn (the alerts also follow the game's events, Core/Alerts.lua)
+    -- The nav dots are worked out now, before the list is drawn (the alerts also follow the game's events, Core/Alerts.lua)
     if Panoply.Alerts and not C.InCombat() then Panoply.Alerts:Refresh() end
     self.frame:Show()
   end
+  Panoply.Windows:KeepOn(self.frame)   -- opened on a smaller screen than it was placed for, it is held on it
   return self:Select(key)
 end
 -- the window holds the page showing: with secure buttons on it, it cannot be hidden in a fight (it closes when the fight ends)
@@ -705,6 +736,8 @@ function Menu:Toggle()
   if self.frame and self.frame:IsShown() then self:Hide() else self:Open() end
 end
 
+-- sections that moved to another page's gear: { old section = new page }
+Menu.MOVED_GEAR = { bags = "bags", borders = "bags", gearhints = "bags" }
 -- the gear of a page, opened at a section and (when a search named it) a row
 function Menu:OpenGear(pageKey, sectionKey, rowKey, advanced)
   self:Create()
@@ -713,6 +746,10 @@ function Menu:OpenGear(pageKey, sectionKey, rowKey, advanced)
     self.frame:Show()
   end
   pageKey = self.ALIAS[pageKey or ""] or pageKey
+  -- the bag window, the item quality borders and Upgrade Hints moved from Muster's gear to the Bags page: an older link still finds them
+  if pageKey == "hall" and self.MOVED_GEAR[sectionKey or ""] and Cat.bags and Cat:PageExists(Cat.bags) then
+    pageKey, sectionKey = self.MOVED_GEAR[sectionKey], sectionKey
+  end
   -- one step of history for the whole jump: the page and its settings, opened at the section
   local H = Panoply.History
   if H then H:Begin() end
@@ -743,9 +780,9 @@ function Menu:Search(text)
 end
 
 -------------------------------------------------------------------------------
--- Guide page (0.9.5 phase 4K: docs/specs/page-redesigns-05-home-guide-map.md section 4, with spec 05b section 2 winning where they
--- differ, and spec 06a section 3.2's one step number "Step 5 of 27 · Westfall").
---   Top row     Guide ▾ (0.9.7: which written guide the character follows, Engine/GuidePicker.lua), Follows ▾ (Panoply.GuideParts.Follows, the control the
+
+-- Guide page (one step number everywhere: "Step 5 of 27 · Westfall").
+--   Top row     Guide ▾ (which written guide the character follows, Engine/GuidePicker.lua), Follows ▾ (Panoply.GuideParts.Follows, the control the
 --               guide window's header has too), and ⋯ (Reset plan, which asks first; Report a problem).
 --   Next step   the step type icon, the headline, "Step 5 of 27 · Westfall", the why line, live progress (pips or a count bar), the trip
 --               line (one icon per leg with its time, then the total), Point the arrow, Skip step, Done (only on a step the engine
@@ -763,17 +800,21 @@ end
 -------------------------------------------------------------------------------
 local ROUTE_MAX = 24          -- rows made (the look-ahead setting goes to 20, plus the trainer steps)
 local NARROW_ROWS = 3
-local PIPS_UPTO = 10          -- the route bar is pips up to this many steps (spec 05 section 4.3)
+local PIPS_UPTO = 10          -- the route bar is pips up to this many steps
 
 Panoply.defaults.account.guideRouteSteps = 10
 if Panoply.Profiles and Panoply.Profiles.AddKeys then Panoply.Profiles:AddKeys({ "guideRouteSteps" }) end
 
 local function planHeadline()
   local E, P, S = Panoply.Engine, Panoply.Planner, Panoply.State
-  -- 0.9.7: the guide engine cannot run and nothing takes its place (Core/Init.lua): the same two lines as the guide card
+  -- The guide engine cannot run and nothing takes its place (Core/Init.lua): the same two lines as the guide card
   if Panoply.GuideUnavailable and Panoply:GuideUnavailable() then return Panoply.GUIDE_UNAVAILABLE_TITLE, Panoply.GUIDE_UNAVAILABLE_LINE end
+  -- The guide is off, or follows the player's own quests
+  if Panoply:GuideOff() then return Panoply.GUIDE_OFF_TITLE, Panoply.GUIDE_OFF_LINE end
+  local UR = Panoply.UserRoute
+  if Panoply:GuideMode() == "quests" and UR then return UR.MODE_NAMES.quests, (UR.plan and UR.plan.summary) or "Your quests are being ordered." end
   if not Panoply.QuestData:Available() then return "Following your quest log", "Turn on Panoply Suite Quest Data for a full route." end
-  if Panoply.Guides and Panoply.Guides.NoStepShown and Panoply.Guides:NoStepShown() then return Panoply.Guides.NOSTEP_TITLE, Panoply.Guides.NOSTEP_LINE end   -- Nov 11 2026
+  if Panoply.Guides and Panoply.Guides.NoStepShown and Panoply.Guides:NoStepShown() then return Panoply.Guides.NOSTEP_TITLE, Panoply.Guides.NOSTEP_LINE end
   if #E.steps == 0 then return "No route yet", "Click Replan now to plan the next few levels." end
   local st = P.lastStats
   local head = st and ("Route to level %d"):format(st.goalLevel or (S.level or 1) + 1) or "Your route"
@@ -787,7 +828,7 @@ Menu.PlanHeadline = planHeadline
 
 -- extra blocks a module can add to the Guide page, below the cards.
 -- Each: { build = fn(p), layout = fn(p, y, W) -> y, refresh = fn(p) }. (Spec & Trainer's Trainer line and Field Kit's session strip
--- are two of them; 0.9.5 phase 4K draws the trainer as route steps and the session as one line under Progress, so the page leaves
+-- are two of them; the page draws the trainer as route steps and the session as one line under Progress, so the page leaves
 -- those two blocks out of the area under the cards.)
 Menu.levelingBlocks = Menu.levelingBlocks or {}
 
@@ -838,7 +879,7 @@ function Guide.RowLines(step)
     local zone = step.zone or (step.mapID and C.MapName and C.MapName(step.mapID)) or nil
     -- the zone, unless the headline already says it ("Talk to Marshal Dughan in Elwynn Forest")
     if zone and zone ~= "" and not (#quests > 0 and head:find(zone, 1, true)) then bits[#bits + 1] = zone end
-    -- a travel step: what it saves, when the trip knows (spec 05b section 2.2)
+    -- a travel step: what it saves, when the trip knows
     local saved = step.isTravel and step.trip and step.trip.saved
     if type(saved) == "number" and saved >= 60 then bits[#bits + 1] = ("Saves about %d min"):format(math.floor(saved / 60 + 0.5)) end
   end
@@ -846,7 +887,7 @@ function Guide.RowLines(step)
 end
 
 -- the "On your screen" and automation toggles: { key, label, slot, get, set, gear section, shown }
--- 0.9.7 (WoW Forever): levelling with a partner runs on the guide engine's party sync, reached only through Engine/PanoplyGuideParty.lua.
+-- WoW Forever: levelling with a partner runs on the guide engine's party sync, reached only through Engine/PanoplyGuideParty.lua.
 -- party() gives that module while it is the one in charge (the guide engine is running, or partner levelling is on); nil means
 -- the older partner sync (Engine/Sync.lua) is the one this client runs.
 local function party()
@@ -932,7 +973,7 @@ local function dashes(row, parent)
   end
 end
 
--- 0.9.7: the guide picker's list, from Engine/GuidePicker.lua only: "Pick for me (recommended)" first, then the guides this
+-- The guide picker's list, from Engine/GuidePicker.lua only: "Pick for me (recommended)" first, then the guides this
 -- character can follow, the one in use ticked. No guides (the guide engine cannot run): the button says so and opens nothing.
 Guide.PICK_FOR_ME = "panoply:pick-for-me"
 Guide.PICKER_NONE = "not available"
@@ -953,6 +994,10 @@ function Guide.PickerItems()
         tip = t.tip or "Follow this guide. Your place in the guide you leave is kept." }
     end
   end
+  -- The Route Library's one entry (Modules/FarmFinder/Library.lua); it opens the Farm page, the guide stays as it is
+  local Lib = Panoply.FarmFinder and Panoply.FarmFinder.Library
+  local li = Lib and Lib.PickerItem and Lib.PickerItem()
+  if li then out[#out + 1] = li end
   return out
 end
 function Guide.PickerCurrent()
@@ -963,6 +1008,9 @@ function Guide.PickerSet(v)
   local GP = Panoply.GuidePicker
   if not GP then return false end
   if v == Guide.PICK_FOR_ME then return GP.PickForMe and GP:PickForMe() ~= nil or false end
+  -- The Route Library entry opens the Farm page and picks no guide
+  local Lib = Panoply.FarmFinder and Panoply.FarmFinder.Library
+  if Lib and v == Lib.PICKER_VALUE then return Lib.ShowPage() end
   return GP.Pick and GP:Pick(v) and true or false
 end
 -- the name of the partner whose guide this character follows after a sync, when the picker engine can say (it is not part of the
@@ -973,7 +1021,7 @@ function Guide.PickerFollowing()
   if type(who) == "string" and who ~= "" then return who end
   return nil
 end
--- 0.9.7 hotfix (our in-game check: the picker cut long guide names short, "(lev..."): a guide's name is never cut and never ends
+-- The picker once cut long guide names short ("(lev..."): a guide's name is never cut and never ends
 -- in "...". Words are broken at spaces into lines no wider than maxW, measured with the font string that draws them.
 local function wrapLines(fs, text, maxW)
   -- the words, with a part in brackets kept together ("(levels 17 to 21)" is never split)
@@ -1173,20 +1221,26 @@ Menu:RegisterTab("Guide", function(p)
   local GP = Panoply.GuideParts
   p.expanded = {}
   -- the top row: Guide, Follows, ⋯
-  -- 0.9.7: the guide picker, in the slot the Style menu had. Our own Kit.Dropdown and pop-out (no UIDropDownMenu); a pick made in a
+  -- The guide picker, in the slot the Style menu had. Our own Kit.Dropdown and pop-out (no UIDropDownMenu); a pick made in a
   -- fight is made when the fight ends (guard), and the guide the player leaves keeps its place (Engine/GuidePicker.lua).
   p.guideDD = K.Dropdown(p, { page = "guide", label = "Guide: ", width = 200, height = 28, menuWidth = 280, tip = "Guide",
     tipBody = Guide.PICKER_TIP, empty = Guide.PICKER_NONE, guard = function() return true end,
     items = Guide.PickerItems, get = Guide.PickerCurrent, set = Guide.PickerSet,
     onChange = function() Menu:RefreshCurrent() end })
   pickerSetup(p.guideDD)
+  -- What the guide follows (Leveling guide / From my quests / Off), first in the row; the written-guide picker
+  -- beside it shows only while the leveling guide is chosen, and "Your quests" only while From my quests is (UI/GuideParts.lua)
+  p.modeDD = GP.Mode(p, { page = "guide", width = 200, height = 28, onChange = function() Menu:RefreshCurrent() end })
+  p.questsBtn = GP.QuestsButton(p, { width = 120, height = 28 })
   p.followsDD = GP.Follows(p, { page = "guide", width = 240, height = 28, onChange = function() Menu:RefreshCurrent() end })
-  p.moreBtn = Skin.Button(p, "...", 34, 28, function(b)
+  -- an icon, like the guide window's More (not the letters "...", which read as cut-off text)
+  p.moreBtn = Skin.IconButton(p, "Settings", 28, function(b)
     Skin.Menu(b, {
       { text = "Reset plan...", tip = "Forget this route. It asks first.", func = function() p.confirmReset = true Menu:RefreshCurrent() end },
       { text = "Report a problem", tip = "The report window opens with this step filled in.", func = function() if Panoply.ReportWindow then Panoply.ReportWindow:Open() end end },
     }, { width = 200 })
   end, "More", "Reset plan, or report a problem with this step.")
+  p.moreBtn.panoplyKitIcon = "icon.ui.more"
   p.moreBtn.panoplyFixedW = true
   -- Reset plan asks first, on the page
   local cf = Skin.Card(p); p.confirm = cf; cf.panoplyGapOK = true
@@ -1229,6 +1283,9 @@ Menu:RegisterTab("Guide", function(p)
     function() local E = Panoply.Engine Panoply.StepText.MarkDone(E:Current()) Menu:RefreshCurrent() end)
   n.setupBtn = btn(nh, n.buttons, "Run setup", 110, "Run setup", "The short setup questions: settings, how much you have played, class plan, group quests, solo or partner. Nothing changes until you press Start guiding.", function() Panoply.Wizard:Start() end)
   n.tourBtn = btn(nh, n.buttons, "Take the tour", 120, "Take the tour", "A short walk through every part of Panoply Suite. /panoply tour replays it any time.", function() Panoply.Tour:Start() end)
+  -- Off: quests on the map: the one way back on, on the card that says the guide is off
+  n.onBtn = btn(nh, n.buttons, "Turn the guide back on", 170, "Turn the guide back on", "Back to the leveling guide, at the step you left.",
+    function() local UR = Panoply.UserRoute if UR then local ok, why = UR:SetMode("leveling") if not ok and why then Panoply:Print(why) end end Menu:RefreshCurrent() end)
   n.replanBtn = Skin.IconButton(nh, "Route", 26, function() Panoply:Replan("menu") end, "Replan now",
     "Plans the trip to this step again: the roads, flights, boats and hearthstone. The guide's own steps stay as they are.")
   n.replanBtn.panoplyFixedW = true
@@ -1249,7 +1306,7 @@ Menu:RegisterTab("Guide", function(p)
   n.routeBar = Skin.Bar(nh, 8)
   n.routePips = {}
   n.routeLabel = Skin.Ink(nh, 11, Skin.colors.inkSoft)
-  -- no guide here (spec 05b section 2.2)
+  -- no guide here
   n.ngText = Skin.Heading(nh, 15)
   n.ngRec = Skin.Button(nh, "Record mode", 130, 26, function()
     local NG = Panoply.NoGuide
@@ -1260,7 +1317,7 @@ Menu:RegisterTab("Guide", function(p)
   n.ngGo = Skin.Button(nh, "Find a place with a guide", 190, 26, function()
     if Panoply.Map and Panoply.Map.Navigate then Panoply.Map.Navigate:Toggle() else Menu:Open("map") end
   end, "Go to", "Opens the Map's Go to: search for a town or zone that has a guide, and the arrow takes you there.")
-  -- dungeon mode (spec 05b section 2.2)
+  -- dungeon mode
   n.dgName = Skin.Heading(nh, 15)
   n.dgBosses, n.dgQuests = {}, {}
   n.dgOpen = Skin.Button(nh, "Open the Dungeons window", 190, 26, function()
@@ -1347,7 +1404,14 @@ Menu:RegisterTab("Guide", function(p)
     local y = 0
     -- the top row
     self.followsDD:Fit(170, math.min(300, W - 60))
-    local top = { self.guideDD, self.followsDD, self.moreBtn }
+    self.modeDD:Fit(170, math.min(300, W - 60))
+    Skin.FitButton(self.questsBtn, 100, math.min(200, W - 60))
+    local mode = Panoply:GuideMode()
+    local top = { self.modeDD }
+    if mode == "leveling" then top[#top + 1] = self.guideDD else self.guideDD:Hide() end
+    top[#top + 1] = self.followsDD
+    if mode == "quests" then top[#top + 1] = self.questsBtn else self.questsBtn:Hide() end
+    top[#top + 1] = self.moreBtn
     for _, o in ipairs(top) do o:Show() end
     local th = Skin.FlowButtons(self, top, 2, 0, W - 4, SP.s, 60)
     y = th + SP.s
@@ -1589,7 +1653,7 @@ end, function(p)
   local n, r = p.nextCard, p.routeCard
   local v = {}
   p.view = v
-  p.guideDD:Refresh(); p.followsDD:Refresh()
+  p.guideDD:Refresh(); p.followsDD:Refresh(); p.modeDD:Refresh()
   local function refreshBlocks()
     for _, b in ipairs(Menu.levelingBlocks) do b.refresh(p) end
     -- the Trainer line is route steps now: its block draws nothing on this page
@@ -1678,7 +1742,9 @@ end, function(p)
   local undetect = cur and ST.Undetectable(cur) or false
   n.doneBtn.panoplyFlowSkip = not undetect
   local noPlan = total == 0
-  for _, b in ipairs({ n.setupBtn, n.tourBtn }) do b.panoplyFlowSkip = not noPlan end
+  local off = Panoply:GuideOff()
+  for _, b in ipairs({ n.setupBtn, n.tourBtn }) do b.panoplyFlowSkip = not noPlan or off end
+  n.onBtn.panoplyFlowSkip = not off
   n.pointBtn.panoplyFlowSkip = not cur or nil
   n.skipBtn.panoplyFlowSkip = not cur or nil
   -- progress: the level bar (rested shaded), the pace line and its tooltip
@@ -1702,6 +1768,8 @@ end, function(p)
     n.routeTotal, n.routeAt = numTotal, num
     n.routeBar:SetProgress((num - 1) / numTotal, ST.NumberText(cur))
     n.routeLabel:SetText(ST.NumberText(cur))
+    -- the number is the Progress bar's label; the line under the headline does not say it again
+    n.num:SetText("")
   else n.routeTotal, n.routeAt = 0, nil end
   -- the route
   local head, sub = planHeadline()
@@ -1769,7 +1837,7 @@ end, function(p)
   refreshBlocks()
 end, { scroll = true })
 
--- Blocks this page draws in its own way now (0.9.5 phase 4K): the Trainer line (route steps) and the session strip (one line).
+-- Blocks this page draws in its own way now: the Trainer line (route steps) and the session strip (one line).
 function Guide.Replaced(b)
   local ST, Misc = Panoply.SpecTrainer, Panoply.Misc
   return (ST and b == ST.menuBlock) or (Misc and b == Misc.sessionBlock) or false
@@ -1833,7 +1901,7 @@ local function partnerMe()
   return me
 end
 
--- 0.9.7 (WoW Forever): the Partner tab on the guide engine's party sync. Everything comes from Engine/PanoplyGuideParty.lua's agreed
+-- WoW Forever: the Partner tab on the guide engine's party sync. Everything comes from Engine/PanoplyGuideParty.lua's agreed
 -- calls: Enabled (the Level together switch), PartnerLine (one line about the partner) and Card (the sync question, the class-quest
 -- hold or the help-your-partner step, with its buttons). Nothing here reads the old shared-route number.
 -- A card is read as { kind = "sync" | "wait" | "hold" | "help" | "ahead", title, body (or text), lines = { ... }, buttons =
@@ -1899,7 +1967,7 @@ function Menu.PartyView(PP)
   return v
 end
 
--- Everything the Partner tab shows, as plain data (also dumped for the mockups).
+-- Everything the Partner tab shows, as plain data.
 function Menu.PartnerView()
   local PP = party()
   if PP then return Menu.PartyView(PP) end
@@ -1912,7 +1980,7 @@ function Menu.PartnerView()
   local leader, isMe, how = Sy:Leader()
   local _, pst = Sy:ActivePartner()
   local serves = Sy:Serves(pst)
-  local awaited = (not leader) and Sy:AwaitedPartner() or nil   -- 0.7.3.2: the partner saved from last time, in the group, not heard yet
+  local awaited = (not leader) and Sy:AwaitedPartner() or nil   -- the partner saved from last time, in the group, not heard yet
   if awaited then v.leader = "Route leader: decided as soon as " .. awaited .. "'s Panoply Suite answers."
   elseif not leader then v.leader = "Route leader: you (no partner connected yet)."
   elseif not serves and Sy:Shares() then v.leader = "No shared route right now: each of you plans your own."
@@ -1944,7 +2012,7 @@ function Menu.PartnerView()
   return v
 end
 
--- 0.9.5 phase 4J (spec 02 section 1, theme pass): a Kit.Surface card (one step lighter, no border), the name in text.primary, the
+-- Theme pass: a Kit.Surface card (one step lighter, no border), the name in text.primary, the
 -- small labels and body in text.muted, and the profession bars are Kit.ProgressBar in the profession's own accent (gathering moss,
 -- secondary steel, crafting bronze), each with its words in a muted line above it.
 -- (the Professions page's own rule, UI/ProfPage.lua accentOf, so a profession has one colour everywhere)
@@ -1977,9 +2045,9 @@ local function playerCard(p, x, y, w)
     b.Hide = function(self) hide(self) self.text:Hide() end
     card.bars[i] = b
   end
-  -- 0.5.5: measured; returns the card height
+  -- Measured; returns the card height
   function card:Layout()
-    -- Step 20: the card takes the width the page gives it (panoplyW), so it follows a resized window
+    -- The card takes the width the page gives it (panoplyW), so it follows a resized window
     local cw = self.panoplyW or w
     local SP, TH, iw = Skin.SP, Skin.TextHeight, cw - 20
     self:SetWidth(cw)
@@ -2013,7 +2081,7 @@ local function playerCard(p, x, y, w)
     if d.same ~= nil then sub[#sub + 1] = d.same and "same route" or "different route" end
     self.sub:SetText(table.concat(sub, "  -  "))
     self.step:SetText(d.step or "")
-    -- 0.9.7: the partner's card on the party sync has one line about them and no profession step of theirs to show
+    -- The partner's card on the party sync has one line about them and no profession step of theirs to show
     self.l1:SetText(d.party and "RIGHT NOW" or "ROUTE STEP")
     self.l2:SetText(d.party and "" or "PROFESSION STEP")
     self.prof:SetText(d.profStep or (d.missing and "" or "No profession step right now"))
@@ -2028,7 +2096,7 @@ local function playerCard(p, x, y, w)
   return card
 end
 
--- Step 20 (0.9.4): two Kit.Sections (a chevron in each header; open or closed remembered): You and your partner (the status, both
+-- Two Kit.Sections (a chevron in each header; open or closed remembered): You and your partner (the status, both
 -- cards and the three buttons) and Who is your partner? (the name box, and a Kit.Dropdown that lists the people in your group and your
 -- online friends where there used to be a row of buttons).
 Menu:RegisterTab("Partner", function(p)
@@ -2076,7 +2144,7 @@ Menu:RegisterTab("Partner", function(p)
   p.settingsBtn = Skin.Button(lb, "Level together settings", 190, 26, function() Menu:OpenGear("guide", "together") end,
     "Level together settings", "Level together and Wait for my partner are in the Guide's gear.")
   local sync = Skin.Button(lb, "Sync now", 120, 26, function()
-    -- 0.9.7: where the guide engine's party sync can run, "Sync now" is its "Sync to my step" (Engine/PanoplyGuideParty.lua)
+    -- Where the guide engine's party sync can run, "Sync now" is its "Sync to my step" (Engine/PanoplyGuideParty.lua)
     local PP = Panoply.PanoplyGuideParty
     if PP and PP.RequestSync and PP.CanRun and PP:CanRun() then
       if not PP:RequestSync() and not PP:Enabled() then Panoply:Print(PP:FriendlyStatus()) end
@@ -2091,7 +2159,7 @@ Menu:RegisterTab("Partner", function(p)
   local prof = Skin.Button(lb, "Professions together", 170, 26, function() Panoply.ProfUI.page = "Together"; Menu:Open("professions") end,
     "Professions together", "How your professions and your partner's help each other.")
   p.profBtn = prof
-  -- 0.9.7 (WoW Forever, the party sync): "Sync to my step", and the card for a sync question, a class-quest hold or a
+  -- WoW Forever, the party sync: "Sync to my step", and the card for a sync question, a class-quest hold or a
   -- help-your-partner step with its buttons. All of it is made here, with the page; showing a card creates nothing.
   p.syncStepBtn = Skin.Button(lb, "Sync to my step", 150, 26, function()
     local PP = Panoply.PanoplyGuideParty
@@ -2135,7 +2203,7 @@ Menu:RegisterTab("Partner", function(p)
       local ch = math.max(self.meCard:Layout(), self.ptCard:Layout())
       self.meCard:SetHeight(ch); self.ptCard:SetHeight(ch)
       ly = ly - ch - SP.m
-      -- the party sync's card (0.9.7), as wide as the section
+      -- the party sync's card, as wide as the section
       local pc = self.partyCard
       if self.partyOn and pc.panoplyOn then
         local iw = inner - 20
@@ -2195,7 +2263,7 @@ Menu:RegisterTab("Partner", function(p)
 end, function(p)
   local v = Menu.PartnerView()
   Menu.lastPartner = v
-  -- 0.9.7: on the party sync the page has its own button and card, and no "Who is your partner?"
+  -- On the party sync the page has its own button and card, and no "Who is your partner?"
   p.partyOn = v.party and true or false
   p.partySync = v.canSync and true or false
   local pc = p.partyCard

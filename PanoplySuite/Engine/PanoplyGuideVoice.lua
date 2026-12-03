@@ -1,6 +1,6 @@
 -- Panoply Suite: the voice of the bundled PanoplyGuide engine (WoW Forever only). Own code; it calls PanoplyGuide, it does not copy it.
 --
--- Nov 14 2026 (0.9.4 step 21): "PanoplyGuide branding leaks to the player ... Everything the player sees must be Panoply-themed: no
+-- "PanoplyGuide branding leaks to the player ... Everything the player sees must be Panoply-themed: no
 -- "PanoplyGuide" prefix, no PanoplyGuide option paths. PanoplyGuide's files must stay UNEDITED, so do it from Panoply's side."
 -- PanoplyGuide's files are bundled unedited except what PanoplyGuide/PANOPLY-CHANGES.md lists (Panoply Suite's bundling tool checks every byte). This file runs after them (the TOC lists
 -- PanoplyGuide as an optional dependency, so it loads first) and changes what PanoplyGuide says AT RUNTIME, in PanoplyGuide's own tables:
@@ -12,7 +12,7 @@
 --   * the party quest-progress announcements ("{rt1} PanoplyGuide: [Quest] 5/5") are OFF unless the player turned on Panoply Suite's own
 --     setting "Tell my party about my quest progress" (PanoplySuiteDB.partyQuestChat, applied at every login through the adapter's
 --     PanoplyGuide.Set, as its own options window would); when on, the line sent to the party says "Panoply";
---   * 0.9.7: the hidden party sync (party.share, party.show) follows Panoply Suite's switch PanoplySuiteDB.partyShare, and what would
+--   * The hidden party sync (party.share, party.show) follows Panoply Suite's switch PanoplySuiteDB.partyShare, and what would
 --     reach beyond the party is held off (Engine/PanoplyGuideParty.lua, applied with the line above);
 --   * tooltips (PanoplyGuide.Widgets.Tooltip, PanoplyGuide.Hooks.AddLine), the key binding names, the chat filter's icon, the add-on
 --     compartment entry, the entry in the game's Settings list and the slash commands answer as Panoply.
@@ -27,7 +27,7 @@ local DROP = "\1"          -- a text that is dropped rather than shown (see V.KE
 V.DROP = DROP
 V.BRAND = "Panoply Suite"  -- what the brand word becomes in running text
 V.MARKER = "{rt1} Panoply: "   -- the line a party member reads before a quest line
-V.SYNC_POPUP = "PANOPLYGUIDE_PARTY_SYNC"   -- 0.9.7: the name of PanoplyGuide's own pop-up for a sync request (Engine/PanoplyGuideParty.lua watches for it)
+V.SYNC_POPUP = "PANOPLYGUIDE_PARTY_SYNC"   -- the name of PanoplyGuide's own pop-up for a sync request (Engine/PanoplyGuideParty.lua watches for it)
 
 -------------------------------------------------------------------------------
 -- Rewording
@@ -43,7 +43,7 @@ local FOREIGN = { "/panoplyguide", "/pole ", "/psrec", "%(Options,", "Options,%s
   "PanoplyGuide options", "PanoplyGuide package", "PanoplyGuide zip", "PanoplyGuide folder", "PanoplyGuide's Gamepad", "PanoplyGuide's source" }
 local PATH = "[^%s>]%s>%s[^%s>]"
 local function anyArrow(s) return s:find(PATH) ~= nil end
--- Nov 14 2026 (17-22 review, backlog 7): an arrow between two words is NOT always a settings path: an engine line such as "Stormwind > Ironforge"
+-- An arrow between two words is NOT always a settings path: an engine line such as "Stormwind > Ironforge"
 -- or "Level 12 > 10" is harmless and is said. A settings path of PanoplyGuide's starts with its page word "Options" ("Options > Discovery >
 -- Dungeons"), in the player's language as PanoplyGuide's own locale table says it (L["Options"]: Optionen, Opciones, 설정, ...). So:
 --   * a text that names the brand: any arrow is a pointer to a PanoplyGuide-only thing (as before);
@@ -150,7 +150,7 @@ V.KEYS = {
     return "Told your party about your quest progress in chat. Change it in Panoply Suite's settings: " .. partyChatPath() .. "."
   end,
   -- other players' PanoplyGuide versions and packs (Quests/Party.lua): about their add-on, not ours
-  -- (0.9.7, partner leveling: Engine/PanoplyGuideParty.lua says the two that matter in Panoply's own words, a party member on another
+  -- (partner leveling: Engine/PanoplyGuideParty.lua says the two that matter in Panoply's own words, a party member on another
   -- version and nobody heard yet; PanoplyGuide's own lines for them stay unsaid, so neither is said twice)
   ["%s is on PanoplyGuide %s: your guides can differ. A newer version is out."] = DROP,
   ["%s is on PanoplyGuide %s: your guides can differ."] = DROP,
@@ -183,7 +183,7 @@ local mine = setmetatable({}, { __mode = "k" })      -- the functions this file 
 -- every entry point this file changes, by name: tests/polevoice_tests.lua fails when one of these is not wrapped with the bundled PanoplyGuide
 V.EXPECT = { "Print", "L", "Widgets.Tooltip", "Hooks.AddLine", "PartyChat.MarkerToken", "PartyChat.ICON", "SlashCmdList.PANOPLYGUIDE",
   "SlashCmdList.PANOPLYGUIDEREC", "PanoplyGuide_OnAddonCompartmentClick", "PanoplyGuide_OnAddonCompartmentEnter", "PanoplyGuide_OnAddonCompartmentLeave",
-  "BINDING_NAME_PANOPLYGUIDE_HIDE", "BINDING_NAME_PANOPLYGUIDE_OPTIONS", "UI.settingsCategory" }   -- 0.9.9: no BINDING_TAG_PANOPLYGUIDE (PanoplyGuide 0.4.2 removed it)
+  "BINDING_NAME_PANOPLYGUIDE_HIDE", "BINDING_NAME_PANOPLYGUIDE_OPTIONS", "UI.settingsCategory" }   -- no BINDING_TAG_PANOPLYGUIDE (PanoplyGuide 0.4.2 removed it)
 
 local function note(name, ok, why)
   if ok then V.wrapped[name], V.skipped[name] = true, nil else V.wrapped[name], V.skipped[name] = nil, why or "missing" end
@@ -238,8 +238,8 @@ local function keyText(key)
   return nil
 end
 
--- What becomes of one of PanoplyGuide's English texts (the key): class, and the text a player of an English client would read in chat (the report
--- logs/094/step-21-strings.md is written from this). Classes: keyed (a Panoply sentence), dropped (keyed to say nothing), dropped (it points at a
+-- What becomes of one of PanoplyGuide's English texts (the key): class, and the text a player of an English client would read in chat.
+-- Classes: keyed (a Panoply sentence), dropped (keyed to say nothing), dropped (it points at a
 -- PanoplyGuide-only thing), reworded, reworded + settings path cut, path cut (no brand), unchanged.
 function V.Describe(key)
   local k = V.KEYS[key]
@@ -485,13 +485,13 @@ end
 -- (the value each had before is kept, as for the adapter's other settings). PanoplyGuide's saved keys are not renamed or removed.
 function V:ApplyParty()
   local PE = Panoply.PanoplyGuideEngine
-  -- Nov 14 2026 (17-22 review, backlog 6): needs PanoplyGuide's settings (Get / Set), not the adapter's start: a PanoplyGuide release that lacks
+  -- Needs PanoplyGuide's settings (Get / Set), not the adapter's start: a PanoplyGuide release that lacks
   -- another function the adapter wants must still not tell the party on its own
   if not (PE and PE.CanSet and PE:CanSet() and P()) then return false end
   local want = Panoply.db.partyQuestChat == true
   PE:Manage("party.chat", want)
   PE:Manage("party.chatLoot", want)
-  -- 0.9.7: what PanoplyGuide does for the party that is not chat (hidden add-on messages: party.share, party.show) follows Panoply
+  -- What PanoplyGuide does for the party that is not chat (hidden add-on messages: party.share, party.show) follows Panoply
   -- Suite's own switch, and its senders that reach beyond the party (update.probe, nav.shareTransit, the guild hello) are held off:
   -- Engine/PanoplyGuideParty.lua
   local PP = Panoply.PanoplyGuideParty
@@ -506,7 +506,7 @@ if Panoply.Profiles and type(Panoply.Profiles.NOT_COVERED) == "table" then
   Panoply.Profiles.NOT_COVERED.partyQuestChat = "what you tell other players is the account's own choice; a profile must never switch it on"
 end
 
--- 0.9.5: the bundled PanoplyGuide (Core/Bundle.lua) starts at Panoply Suite's ADDON_LOADED, after this file has loaded; what Install
+-- The bundled PanoplyGuide (Core/Bundle.lua) starts at Panoply Suite's ADDON_LOADED, after this file has loaded; what Install
 -- changes (the Settings list entry above all) is there only then. A PanoplyGuide of the player's own was up before this file, as before.
 local bundle = rawget(_G, "PanoplySuiteBundle")
 if type(bundle) == "table" and bundle.OnStart then bundle.OnStart(function() V:Install() end) else V:Install() end

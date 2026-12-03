@@ -1,4 +1,4 @@
--- Panoply Suite 0.9.4 (next): the next ability display (the 0.9.4 Rotation sequencer) card on the class pages' Rotation topic. DISPLAY ONLY.
+-- The next ability display (once the Rotation sequencer) card on the class pages' Rotation topic. DISPLAY ONLY.
 --
 -- It draws a short strip: the next few abilities of the class's leveling order (Data/Sequences.lua), in order, each with what the
 -- game says about it right now (ready, seconds left, not enough Mana). That is all it does.
@@ -22,7 +22,7 @@
 -- It does not read buffs or enemy debuffs: a "once" step (a buff, an opener, a damage-over-time) is dropped from the strip after the
 -- player's own cast of it succeeds (UNIT_SPELLCAST_SUCCEEDED) and comes back when the fight ends or the target changes.
 --
--- 0.9.4 (next), step 17: the next ability can also be highlighted on the player's own action bars (Modules/ClassPages/ActionGlow.lua).
+-- The next ability can also be highlighted on the player's own action bars (Modules/ClassPages/ActionGlow.lua).
 -- S:Next() is the one place that says which step is next, for the strip and for the highlight; S.read hands the read-only game
 -- readers below to the other files of this feature. Nothing here changes: still display only.
 local ADDON, Panoply = ...
@@ -35,7 +35,7 @@ CP.Seq = S
 
 S.CHIPS = 4            -- how many next abilities the strip shows
 S.GCD = 1.6            -- a cooldown this short is the global cooldown, not the spell's own
--- 0.9.5 phase 4H (specs 03a section 3 and 05a section 1): the feature is called the next ability display; its words say what it does and
+-- The feature is called the next ability display; its words say what it does and
 -- scope "never casts" to it alone (profession craft buttons and quest-item buttons elsewhere in the suite do cast when clicked). The Beta
 -- line lives in the section's ? tooltip (S.HelpText), with the probe's summary of what this client shares in combat.
 S.TITLE = "Next ability display"
@@ -131,7 +131,7 @@ local function ask(path, ...)
   return C.Readable(a), C.Readable(b), C.Readable(c3)
 end
 
-local function iconOf(name) return Panoply.Icons:Spell(name) end   -- 0.9.7 hotfix: the one shared lookup (Core/CompatModules.lua)
+local function iconOf(name) return Panoply.Icons:Spell(name) end   -- the one shared lookup (Core/CompatModules.lua)
 
 -- seconds left on the spell's own cooldown (0 = ready, nil = could not be asked)
 local function cooldownLeft(name)
@@ -156,7 +156,7 @@ local function usable(name)
   return ok and true or false, short and true or false
 end
 
--- Nov 14 2026 (17-22 review, backlog 1): the map of the spellbook is made once, not on every look (up to ten a second in a fight). It is
+-- The map of the spellbook is made once, not on every look (up to ten a second in a fight). It is
 -- kept for as long as the Rotation module hands back the same list; that module drops its list on SPELLS_CHANGED, and the events below
 -- drop it too when a spell is learned or a talent changes, so the next look reads the book again.
 local kmCache = {}
@@ -191,7 +191,7 @@ local function chosen(rec)
   return 1
 end
 
--- Nov 14 2026 (17-22 review, backlog 1): the step list and the rows that stand for a step shown under another name are kept and
+-- The step list and the rows that stand for a step shown under another name are kept and
 -- filled again on every look, not made again (a look runs up to ten times a second in a fight). So the list S:Steps returns is valid
 -- until the next call of S:Steps; the callers (Update, Next) use it at once and keep nothing.
 local BUF, ROWS, bufN = {}, {}, 0
@@ -393,7 +393,7 @@ function S:Fill(c, holder, v)
     return
   end
   rec.seqs, rec.chips, rec.tabs = seqs, {}, {}
-  -- 0.9.4 step 17: the highlight on the player's own action bars (the character's own page only: it is for the class being played)
+  -- The highlight on the player's own action bars (the character's own page only: it is for the class being played)
   if rec.own and CP.Glow then CP.Glow:FillControls(c, holder, rec) end
   -- step 19: the advanced macro conditions option (off by default)
   if rec.own and CP.Cond then CP.Cond:FillControls(c, holder, rec) end
@@ -448,7 +448,7 @@ function S:Fill(c, holder, v)
   -- the words for the first step, and the one-line status: both with room for the longest text they will ever hold, so a later
   -- SetText never changes a size
   rec.note = Skin.Ink(c, 12, Skin.colors.ink)
-  rec.note:SetWidth(c.inner)   -- 0.9.4: the width is set BEFORE measuring, so the wrapped height is read (without it a two-line note got 4 px too little)
+  rec.note:SetWidth(c.inner)   -- the width is set BEFORE measuring, so the wrapped height is read (without it a two-line note got 4 px too little)
   local noteH = 0
   for _, q in ipairs(seqs) do
     for _, st in ipairs(q.steps) do rec.note:SetText(st.note or "") noteH = math.max(noteH, TH(rec.note, c.inner)) end
@@ -480,7 +480,7 @@ Panoply:On("UNIT_POWER_UPDATE", function(_, unit) if C.Readable(unit) == "player
 Panoply:On("SPELLS_CHANGED", function() kmCache.list = nil S:Queue() end)
 -- a talent changed: the Rotation module's list of the spellbook is read again (its own handler drops it on SPELLS_CHANGED only), and so is
 -- the map made from it. A spell learned is SPELLS_CHANGED (above): LEARNED_SPELL_IN_TAB is in neither client's event list
--- (tests/clientapi/events_era.txt and events_forever.txt; the 0.6.1 audit said the same), PLAYER_TALENT_UPDATE and
+-- (tests/clientapi/events_era.txt and events_forever.txt; an earlier audit said the same), PLAYER_TALENT_UPDATE and
 -- ACTIVE_TALENT_GROUP_CHANGED are in both. Panoply:On asks C_EventUtils.IsEventValid first and skips an event the client lacks.
 local function bookChanged()
   kmCache.list = nil

@@ -1,4 +1,4 @@
--- Panoply Suite 0.9.4 (next), step 18: the player's own rotations for the Rotation sequencer. DISPLAY ONLY.
+-- The player's own rotations for the Rotation sequencer. DISPLAY ONLY.
 --
 -- A custom rotation is a named list of the player's own abilities, in the order the player wants them shown. The sequencer draws it
 -- exactly as it draws the built-in order (the strip, and the highlight on the action bars of step 17). Nothing here casts, targets,
@@ -66,7 +66,7 @@ end
 -- The saved data
 -------------------------------------------------------------------------------
 -- the specialisation the rotations belong to: "spec<n>" where the game has them, else "all". WHICH CLIENT ANSWERS IS UNVERIFIED.
--- Nov 14 2026 (17-22 review, backlog 5): a client that has specialisations may answer nothing for the first moments after login (or for a
+-- A client that has specialisations may answer nothing for the first moments after login (or for a
 -- character who has none yet). "all" is the stable key for those moments, and what was filed under it is MOVED into the specialisation's own
 -- list the first time the game names one (R:Spec -> migrate): a rotation made in that window is never lost under a key that is not read again,
 -- and is never filed under a specialisation that was only a guess.

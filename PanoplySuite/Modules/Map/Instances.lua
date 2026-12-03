@@ -5,11 +5,11 @@
 -- The game has no map art for the Classic dungeons (its map table lists none: the client tables UiMap of Classic Era 1.15.9 and of
 -- WoW Forever 1.60.1 hold only the world, continents, zones and cities), so the plan is Panoply Suite's own: the instance's spawn
 -- footprint (data: PanoplySuiteQuestData.MapData, built by tools/build_mapdata.py from the VMaNGOS world database), drawn as a
--- styled floor (0.9.6 phase E, "the grey blocky look ... looks childish"): the footprint's one-cell gaps closed, every outer
+-- styled floor: the footprint's one-cell gaps closed, every outer
 -- corner rounded and a thin brass edge round the whole floor. (A line joining the bosses in order was tried and left out: in
 -- Blackrock Depths and the raids it crossed the plan in a tangle and drew paths through walls; the numbers give the order.)
 -- A boss that a script summons has no fixed spot: it is in the legend without a marker.
--- 0.9.6 phase E, boss drops (data: PanoplySuiteQuestData.BossLoot, built by tools/build_bossloot.py from the VMaNGOS world
+-- Phase E, boss drops (data: PanoplySuiteQuestData.BossLoot, built by tools/build_bossloot.py from the VMaNGOS world
 -- database): pointing at a boss (its name in the legend or its marker on the plan) lists its drops in the tooltip; clicking it opens
 -- the treasure room in place of the plan: the boss (the game's own model of it), and every drop with the game's item icon, its
 -- quality colour, what it is and how often it drops. The game's own item tooltip on each; Shift-click links it in chat and Ctrl-click
@@ -40,7 +40,7 @@ Ins.FOOTER = "Point at a boss to see what it drops; click it to open its treasur
 Ins.FOOTER_INSIDE = "You are inside. Click a boss's number to tick it cleared or not; click its name to see its drops."
 Ins.FOOTER_ROOM = "Drops and chances come from a community copy of Classic's 1.12 loot tables."
 Ins.FOOTER_ROOM_FOREVER = "Drops and chances come from a community copy of Classic's 1.12 loot tables; WoW Forever may differ."
--- only when the data gives a boss nothing worth listing, not even a random drop (0.9.6 phase J: no boss today)
+-- only when the data gives a boss nothing worth listing, not even a random drop (no boss today)
 Ins.NO_DROPS = "The game data lists no drops for this boss."
 -- its drops are all the other side's (Baron Aquanis: only the Horde's Strange Water Globe)
 Ins.NO_DROPS_SIDE = "The game data lists no drops of this boss for your side."
@@ -49,17 +49,17 @@ Ins.NO_DROPS_SIDE = "The game data lists no drops of this boss for your side."
 Ins.CHEST_TAG = " (chest)"
 Ins.CHEST_NOTE = "in its chest"
 Ins.CHEST_TIP = ", in the chest it leaves"
--- a random (world) drop (0.9.6 phase J): listed only for a boss with no drop of its own (Oggleflint, Bazzalan, Hamhock). The
+-- a random (world) drop: listed only for a boss with no drop of its own (Oggleflint, Bazzalan, Hamhock). The
 -- tooltip's heading and tag, the room's heading and the note under the chance, and the item tooltip's line
 Ins.RANDOM_HEAD = "Random drops (shared by many creatures)"
 Ins.RANDOM_TAG = " (random drop)"
 Ins.RANDOM_ROOM_HEAD = "RANDOM DROPS, SHARED BY MANY CREATURES (%d)"
 Ins.RANDOM_NOTE = "random drop"
 Ins.RANDOM_TIP = ", a random drop many creatures share"
--- (0.9.6 phase J2, our decision 1 b) beside a boss's random drops: the chance per kill of at least one random gear piece and how
--- many different pieces there are (the count stays in the data but is not shown since phase J4), both from the data (Loot/Bosses.lua, the row's fifth field); the hover and the room
+-- beside a boss's random drops: the chance per kill of at least one random gear piece and how
+-- many different pieces there are (the count stays in the data but is not shown), both from the data (Loot/Bosses.lua, the row's fifth field); the hover and the room
 Ins.RANDOM_GEAR = "Random green gear: about %s per kill"
--- (phase J3, J2 decision 1 a) the label by the best quality among the counted pieces (the field's third part): green only
+-- the label by the best quality among the counted pieces (the field's third part): green only
 -- keeps RANDOM_GEAR; a blue among them says "green or blue"; epic and legendary have never been counted (kept for truth's sake)
 Ins.RANDOM_GEAR_BY_QUALITY = {
   [3] = "Random green or blue gear: about %s per kill",
@@ -216,8 +216,8 @@ function Ins:Drops(inst, n)
   end
   if not rec then return nil end
   got = { entry = tonumber(rec[2]) or 0, display = tonumber(rec[3]) or 0, items = {} }
-  -- the marks after a chance (0.9.6 phase G): q = only on its quest, c = in the chest the boss leaves, A / H = only that side
-  -- gets it from this boss; (phase J) r = a random (world) drop, listed for a boss with no drop of its own
+  -- the marks after a chance: q = only on its quest, c = in the chest the boss leaves, A / H = only that side
+  -- gets it from this boss; r = a random (world) drop, listed for a boss with no drop of its own
   for iid, ch, marks in tostring(rec[4] or ""):gmatch("(%d+):([%d%.]+)(%a*)") do
     local id = tonumber(iid)
     local raw = type(L.items) == "table" and L.items[id]
@@ -231,8 +231,8 @@ function Ins:Drops(inst, n)
       end
     end
   end
-  -- (phase J2) "chance:count" for a boss with random drops: the chance per kill of some random gear piece, and how many there are;
-  -- (phase J3) ":quality" after them, the best quality counted (2 green ... 5 legendary); without it (phase J2's data), green
+  -- "chance:count" for a boss with random drops: the chance per kill of some random gear piece, and how many there are;
+  -- ":quality" after them, the best quality counted (2 green ... 5 legendary); without it, green
   local gf = tostring(rec[5] or "")
   local gch, gn, gq = gf:match("^([%d%.]+):(%d+):(%d)$")
   if not gch then gch, gn = gf:match("^([%d%.]+):(%d+)$") end
@@ -294,16 +294,16 @@ function Ins:ChanceText(it)
   return s
 end
 
--- the random gear line (phase J2), or nil: "about 5%" (a whole percent from 1% up, one decimal below, never "0%")
+-- the random gear line, or nil: "about 5%" (a whole percent from 1% up, one decimal below, never "0%")
 function Ins:GearLine(d)
   local g = d and d.random and d.gear
   if not g then return nil end
   local pct = (g.chance >= 1 and ("%d%%"):format(math.floor(g.chance + 0.5)))
     or ((("%.1f"):format(g.chance)):gsub("%.0$", "") .. "%")
   if pct == "0%" then pct = tostring(g.chance) .. "%" end
-  -- (phase J3) the label follows the best quality counted; above legendary (never in the data) the "or better" one
+  -- the label follows the best quality counted; above legendary (never in the data) the "or better" one
   local q = math.min(g.quality or 2, 5)
-  -- (phase J4, Nov 17 2026: "if there is 486 items that can drop randomly do not show them") no item count in the line
+  -- no item count in the line
   return (self.RANDOM_GEAR_BY_QUALITY[q] or self.RANDOM_GEAR):format(pct)
 end
 
@@ -525,7 +525,7 @@ function Ins:Create()
   f.legend.none:SetText(self.NO_QUESTS)
   f.legend.none:Hide()
   f:SetScript("OnShow", function() Ins:RefreshList() end)
-  -- Nov 2026: resizable (it grows from the size it is made at; that size is its smallest: the floor plan and its legend need
+  -- resizable (it grows from the size it is made at; that size is its smallest: the floor plan and its legend need
   -- it), the size remembered. More height is more of the list on the left; more width is a wider legend and wider words.
   Skin.Resizable(f, { key = "instances", minW = self.W, minH = self.H, onSize = function(w, h, done) Ins:Resized(w, h, done) end })
   return f
@@ -1213,7 +1213,7 @@ function Ins:DrawRoom(inst, n)
   room.dropsHead:SetWidth(w)
   room.dropsHead:SetText(#items > 0 and ((d.random and self.RANDOM_ROOM_HEAD or "POSSIBLE DROPS (%d)"):format(#items)) or "POSSIBLE DROPS")
   y = y + math.ceil(Skin.TextHeight(room.dropsHead, w)) + SP.xs
-  -- (phase J2) under the random drops' heading: the random gear line
+  -- under the random drops' heading: the random gear line
   local gear = #items > 0 and self:GearLine(d) or nil
   if gear then
     room.gear:ClearAllPoints(); room.gear:SetPoint("TOPLEFT", room, "TOPLEFT", x, -y)
@@ -1235,7 +1235,7 @@ function Ins:DrawRoom(inst, n)
     local name, q, link, icon = self:ItemLook(it)
     local c = self:QualityColor(q)
     r.item, r.link = it, link
-    Panoply.Icons:Apply(r.icon, it.id, icon)   -- 0.9.7 hotfix: painted again when the game sends the item
+    Panoply.Icons:Apply(r.icon, it.id, icon)   -- painted again when the game sends the item
     r.edge:SetVertexColor(c[1], c[2], c[3], 1)
     local nameW = cw - self.DROP_ICON - 12 - 96
     r.name:SetWidth(nameW); r.kind:SetWidth(nameW)
@@ -1384,9 +1384,9 @@ function Ins:Enable()
   self:OnZone()
   if _G.SlashCmdList and not self.slash then
     self.slash = true
-    _G.SLASH_HEARTHPATHMAP1 = "/psmap"   -- 0.8.0: the short form is ps; /hpmap still works, unadvertised
-    _G.SLASH_HEARTHPATHMAP2 = "/hpmap"
-    _G.SlashCmdList.HEARTHPATHMAP = function(msg)
+    _G.SLASH_PANOPLYSUITEMAP1 = "/psmap"   -- the short form is ps; /hpmap still works, unadvertised
+    _G.SLASH_PANOPLYSUITEMAP2 = "/hpmap"
+    _G.SlashCmdList.PANOPLYSUITEMAP = function(msg)
       msg = (msg or ""):lower()
       if msg == "reset" and M.Window then M.Window:Reset() return end
       if M.active then Ins:Toggle() else Panoply:Print("The Map module is off (Map page, More settings, Map tools).") end

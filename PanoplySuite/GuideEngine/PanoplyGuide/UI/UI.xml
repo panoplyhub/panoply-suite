@@ -51,6 +51,6 @@
 	<Script file="OptionsLoader.lua"/>
 	<Script file="Toasts.lua"/>
 	<Script file="Trackers.lua"/>
-	<Script file="QuestieTurnIns.lua"/>
+	<Script file="TrackerTurnIns.lua"/>
 	<Script file="Movers.lua"/>
 </Ui>

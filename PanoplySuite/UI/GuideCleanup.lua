@@ -1,4 +1,4 @@
--- Panoply Suite 0.9.9.7: the guide window's Clean up section (UI/MainFrame.lua docks it under Trip, Up next and Profession, with
+-- The guide window's Clean up section (UI/MainFrame.lua docks it under Trip, Up next and Profession, with
 -- the same folding header). One row a leftover quest or quest item, each with a checkbox, then the Clean Up button. An item is
 -- asked about in the section itself: the button row becomes Destroy / Cancel. Nothing is worked out here: what is listed and what
 -- a click does are Engine/GuideCleanup.lua's (GC:List, :CleanUp, :Confirm, :Cancel), one entry a click.
@@ -71,14 +71,36 @@ function CS:Layout(f, x, top, inner)
     r.entry = e
     local item = e.kind == "item"
     local fs = r.check.label
-    -- a row is used again for another entry: its label starts as one line beside the box (Skin.Check wraps a long one)
+    -- a row is used again for another entry: its label starts as one line beside the box
     if fs.SetWordWrap then fs:SetWordWrap(false) end
     fs:SetWidth(0) fs.hasW = nil
+    if fs.SetHeight then fs:SetHeight(0) end
+    fs.hasH = nil
     fs:ClearAllPoints(); fs:SetPoint("LEFT", r.check, "RIGHT", 9, 0)
     fs:SetText(item and GC.ItemWords(e) or e.title)
     r.check.tip = item and e.name or e.title
     r.check:ClearAllPoints(); r.check:SetPoint("TOPLEFT", box, "TOPLEFT", 0, -y)
-    local _, lh = r.check:FitLabel(inner - 27 - (item and 20 or 0) - 2)
+    -- Skin.Check:FitLabel uses Skin.TextHeight, which can reserve a line the wrap does not use.
+    -- Measure the real wrap (Skin.WrapMeasure) so a two-line title sits tight above its reason.
+    local avail = inner - 27 - (item and 20 or 0) - 2
+    local lh
+    local lines, lineH = Skin.WrapMeasure(fs, avail)
+    if lines and lineH and lines > 1 then
+      if fs.SetWordWrap then fs:SetWordWrap(true) end
+      fs:SetWidth(avail)
+      lh = math.max(18, lines * lineH)
+      if fs.SetHeight then fs:SetHeight(lh) end
+      fs:ClearAllPoints(); fs:SetPoint("TOPLEFT", r.check, "TOPRIGHT", 9, 0)
+      if fs.SetJustifyH then fs:SetJustifyH("LEFT") end
+      if r.check.SetHitRectInsets then r.check:SetHitRectInsets(0, -(avail + 9), 0, 0) end
+    elseif lines == 1 or lines == 0 then
+      local tw = Skin.TextWidth(fs)
+      if r.check.SetHitRectInsets then r.check:SetHitRectInsets(0, -(math.min(tw, avail) + 9), 0, 0) end
+      lh = 18
+    else
+      local _, h = r.check:FitLabel(avail)
+      lh = h
+    end
     r.check:Refresh()
     r.check:Show(); fs:Show()
     if item then

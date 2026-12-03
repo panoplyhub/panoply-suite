@@ -1,6 +1,6 @@
--- Panoply Suite 0.9.9.4: the build card. ONE card, used everywhere a talent build is shown (Nov 22 2026: "this is also part of the
--- setup and also part of the new user setup. dont put the blinders on and ignore the rest of our addon and all the other places this is
--- needed."): the setup's talent step, the Class page's first-run card, Settings > Talents and trainer, the Class page's Builds tab and
+
+-- The build card. ONE card, used everywhere a talent build is shown:
+-- the setup's talent step, the Class page's first-run card, Settings > Talents and trainer, the Class page's Builds tab and
 -- its Talents tab, the Pet tab, the Gear tab, the Trainer Helper and the Legacy page. The words that name a build in a sentence (Home,
 -- the level-up card, the next-talent card) come from here too (ST:BuildWords).
 --
@@ -30,7 +30,7 @@ ST.BUILD_WORDS = {
   follow = "Follow this build", show = "Show on tree", inUse = "In use", chosen = "Chosen", showing = "Not followed",
   leveling = "Leveling, level %s", layout = "Level-60 layout", level60 = "Level 60",
   layoutTip = "The guide gives this build only as its level-60 layout, so there is no level by level order. Spend the points in any order the game allows.",
-  -- (0.9.9.4 review: a build some of whose points Panoply named, the data's `inferred`, says so)
+  -- (a build some of whose points Panoply named, the data's `inferred`, says so)
   inferredTip = "A few points were filled in by Panoply where the guide's page did not name them.",
 }
 local WORDS = ST.BUILD_WORDS
@@ -431,7 +431,7 @@ function ST:BuildCard(parent, opts)
     local rightBtns = lineMode and #btns > 0 and (inner - iconW - btnW) >= 200
     local textX = x0 + iconW
     local textW = inner - iconW - (rightBtns and btnW or 0)
-    -- the title row: the title, then the mark at its right (0.9.9.4: no "Recommended" pill, our decision)
+    -- the title row: the title, then the mark at its right (no "Recommended" pill)
     local cw, ch = 0, 0
     if self.chip:IsShown() then cw, ch = self.chip:Set(self.chip.kind, self.markText) end
     local marks = cw > 0 and (cw + SP.s) or 0

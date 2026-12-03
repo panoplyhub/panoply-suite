@@ -1,4 +1,4 @@
--- Panoply Suite, Step 2 item B: one line of help for everything in the window (docs/step2/ABC-SPEC.md B-05).
+-- One line of help for everything in the window.
 -- Rest the mouse on a page, the switch, the gear, a size choice, a Home line or a setting and ONE short plain line says what it does.
 -- A setting whose own tip in UI/Catalog.lua is already one short line (110 letters or fewer) needs no entry here; every other one
 -- has its line below, and tests/ease_tests.lua walks the whole catalogue to prove that none is missing, empty or longer than a line.
@@ -11,7 +11,7 @@ Cat.HELP = {
   partyShare = "In a party, shares your guide progress with your party so you can level together. Off: nothing is sent.",
   guideSource = "WoW Forever: follow the leveling guide, or a guide added to this computer. Each keeps its own step.",
   partyQuestChat = "In a party, says in party chat when you finish an objective or a quest is ready. Off by default.",
-  -- (Nov 11 2026: routeSource and autoReplan are off the Guide page with the planner; their lines went with them)
+  -- (routeSource and autoReplan are off the Guide page with the planner; their lines went with them)
   dropOnReplan = "After a new plan, offers to drop quests the route does not use. It always asks first.",
   cleanupPopups = "Asks before dropping a quest your guide left behind or destroying its quest items. A No is remembered.",
   routeSteps = "Adds Fly to or Take the boat to steps to your route when they save time.",
@@ -63,7 +63,7 @@ Cat.HELP = {
   placeRare = "Where each rare creature of a zone can appear, with when you last saw it.",
   rareAlert = "A short notice when the game shows you a rare creature. Off unless you turn it on.",
   placeCamp = "Fires you can cook at, so you need not light your own.",
-  -- 0.9.5 phase 4K: the Places kinds other pages feed (spec 05b 1.4), and Muster's mail alert (its tip is longer than one line)
+  -- The Places kinds other pages feed, and Muster's mail alert (its tip is longer than one line)
   placeBeastTame = "The beasts your Hunter's pet plan still needs, at the place nearest you.",
   placeBlueprint = "Dungeons whose bosses drop camp Blueprints, at the dungeon's door.",
   placeTradeCamp = "The two trade camps, once their places are known.",
@@ -71,6 +71,7 @@ Cat.HELP = {
   alertMailExpiring = "Tell me when a character has mail that runs out soon.",
   mapExits = "On a zone map, an arrow where a road leaves the zone, with the next zone's name and level range.",
   mapBoats = "A dock icon at every stop of every boat, saying where it goes. Hover one to see the way to the other end.",
+  mapBoatTimer = "A countdown to the next boat or zeppelin at its docks, on the world map and the minimap.",
   mapZeppelins = "A tower icon at both ends of every zeppelin, saying where it goes. Hover one to see the way to the other end.",
   mapTram = "The Deeprun Tram's two ends, in Stormwind and Ironforge.",
   mapPortals = "The portals between Rut'theran Village and Darnassus, at both ends.",

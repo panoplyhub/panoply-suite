@@ -1,4 +1,4 @@
--- Panoply Suite one-window menu: the gear, the settings panel every page shares. 0.9.5 (docs/specs/page-redesigns-v1.md 1.5) gives
+-- Panoply Suite one-window menu: the gear, the settings panel every page shares. Gives
 -- it one shape for every page, top to bottom:
 --   * the page's name and a button with the profile name (it opens Profiles);
 --   * EXACT SIZES: the sliders of this page (when it has any of its own);
@@ -29,7 +29,7 @@ for _, k in ipairs({ "windowScale", "arrowScale", "arrowAlpha", "arrowShown", "w
   "trailMinimap", "qpMinimap", "gatherMinimap", "gatherMinimapYards", "gatherFadeNear", "gatherFadeYards", "gatherRings",
   "gatherEdgeFade", "gatherDatabase", "glowStrength", "glowPoor", "glowBadges" }) do Gear.PREVIEW[k] = true end
 for _, k in ipairs(Panoply.Look.AllKeys()) do Gear.PREVIEW[k] = true end
--- Step 2 D: a page's gear may open with a panel of its own at the front (the Map page's Look of the map, UI/LookPanel.lua): page.front.panel
+-- A page's gear may open with a panel of its own at the front (the Map page's Look of the map, UI/LookPanel.lua): page.front.panel
 -- names it, Gear.PANELS[name].Build(parent, width, y, page) builds it and returns { height, Widget(key), Reveal(key), Refresh(), All() }.
 -- A page whose gear needs the room (the Map page: two columns beside a list) says page.gearWide and gets the width of the page.
 Gear.PANELS = {}
@@ -52,6 +52,8 @@ function Gear:Create()
   f.close = Skin.IconButton(f, "x", 24, function() Gear:Close() end, "Close", Cat.UI_HELP.close)
   f.profile = Skin.Button(f, "Profile", 140, 28, function() Gear:OpenProfiles() end, "Profile", Cat.UI_HELP.profile)
   f.scroll = Skin.ScrollArea(f)
+  -- 0.9.9.8 release (no line half shown at the edge): where each row starts (Skin.ScrollArea, area.panoplyStops)
+  f.scroll.panoplyStops = function(a) return Gear:Stops(a) end
   f.rule = f:CreateTexture(nil, "ARTWORK"); Skin.Solid(f.rule, Skin.colors.hairline, 1); f.rule:SetHeight(1)
   f.reset = Skin.Button(f, "Reset this page", 150, 28, function() Gear:AskReset() end, "Reset this page", Cat.UI_HELP.reset)
   f.undo = Skin.Button(f, "Undo my changes", 150, 28, function() Gear:Undo() end, "Undo my changes", Cat.UI_HELP.undo)
@@ -306,7 +308,7 @@ function Gear:Frame(page)
     y = y - Skin.TextHeight(l) - SP.s
     fr.commonMade, y = build(front, common, y, W)
   end
-  -- Step 2 D: the page's own panel (Map: the Look of the map)
+  -- The page's own panel (Map: the Look of the map)
   local PB = page.front and page.front.panel and Gear.PANELS[page.front.panel]
   if PB then
     fr.panel = PB.Build(front, W, y, page)
@@ -354,6 +356,22 @@ function Gear:Reflow()
   if not (self.open and self.P and self.sheet) or self.laying then return end
   self:LayoutContent()
   self.sheet.scroll:UpdateBar()
+end
+
+-- the rows of the open panel, for its scroll area's stops: the front's rows, the MORE SETTINGS line, each section's header and
+-- the rows of an open section
+function Gear:Stops(area)
+  local fr = self.P
+  if not fr then return nil end
+  local objs = {}
+  local function kids(f) if f and f.GetChildren then for _, c in ipairs({ f:GetChildren() }) do objs[#objs + 1] = c end end end
+  if fr.hasFront then kids(fr.front) end
+  if fr.secLabel then objs[#objs + 1] = fr.secLabel end
+  for _, s in ipairs(fr.secs or {}) do
+    objs[#objs + 1] = s.card
+    if s.holder and s.holder:IsShown() then kids(s.holder) end
+  end
+  return Skin.ScrollStops(area, objs)
 end
 
 -- the sections under the front: each a header, and under an open one its rows
@@ -556,7 +574,7 @@ function Gear:LayoutHead()
     f.profile:Show()
   else f.profile:Hide() end
   local tw = sw - left - 12 - 24 - SP.s - (bw > 0 and (bw + SP.m) or 0)
-  -- 0.9.5 phase 4F: on a narrow panel (a page drawn for the Narrow band) the title would be squeezed beside the Profile button into
+  -- On a narrow panel (a page drawn for the Narrow band) the title would be squeezed beside the Profile button into
   -- several lines: the button goes on a line of its own under the title instead
   local below = false
   if bw > 0 then
@@ -711,7 +729,15 @@ function Gear:Select(secKey, rowKey, advanced)
   self:LayoutContent()
   -- the section's header at the top of the view (a row a search named is scrolled to by JumpRow)
   local s = fr.secBy[sec.key]
-  if f.scroll.SetVerticalScroll then f.scroll:SetVerticalScroll(math.max(0, math.min(f.scroll:MaxScroll(), (s and s.y or 0) - SP.xs))) end
+  -- 0.9.9.8 menu step 2 ("Border strength" stood cut off above its buttons): when the content under the section is too short to
+  -- scroll its header to the top, the view used to stop at the end of the content, wherever that cut the settings above it (a label
+  -- shown without its buttons). The list gets room under its end instead, so the header always reaches the top and nothing above it
+  -- is half shown; the room goes again at the next layout (a section opened or closed, a resize).
+  local want = math.max(0, (s and s.y or 0) - SP.xs)
+  if want > f.scroll:MaxScroll() + 0.5 and f.scroll.SetContentHeight then
+    f.scroll:SetContentHeight((f.scroll.contentH or 0) + (want - f.scroll:MaxScroll()))
+  end
+  if f.scroll.SetVerticalScroll then f.scroll:SetVerticalScroll(math.max(0, math.min(f.scroll:MaxScroll(), want))) end
   f.scroll:UpdateBar()
   self:LayoutFooter()
   if rowKey then self:JumpRow(rowKey) end

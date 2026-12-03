@@ -1,16 +1,22 @@
--- Auctions: the Panoply Suite Buy tab (0.7.4). docs/auctions/AUCTIONS-REDESIGN-SPEC.md section 5.
+-- Auctions: the Buy tab's Search view (a view of the Buy tab of the one docked window, Host.lua).
 -- A search box, one search per click, and the answer listed cheapest first by price per item: seller, time left, price
--- each, stack, total buyout, how far from the usual (30-day) price, and a Buy button.
+-- each, total buyout, how far from the usual (30-day) price, and a button that names what it buys ("Buy 20").
+--   The row's
+--     button reads "Buy <count>": Forever commodities the Quantity box, a Forever single item 1, an Era auction its stack. Era's
+--     Stack column is gone: the button carries that number (one fact once on the screen). Confirm buy / Asking... stay.
 --   Era: the game returns pages of 50; the list shows the page Panoply Suite has loaded now, sorted by price each, with
 --     "Page 1 of 3" and Next page (one more search). A purchase goes by the row's position on that page, so only the page
 --     the game holds can be bought; a new search or another page puts the old rows away.
 --   Buying is two clicks. Buy selects the row (Forever: asks the game for a quote). Confirm buy re-checks the auction and
 --     sends ONE purchase (Trade.lua T:BuyClick / T:ConfirmBuy). A moved, sold or re-priced auction sends nothing.
---   Forever: the rows are the game's browse rows (one per item: the lowest price each and how many are for sale).
+--   Forever: the rows are the game's browse rows (one per item: the lowest price each and how many are for sale). 
+--     So the list shows For sale (how many of the item, all its auctions together), not a stack; no Time left (a
+--     browse row has none) and no Total buyout (the lowest price times everything for sale is a price nobody can buy at).
+--     UNVERIFIED in a live client: if the game's own window lists separate auctions with their time left, this needs a follow-up.
 --     Commodities (stackable goods) are bought by quantity. Weapons, armor and other single items: Buy asks the game for
 --     that item's auctions and shows the cheapest one's price, Confirm buy re-checks that auction and buys it
 --     (Trade.lua "Buying one item auction"; UNVERIFIED shapes).
---   Upgrades (the button at the bottom right): the list becomes "Upgrades for <character>": the weapons and armor of the
+--   Upgrades (a view of the Buy tab, Results / Shopping lists / Upgrades): the list becomes "Upgrades for <character>": the weapons and armor of the
 --     last saved scan that beat what is worn, ranked by the gear engine for the character's plan (the same answer as the
 --     Auctions page's Upgrades tab), with the scan's price, the scan's age and the gain per gold. A saved scan row is
 --     never bought: its Search button runs one live search for that item (exact name), and the live auctions are then
@@ -37,9 +43,6 @@ B.WHY = {
 B.WORDS = {
   hint = "Buy, then Confirm buy: two clicks, one purchase. Only buyout prices are listed.",
   upHint = "Search lists the live auctions of one item. Nothing is scanned or bought by itself.",
-  modeUp = "Upgrades", modeBack = "Back to search",
-  modeUpTip = "Weapons and armor in the last scan that beat what this character wears, for its plan.",
-  modeBackTip = "Back to the search box and the live auctions.",
   noScan = "No scan of this auction house yet. Click Scan first: upgrades are picked from the last scan. Nothing is scanned or bought by itself.",
   otherScan = "The saved scan is of another auction house (another faction or realm). Click Scan here first: upgrades come from this auction house's own scan.",
   noClass = "Panoply cannot read your class's stat weights yet. Open this tab again in a moment.",
@@ -92,6 +95,14 @@ function B.VsUsual(row)
   if pct <= -B.USUAL_PCT then return ("%d%%"):format(pct), "done" end
   if pct >= B.USUAL_PCT then return ("+%d%%"):format(pct), "loss" end
   return "about usual", "inkSoft"
+end
+
+-- The colour of a price shown beside its "vs usual" words. Green only when those words say it is below usual ("-12%"); otherwise the plain text colour.
+-- Before, the cheapest row's price was always green, so Linen Cloth's 22c was green beside "about usual". Every price beside
+-- a usual phrase takes its colour from here: the Results rows and the header card's CHEAPEST EACH (beside USUAL (30 DAYS)).
+function B.PriceColor(row)
+  local _, color = B.VsUsual(row)
+  return color == "done" and "done" or "text"
 end
 
 function B.Search()
@@ -235,13 +246,20 @@ function B.UpgradeData()
   return d
 end
 
-function B.SetMode(mode)
+-- the view on screen sets the mode (Host: "buy" = Results, "upgrades" = Upgrades; they share this tab's room)
+function B.ShowMode(mode)
   mode = mode == "upgrades" and "upgrades" or "search"
-  if B.mode == mode then return end
-  B.mode = mode
-  if T.buy then T:CancelBuy() end                  -- a purchase waiting for its second click is put away with its list
-  B.Say("")
+  if B.mode ~= mode then
+    B.mode = mode
+    if T.buy then T:CancelBuy() end                -- a purchase waiting for its second click is put away with its list
+    B.Say("")
+  end
   B.Refresh()
+end
+function B.SetMode(mode)
+  local view = mode == "upgrades" and "upgrades" or "buy"
+  if Host.shell and Host.shell:IsShown() and Host.current ~= view and Host.panels[view] then Host:Select(view)
+  else B.ShowMode(mode) end
 end
 
 -- One live search for one item, by its exact name: the click of an upgrade's Search button here, or of "Search in Buy"
@@ -257,7 +275,9 @@ function B.SearchFor(name, from)
     return false, why
   end
   B.from = { term = T.pending and T.pending.term or name, name = name, id = from and from.id, price = from and from.price }
-  B.mode, B.exact = "search", true
+  B.exact = true
+  if Host.current == "upgrades" then Host:Select("buy") end      -- an upgrade's Search shows its results
+  B.mode = "search"
   Auc.Panel.SetBox(ui.search, name)
   if ui.exact.Refresh then ui.exact:Refresh() end
   B.Say("Asking the auction house for " .. name .. "...")
@@ -282,19 +302,31 @@ function B.LiveNote(res, from)
   return ("Live: %s each. Last scan: %s. You pay the live price."):format(money(low), money(from.price)), false
 end
 
+
 -------------------------------------------------------------------------------
 -- The screen
 -------------------------------------------------------------------------------
 -- columns are laid out from the right edge: x and width of each, for a row IW - 12 wide (the first column takes what is left)
-local function columns(rowW)
+-- B.COL_GAP between two columns (it was 4). WoW Forever (modern): Item, Price each, For sale, Vs usual, Buy. Classic Era: one row per auction, with its
+-- seller, Time left, Stack and Total buyout too (a narrower gap there: its seven columns share the same width).
+B.COL_GAP, B.COL_GAP_ERA = 22, 10
+local function columns(rowW, modern)
   local c, x = {}, rowW - 2
-  x = x - 100; c.buy = { x, 100 }
-  x = x - 4 - 92; c.vs = { x, 92 }
-  x = x - 4 - 112; c.total = { x, 112 }
-  x = x - 4 - 44; c.stack = { x, 44 }
-  x = x - 4 - 104; c.each = { x, 104 }
-  x = x - 4 - 78; c.left = { x, 78 }
-  c.who = { 34, x - 4 - 34 }
+  local g = modern and B.COL_GAP or B.COL_GAP_ERA
+  -- Vs usual 84 (Buy keeps its 100: "Confirm buy" needs it); the money columns wide enough for "2,599g 99s 99c"
+  -- Buy 110 wide ("Confirm buy" with room on both sides: tests/uirender.lua "buttons touch")
+  x = x - 110; c.buy = { x, 110 }
+  x = x - math.max(g, 14) - 84; c.vs = { x, 84 }   -- (14 at least: "+13%" against "Confirm buy")
+  if modern then
+    x = x - g - 76; c.stack = { x, 76 }            -- For sale: how many, all its auctions together ("2,270")
+    x = x - g - 114; c.each = { x, 114 }
+  else
+    -- No Stack column (the row's button says it: "Buy 20"); its room goes to the seller
+    x = x - g - 120; c.total = { x, 120 }
+    x = x - g - 114; c.each = { x, 114 }
+    x = x - g - 70; c.left = { x, 70 }
+  end
+  c.who = { 34, x - g - 34 }
   return c
 end
 -- the Upgrades list's columns, laid out the same way
@@ -303,7 +335,7 @@ local function upColumns(rowW)
   x = x - 100; c.act = { x, 100 }
   x = x - 4 - 120; c.per = { x, 120 }
   x = x - 4 - 104; c.price = { x, 104 }
-  x = x - 4 - 64; c.gain = { x, 64 }
+  x = x - 12 - 64; c.gain = { x, 64 }              -- 12 (not 4) before the scan price, the checker's column gap
   x = x - 4 - 96; c.slot = { x, 96 }
   c.name = { 34, x - 4 - 34 }
   return c
@@ -318,20 +350,23 @@ local function build(body, W, H)
   card:SetSize(W - 2 * PAD, H - 2 * PAD); card:SetPoint("TOPLEFT", body, "TOPLEFT", PAD, -PAD)
   ui.card = card
   local IW = W - 2 * PAD - 20
-  COL = columns(IW - 12)
+  local modernAH = T.Kind() == "modern"
+  B.modernCols = modernAH
+  COL = columns(IW - 12, modernAH)
   -- search row
   ui.search = Auc.Panel.Box(card, 280, 28, "Item name")
   ui.search:SetPoint("TOPLEFT", card, "TOPLEFT", 10, -10)
   ui.go = Skin.Button(card, "Search", 84, 28, function() B.Search() end, "Search", "Asks the auction house for this item. One search per click.")
   ui.go:SetPoint("LEFT", ui.search, "RIGHT", 6, 0)
-  ui.go.panoplyDefault = true
+  ui.go:SetPrimary(true)                           -- the screen's one main action
   ui.exact = Skin.Check(card, "Exact name", { get = function() return B.exact end, set = function(v) B.exact = v and true or false end }, nil,
     "On: only items named exactly like this. Off: every item whose name contains it.")
   ui.exact:SetPoint("LEFT", ui.go, "RIGHT", 12, 0)
   ui.qtyL = U.Text(card, 0, 0, 70, 11, "inkSoft", nil, "RIGHT")
   ui.qtyL:ClearAllPoints(); ui.qtyL:SetPoint("TOPLEFT", card, "TOPLEFT", 560, -17)
   ui.qtyL:SetText("Quantity")
-  ui.qty = Auc.Panel.Box(card, 52, 28, "1")
+  -- The rows' "Buy 5" follows the box as it is typed in (a redraw; nothing is sent)
+  ui.qty = Auc.Panel.PlainBox(card, 52, 28, "1", function() if B.ui and B.ui.list then B.Refresh() end end)
   ui.qty:SetPoint("LEFT", ui.qtyL, "RIGHT", 6, 0)
   Auc.Panel.SetBox(ui.qty, "1")
   ui.next = Skin.Button(card, "Next page", 96, 28, function() B.Next() end, "Next page", "Asks for the next page of this search. One search per click.")
@@ -362,12 +397,14 @@ local function build(body, W, H)
   -- column headers
   local hy = fy - 54 - 6
   ui.heads = {}
-  local heads = { who = "SELLER", left = "TIME LEFT", each = "PRICE EACH v", stack = "STACK", total = "TOTAL BUYOUT", vs = "VS USUAL" }
+  local heads = { who = "SELLER", left = "TIME LEFT", each = "PRICE EACH v", stack = modernAH and "FOR SALE" or nil, total = "TOTAL BUYOUT", vs = "VS USUAL" }
   for k, text in pairs(heads) do
     local c = COL[k]
+    if c then
     local fs = U.Text(card, 10 + c[1], hy, c[2], 10, k == "each" and "highlight" or "inkSoft", "label", k == "who" and "LEFT" or "RIGHT")
     fs:SetText(text)
     ui.heads[k] = fs
+    end
   end
   -- list
   local ly = hy - 20
@@ -377,13 +414,13 @@ local function build(body, W, H)
     r.slot = U.ItemSlot(r, 26)
     r.slot:SetPoint("LEFT", r, "LEFT", 4, 0)
     r.seller = U.Text(r, COL.who[1], -4, COL.who[2], 12, "text", "semi")
-    r.left = U.Text(r, COL.left[1], -5, COL.left[2], 11, "inkSoft", nil, "RIGHT")
+    if COL.left then r.left = U.Text(r, COL.left[1], -5, COL.left[2], 11, "inkSoft", nil, "RIGHT") end
     r.each = U.Text(r, COL.each[1], -4, COL.each[2], 12, "text", "semi", "RIGHT")
-    r.stack = U.Text(r, COL.stack[1], -4, COL.stack[2], 12, "text", nil, "RIGHT")
-    r.total = U.Text(r, COL.total[1], -4, COL.total[2], 12, "text", nil, "RIGHT")
+    if COL.stack then r.stack = U.Text(r, COL.stack[1], -4, COL.stack[2], 12, "text", nil, "RIGHT") end
+    if COL.total then r.total = U.Text(r, COL.total[1], -4, COL.total[2], 12, "text", nil, "RIGHT") end
     r.vs = U.Text(r, COL.vs[1], -5, COL.vs[2], 11, "inkSoft", nil, "RIGHT")
-    r.buy = Skin.Button(r, "Buy", COL.buy[2], 24, function(self) B.RowClick(self:GetParent().item) end, "Buy",
-      "Buy: select this auction. Confirm buy: re-check it and buy it. Two clicks, one purchase.")
+    r.buy = Skin.Button(r, "Buy 1", COL.buy[2], 24, function(self) B.RowClick(self:GetParent().item) end, "Buy",
+      "Buy: select this auction (the button says how many). Confirm buy: re-check it and buy it. Two clicks, one purchase.")
     r.buy:SetPoint("LEFT", r, "LEFT", COL.buy[1], 0)
     return r
   end)
@@ -394,10 +431,7 @@ local function build(body, W, H)
   ui.note = U.Text(card, 10, 0, IW, 10, "inkSoft")
   ui.note:ClearAllPoints(); ui.note:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 12, 8)
   ui.IW = IW
-  -- Search <-> Upgrades for this character, in the band under the list
-  ui.mode = Skin.Button(card, B.WORDS.modeUp, 96, 22, function() B.SetMode(B.mode == "upgrades" and "search" or "upgrades") end,
-    B.WORDS.modeUp, B.WORDS.modeUpTip)
-  ui.mode:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -10, 4)
+  ui.note:SetWidth(IW - 4); ui.note.cellW = IW - 4    -- the whole band (Upgrades is a view of the tab now, not a button here)
   -- Upgrades for this character --------------------------------------------------------------------
   local Kit = Panoply.Kit
   local up = {}
@@ -496,6 +530,15 @@ local function refreshUpgrades(ui)
   local tok, words = "state.idle", "No scan yet"
   if View and View.Freshness and d.t then tok, words = View.Freshness(d.t) end
   local cw = up.chip:Set(tok, words)
+  -- The chip's words get the font's rounding (4%) of room, so "Scanned 4 days ago" is never drawn cut
+  -- at 1.3x text (tests/uirender.lua "no room"); done here, not in the shared Kit.StatusChip the pages use
+  local lw = math.ceil(Skin.TextWidth(up.chip.label) * 1.04) + 2
+  local have = up.chip.label:GetWidth() or 0
+  if lw > have then
+    up.chip.label:SetWidth(lw)
+    up.chip:SetWidth((up.chip:GetWidth() or 0) + lw - have)
+    cw = (cw or 0) + lw - have
+  end
   up.chip:Show()
   local hw = IW - (cw or 0) - 14
   up.head:SetWidth(hw)
@@ -539,6 +582,17 @@ local function refreshUpgrades(ui)
   end
 end
 
+-- The row button's resting label names what one click selects, never the bare "Buy" of the tab: a Forever commodity
+-- the Quantity box ("Buy 5"; "Set quantity" while the box holds no whole number), a Forever single item "Buy 1", an Era auction
+-- its stack ("Buy 20").
+function B.BuyLabel(e)
+  if e.browse then
+    if T.IsItemRow(e) == true then return "Buy 1" end
+    local q = B.Qty()
+    return q and ("Buy " .. Auc.Commas(q)) or "Set quantity"
+  end
+  return "Buy " .. Auc.Commas(e.count or 1)
+end
 -- one item in the results: the seller is the first column; with several different items it is the item's name instead
 local function fillRow(r, e)
   r.item = e
@@ -546,19 +600,21 @@ local function fillRow(r, e)
   local modern = e.browse
   local who = e.mine and "You" or (e.owner or (modern and "Lowest price" or "Another seller"))
   Auc.Panel.Put(r.seller, B.multi and (e.name or ("item " .. tostring(e.id))) or who)
-  r.left:SetText(e.left and B.LEFT[e.left] or "-")
+  if r.left then r.left:SetText(e.left and B.LEFT[e.left] or "-") end
   local cur = T.buy
   local mine = cur and cur.row == e
   -- one item auction whose price the game just gave (Forever): that auction's price is the one shown
-  r.each:SetText(money((mine and cur.item and cur.quote) and cur.quote.unit or e.unit))
-  r.stack:SetText(tostring(e.count or 1))
-  local total = e.unit * (e.count or 1)
-  if mine and cur.quote then total = cur.quote.total end
-  r.total:SetText(money(total))
+  Auc.Panel.PutMoney(r.each, money((mine and cur.item and cur.quote) and cur.quote.unit or e.unit))   -- whole, never cut
+  if r.stack then r.stack:SetText(Auc.Commas(e.count or 1)) end   -- Forever: how many for sale (Era: the button says the stack)
+  if r.total then
+    local total = e.unit * (e.count or 1)
+    if mine and cur.quote then total = cur.quote.total end
+    Auc.Panel.PutMoney(r.total, money(total))
+  end
   local vs, color = B.VsUsual(e)
   r.vs:SetText(vs); tint(r.vs, color)
-  tint(r.each, "text")
-  r.buy.label:SetText((mine and cur.state == "asking") and "Asking..." or (mine and (cur.state == "armed" or cur.state == "quoted")) and "Confirm buy" or "Buy")
+  tint(r.each, B.PriceColor(e))          -- green only beside "below usual" words, the same rule as the words' colour
+  r.buy.label:SetText((mine and cur.state == "asking") and "Asking..." or (mine and (cur.state == "armed" or cur.state == "quoted")) and "Confirm buy" or B.BuyLabel(e))
   r.buy:SetSelected(mine and (cur.state == "armed" or cur.state == "quoted") or false)
   r.buy:SetEnabledLook(not (T:Busy() or (mine and cur.state == "asking")) and not e.mine)
   r:SetSelected(mine and true or false)
@@ -569,13 +625,7 @@ function B.Refresh()
   if not ui then return end
   local modern = T.Kind() == "modern"
   local rows, res = B.Rows()
-  -- the button under the list, and the room the words beside it have
   local upgrades = B.mode == "upgrades"
-  ui.mode.label:SetText(upgrades and B.WORDS.modeBack or B.WORDS.modeUp)
-  ui.mode.tip, ui.mode.tipBody = ui.mode.label:GetText(), upgrades and B.WORDS.modeBackTip or B.WORDS.modeUpTip
-  local mw = Skin.FitButton(ui.mode, 96)
-  ui.note:SetWidth(ui.IW - mw - 14)
-  ui.note.cellW = ui.IW - mw - 14
   local up = ui.up
   local searchParts = { ui.search, ui.go, ui.exact, ui.exact.label, ui.list.sf }
   showAll(searchParts, not upgrades)
@@ -592,13 +642,9 @@ function B.Refresh()
   B.multi = false
   for _, r in ipairs(list) do if r.id ~= list[1].id then B.multi = true end end
   ui.heads.who:SetText(B.multi and "ITEM" or (modern and "WHO" or "SELLER"))
-  -- the cheapest row's price is the green one
+  -- No row's price is green for being the cheapest; fillRow colours each price by its
+  -- own vs-usual words (B.PriceColor)
   ui.list:Set(list, fillRow)
-  if list[1] then
-    for _, r in ipairs(ui.list.rows) do
-      if r:IsShown() and r.item == list[1] and not list[1].mine then tint(r.each, "done") end
-    end
-  end
   -- page and next
   if res and res.kind == "classic" then
     local pages = math.max(1, math.ceil((res.total or 0) / Auc.PAGE))
@@ -611,18 +657,50 @@ function B.Refresh()
   ui.go:SetEnabledLook(not T:Busy())
   -- the item found
   local f = ui.found
-  if res and list[1] then
+  -- A search that found several items is described as the search ("Cloth":
+  -- how many items, how many for sale); one item is described as that item (its cheapest, usual and vendor price)
+  if res and list[1] and B.multi then
+    f:Show()
+    f.slot:Hide()
+    f.name:ClearAllPoints(); f.name:SetPoint("TOPLEFT", f, "TOPLEFT", 10, -4)
+    Host.FitName(f.name, res.term or "?", f.name.cellW, 14)
+    local items, n, seen = 0, 0, {}
+    for _, r in ipairs(list) do
+      if not seen[r.key or r.id] then seen[r.key or r.id] = true items = items + 1 end
+      n = n + (r.count or 1)
+    end
+    local ago = V.Ago(math.max(0, P.Now() - (res.t or P.Now())))
+    f.sub:ClearAllPoints(); f.sub:SetPoint("TOPLEFT", f, "TOPLEFT", 10, -29)
+    -- How many items and auctions are the figures at the
+    -- right (ITEMS, FOR SALE / AUCTIONS) and the search is the name above; the line under it says how it matched and when
+    f.sub:SetText(("Every item with this in its name, searched %s"):format(ago))
+    f.fl[1]:SetText("ITEMS"); Host.Fit(f.fv[1], tostring(items), 112, 13, "text", "semi")
+    f.fl[2]:SetText(modern and "FOR SALE" or "AUCTIONS"); Host.Fit(f.fv[2], Auc.Commas(modern and n or #list), 112, 13, "text", "semi")
+    f.fl[3]:SetText(""); f.fv[3]:SetText("")
+  elseif res and list[1] then
     local e = list[1]
     f:Show()
+    f.slot:Show()
     f.slot:Set(e.icon, e.quality, e.link or e.id)
+    f.name:ClearAllPoints(); f.name:SetPoint("TOPLEFT", f, "TOPLEFT", 56, -4)
+    f.sub:ClearAllPoints(); f.sub:SetPoint("TOPLEFT", f, "TOPLEFT", 56, -29)
     Host.FitName(f.name, e.name or "?", f.name.cellW, 14)
+    f.fl[1]:SetText("CHEAPEST EACH"); f.fl[2]:SetText("USUAL (30 DAYS)")
     local low
     for _, r in ipairs(list) do if not r.mine and (not low or r.unit < low) then low = r.unit end end
-    local n = res.total or #list
-    f.sub:SetText(("%d auction%s for sale, searched %s"):format(n, n == 1 and "" or "s", V.Ago(math.max(0, P.Now() - (res.t or P.Now())))))
+    local ago = V.Ago(math.max(0, P.Now() - (res.t or P.Now())))
+    if modern then
+      local n = 0
+      for _, r in ipairs(list) do n = n + (r.count or 1) end
+      f.sub:SetText(("%s for sale, searched %s"):format(Auc.Commas(n), ago))
+    else
+      local n = res.total or #list
+      f.sub:SetText(("%d auction%s for sale, searched %s"):format(n, n == 1 and "" or "s", ago))
+    end
     local rec = P.FromScan(e.key or e.id)
     local ii = C.ItemInfo(e.id)
-    Host.Fit(f.fv[1], low and money(low) or "-", 112, 13, "done", "semi")
+    -- CHEAPEST EACH sits beside USUAL (30 DAYS): green only when it is below usual (B.PriceColor)
+    Host.Fit(f.fv[1], low and money(low) or "-", 112, 13, low and B.PriceColor({ unit = low, key = e.key, id = e.id }) or "text", "semi")
     Host.Fit(f.fv[2], rec and rec.avg and money(rec.avg) or "-", 112, 13, "text", "semi")
     -- an upgrade's search: the last scan's price sits beside the live one (the live price is what is paid)
     local from = B.from and B.from.term == res.term and B.from.price and B.from or nil
@@ -647,15 +725,23 @@ function B.Refresh()
   end
 end
 
-Host:AddPanel("buy", "Panoply Suite Buy", "Search the auction house, cheapest price per item first, and buy in two clicks.", build, function() B.Refresh() end)
+Host:AddPanel("buy", "Results", "Search the auction house, cheapest price per item first, and buy in two clicks.", build, function() B.ShowMode("search") end)
 Host.panels.buy.say = function(text, bad) B.Say(text, bad) end
+-- Upgrades, the Buy tab's third view, drawn in the same room (Host.SAME_BODY)
+Host:AddPanel("upgrades", "Upgrades", "Weapons and armor in the last scan that beat what this character wears.", nil, function() B.ShowMode("upgrades") end)
+Host.panels.upgrades.say = function(text, bad) B.Say(text, bad) end
 
 -------------------------------------------------------------------------------
 -- When something changes (answers and redraws only: nothing here sends a request)
 -------------------------------------------------------------------------------
-local function showing() return B.ui ~= nil and Host.current == "buy" end
--- an upgrade's live search came back: the live price against the scan's
+local function showing() return B.ui ~= nil and (Host.current == "buy" or Host.current == "upgrades") end   -- (two views, one room)
+-- an upgrade's live search came back: the live price against the scan's. Any other search of this tab that came back puts
+-- the "Asking the auction house for ..." line back to the resting hint (it said "Asking" next to the answer)
 Panoply:Listen("AUCTION_TRADE_SEARCH", function(res)
+  if showing() and type(res) == "table" and res.purpose == "buy" and not (B.from and res.term == B.from.term) then
+    local n = B.ui.note.panoplyFullText or B.ui.note:GetText() or ""
+    if n:find("^Asking ") then B.Say("") end
+  end
   local from = B.from
   if not (showing() and from and type(res) == "table" and res.purpose == "buy" and res.term == from.term) then return end
   B.Say(B.LiveNote(res, from))
@@ -672,6 +758,9 @@ Panoply:Listen("AUCTION_TRADE_BUY", function(what, row)
     else
       B.Say(("Cheapest: %s%s. Click Confirm buy to buy it."):format(money(q.total), who))
     end
+  elseif what == "quoted" and b and not b.item and b.row == row and b.quote then
+    -- A commodity's quote (Forever has no Total column: the game's price for the quantity asked is said here)
+    B.Say(("The game asks %s for %s. Click Confirm buy to buy at that price."):format(money(b.quote.total), Auc.Commas(b.qty or 1)))
   elseif what == "unavailable" then B.Say(B.WORDS.noQuote, true)
   elseif what == "yours" then B.Say(B.WHY.yours, true)
   elseif what == "stale" then B.Say(B.WHY.stale, true)

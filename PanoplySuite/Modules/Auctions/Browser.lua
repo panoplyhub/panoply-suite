@@ -1,4 +1,4 @@
--- Auctions: the pop-out window (Step 2 item F "View Auction House"; 0.9.5 phase 4E, docs/specs/page-redesigns-v1.md 7.3).
+-- Auctions: the pop-out window ("View Auction House").
 -- The Auctions page's tabs, Prices · Upgrades · History, in a window of their own, for players who want them beside the game. It
 -- draws the same view as the page (View.lua) and shares what is chosen in it. It opens from the page's pop-out button, from Hearth
 -- Hall (the scan of the chosen character's realm and faction) and from /panoply.

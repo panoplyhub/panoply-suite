@@ -468,7 +468,7 @@ PD["Enchanting"] = {
       recipeName = "Formula: Enchant 2H Weapon - Lesser Spirit",
       source = "drop",
       fee = 800,
-      droppedBy = { "Torn Fin Oracle", "Torn Fin Coastrunner" },
+      droppedBy = {  },
     },
     {
       id = 13419,

@@ -10,7 +10,7 @@
 --         numbers; trailing empty fields are dropped). Stats: str agi sta int spi, ap rap (attack power, ranged),
 --         crit hit (percent), sp (spell damage, every school) heal (healing), spcrit sphit (percent),
 --         spholy spfire spnature spfrost spshadow sparcane (one school), mp5, def (Defense skill), dodge parry block (percent).
---         flags (0.9.5, for the gear engine): e = has a Use, Chance on hit or other Equip effect that is NOT in the stats,
+--         flags (for the gear engine): e = has a Use, Chance on hit or other Equip effect that is NOT in the stats,
 --         s = part of a set, u = only one can be held. bonding: 1 binds when picked up, 2 when equipped, 3 when used.
 -- bosses[instance map id] = { { boss name, "item,item,..." }, ... } in the instance map's boss order (drop chance
 --         of 1% or more, uncommon or better).   quests[quest id] = "item,item,..." (rewards and reward choices).

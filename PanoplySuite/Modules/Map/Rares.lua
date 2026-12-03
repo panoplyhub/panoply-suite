@@ -1,10 +1,10 @@
--- Map module, RARE SIGHTINGS (0.8.4): remembers when and where you last saw each rare creature, shows it in the rare's tooltip on the maps
+-- Map module, RARE SIGHTINGS: remembers when and where you last saw each rare creature, shows it in the rare's tooltip on the maps
 -- (the rare creatures are a kind of place: Map.lua M.PLACE_TYPES "placeRare", Extras.lua lists them from the data), and can tell you when
 -- one is near. The alert is OFF unless the player turns it on.
 --
 --   * A rare is noticed when the game shows it to you: you target it, your mouse passes over it, or its nameplate appears. A creature
 --     counts when the game calls it rare (or rare elite), or when the data lists it as one. Nothing is scanned, targeted or searched for:
---     this file only reads what the game has just shown (hub rule 2 of CLAUDE.md), so there is no automation of any kind here.
+--     this file only reads what the game has just shown, so there is no automation of any kind here.
 --   * A sighting is saved for the whole account (Panoply.db.rareSightings; on WoW Forever Panoply.db.rareSightingsForever, because a spot on a
 --     re-drawn zone map is not the same spot on Classic Era's): { t = when, map, x, y = where YOU stood, n = how many times, name, lvl,
 --     elite }. It is the player's own record, not a setting: no profile holds it and no settings reset clears it.

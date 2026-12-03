@@ -1,5 +1,5 @@
--- Panoply Suite 0.8.4 class pages: the Druid. Panoply Suite's own words; the game facts are Blizzard's.
--- "f" paragraphs are WoW Forever facts from logs/research/forever-class-pages-research.md (Blizzard's Druid article S8, the
+-- Class pages: the Druid. Panoply Suite's own words; the game facts are Blizzard's.
+-- "f" paragraphs are WoW Forever facts (Blizzard's Druid article S8, the
 -- launch notes S14, the 6 Nov hotfixes S15, the class comparison C9, the race table S1), read 8 Nov 2026 and NOT checked in the
 -- live game. Corrections that must stay: there is no Berserk; Lacerate is a Feral talent, not trained at 42; Swiftmend needs your
 -- own Regrowth or Rejuvenation on the target and does not use it up. The Cat Form quest in Moonglade and the Skyborne spirit

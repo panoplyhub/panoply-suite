@@ -32,7 +32,7 @@ Everything else in the party sync is as Polestar released it: the hello (Polesta
 the guide and step you are on (with the guide pack and its version), the sync request and its answer, and your
 level, XP percent, class, race and Polestar version.
 
-Why: Panoply Suite's owner approved sharing only guide, step, level, XP percent, class, race and version (plus the
+Why: Panoply Suite shares only guide, step, level, XP percent, class, race and version (plus the
 quest IDs and counts the sync needs) with the party.
 
 Every changed place is between two marker lines, so the change can be read, or taken out again, exactly:
@@ -90,29 +90,28 @@ No Polestar licence notice, copyright line or credit was changed or removed.
 
 ### 2026-11-18, Panoply Suite 0.9.7 in-game hotfix: no text that names another add-on (11 files)
 
-Polestar's settings named another quest add-on in three places a player can see: the help line of "Hide the
-game's quest tracker", and the title, label and help of the Integrations section that shows Polestar's turn-in steps in
-that add-on's tracker (that section is there only while the add-on is installed). Panoply Suite now words them without
-the name, in English and in the nine languages:
+Polestar's settings named another quest add-on in three places a player can see: the help line of "Hide the game's
+quest tracker", and the title, label and help of the Integrations section that shows Polestar's turn-in steps in that
+add-on's tracker (that section is there only while the add-on is installed). Panoply Suite now words them without the
+name, in English and in the nine languages:
 
-| Was | Now |
+| Setting | Now |
 |---|---|
-| "...professions, as [add-on name] can. Not with the gamepad interface." | "...professions, as some quest add-ons can. Not with the gamepad interface." |
-| section title "[add-on name]" | "Quest tracker add-on" |
-| "Show planned turn-ins in [add-on name]" | "Show planned turn-ins in its tracker" |
-| "Completed quests in [add-on name]'s tracker show their Polestar turn-in step. ..." | "Completed quests in that add-on's tracker show their Polestar turn-in step. ..." |
+| help of "Hide the game's quest tracker" | "...professions, as some quest add-ons can. Not with the gamepad interface." |
+| Integrations section title | "Quest tracker add-on" |
+| its setting's label | "Show planned turn-ins in its tracker" |
+| its setting's help | "Completed quests in that add-on's tracker show their Polestar turn-in step. ..." |
 
 What changed in the code, file by file:
 
 - `Polestar_Options/QoL/Options.lua` (in Polestar 0.3.7.2 this was `Polestar/QoL/Options.lua`; 0.4.2 moved the settings into
   the `Polestar_Options` folder): after Polestar's `C.hideQuestTracker`, a block wraps it so the setting it returns
   carries the reworded help. The setting itself (key `qol.hideQuestTracker`, what it does) is unchanged.
-- `Polestar_Options/UI/GuideOptions.lua` (in Polestar 0.3.7.2 this was `Polestar/UI/QuestieTurnIns.lua`; 0.4.2 moved the
-  Integrations section's registration here): just before Polestar's own `register` call for the Integrations section,
-  a block wraps `ns.RegisterOptions` (which `register` calls) for that one call: it puts Polestar's function back at once, swaps the section
-  title, label and help for the reworded ones and registers through Polestar's function. The setting
-  (`routePlan.questie`, off by default), the check that the add-on is installed, and every hook on its tracker are
-  unchanged.
+- `Polestar_Options/UI/GuideOptions.lua` (0.4.2 moved the Integrations section's registration here): just before
+  Polestar's own `register` call for the Integrations section, a block wraps `ns.RegisterOptions` (which `register`
+  calls) for that one call: it puts Polestar's function back at once, swaps the section title, label and help for the
+  reworded ones and registers through Polestar's function. The setting (off by default), the check that the add-on is
+  installed, and every hook on its tracker are unchanged.
 - `Polestar_deDE/Interface.lua`, `Polestar_esES/Interface.lua`, `Polestar_esMX/Interface.lua`,
   `Polestar_frFR/Interface.lua`, `Polestar_koKR/Interface.lua`, `Polestar_ptBR/Interface.lua`,
   `Polestar_ruRU/Interface.lua`, `Polestar_zhCN/Interface.lua`, `Polestar_zhTW/Interface.lua` (in
@@ -120,43 +119,163 @@ What changed in the code, file by file:
   and adds the four reworded ones in that language.
 - A short comment at the top of each block says why.
 
-Polestar's code that only looks for the add-on and is never shown is kept as written: the file and module names
-(`UI/QuestieTurnIns.lua`, `ns.QuestieTurnIns`), the setting key `routePlan.questie`, `ns.Compat.AddOnPresent("Questie")`,
-the `ADDON_LOADED` check for it, `QuestieLoader` and its modules, the data-source letter `q = "questie"` in
-`Polestar/Lookup/Codex.lua` (never shown), and comments. Credits and licence files that name it (`LICENSE-DATA.txt`,
-`CREDITS.md`) are not shown in the game and are not changed.
+Polestar's own lines are kept as written: the code that only looks for the add-on and is never shown (its file and
+module names, the setting key, the installed check and its hooks), the data-source letters in `Polestar/Lookup/Codex.lua`
+(never shown) and comments. Credits and licence files are not shown in the game and are not changed.
 
-Why: Panoply Suite's owner wants no player-visible text that names another add-on (0.9.7 in-game check).
+Why: Panoply Suite's owner wants no player-visible text that names another add-on (0.9.7 in-game check). 0.9.9.8: the
+marker line below was reworded so it does not name the add-on either; the blocks are otherwise the same.
 
 These blocks are marked with their own name:
 
-    -- PANOPLY CHANGE BEGIN (0.9.7 hotfix: no Questie text)
+    -- PANOPLY CHANGE BEGIN (0.9.7 hotfix: no other add-on named)
     ...
     -- PANOPLY CHANGE END
 
 As with the blocks above, deleting every line from a `PANOPLY CHANGE BEGIN` line to its `PANOPLY CHANGE END` line gives
 back Polestar's file byte for byte. No Polestar licence notice, copyright line or credit was changed or removed.
 
+### 2026-11-29, Panoply Suite 0.9.9.8 hotfix: no line that names another quest add-on (19 files)
+
+Panoply Suite's owner wants no mention of that other quest add-on anywhere in Panoply Suite, not only in what a player
+sees. Since this hotfix no shipped line of this copy names it, comments and texts no longer used included, apart from
+the code that looks for that add-on while the game runs (the global and module names it gives itself, its add-on name in
+the installed check and in the load event) and the key of the saved setting (`routePlan` setting, never renamed). The
+licence, credit and data-source files are unchanged.
+
+How: each such line of Polestar's is reworded in place, one line for one line, and ends with a marker:
+
+    ... (PANOPLY SWAP <id>)
+
+Polestar's own line for each `<id>` is kept with Panoply Suite's tools (not shipped), and the bundle check puts every
+such line back before it compares the file with Polestar's release, so the check still proves that nothing else changed.
+Line numbers do not move.
+
+- `Polestar/UI/TrackerTurnIns.lua` (shipped under this name: Polestar's file name held the other add-on's name; the
+  name of the table it makes, `ns.TrackerTurnIns`, changed the same way, also in `Polestar_Options/UI/GuideOptions.lua`
+  and in the file lists): 13 comment lines reworded (superseded on 2026-12-01, below).
+- `Polestar_Options/UI/GuideOptions.lua`: two comment lines, and the three lines that register the Integrations
+  section, reworded to the texts the 0.9.7 hotfix used (section title "Quest tracker add-on", label "Show planned
+  turn-ins in its tracker", and its help). The 0.9.7 wrapper block in this file is gone: it is no longer needed.
+- `Polestar_Options/QoL/Options.lua`: the help line of "Hide the game's quest tracker" reworded to the 0.9.7 text; the
+  0.9.7 wrapper block in this file is gone.
+- `Polestar/UI/Report.lua`, `Polestar/QoL/QoL.lua`, `Polestar/QoL/Toggles.lua`, `Polestar/Core/GatherData.lua`: one
+  comment each, reworded.
+- `Polestar/Lookup/Codex.lua`: the name of one data-source letter (`q`), which nothing shows or compares, is `questdb`.
+- `Polestar_deDE/Interface.lua`, `Polestar_esES/Interface.lua`, `Polestar_esMX/Interface.lua`,
+  `Polestar_frFR/Interface.lua`, `Polestar_koKR/Interface.lua`, `Polestar_ptBR/Interface.lua`,
+  `Polestar_ruRU/Interface.lua`, `Polestar_zhCN/Interface.lua`, `Polestar_zhTW/Interface.lua`: the three lines that
+  held the old texts now hold the 0.9.7 hotfix's reworded texts in that language. Of the two 0.9.7 blocks, the first is
+  gone and the second keeps only the section title.
+
+### 2026-12-01, Panoply Suite 0.9.9.8: no hook into another add-on's tracker, and no setting for it (2 files)
+
+Panoply Suite's owner removed that integration (Dec 1 2026). Two files change, each by swapped lines (the same marker as
+above; Polestar's own lines are kept with Panoply Suite's tools, and the bundle check puts them back before it compares
+the file with Polestar's release):
+
+- `Polestar/UI/TrackerTurnIns.lua`: the whole body of the file is one swapped line. The file still loads (it is still in
+  every list) and now does nothing: it creates no table, registers no setting default, listens for no event and calls
+  no other add-on.
+- `Polestar_Options/UI/GuideOptions.lua`: the Integrations section that held the turn-ins setting is one swapped line
+  (a comment). A value an older version saved for that setting is never read and never changed. The comment of the
+  header that named the removed file is reworded.
+
+### 2026-11-29, Panoply Suite 0.9.9.8 hotfix: a cancelled travel point really lets go (`Polestar/Nav/Journey.lua`, `Polestar/Nav/Nav.lua`)
+
+Reset, `/way clear all` and arrival must take off the travel line and the game's map pin even when a hold
+(the corpse or the Spirit Healer) is sitting on top of that travel point. As Polestar released it, `API.Cancel`
+only dropped the override while it was still the visible target, and a later Unhold could put the pin back.
+
+What changed in the code:
+
+- `API.Cancel` in `Polestar/Nav/Journey.lua` drops our override whenever we still own it, even if a hold is
+  the visible target, and asks `Nav.ReleaseIf` to drop that named override only.
+- `Nav.ReleaseIf` in `Polestar/Nav/Nav.lua` is new: it clears the override only when it is the one we named,
+  so a hold on top cannot bring the travel point back on Unhold. `Nav.ReleaseTarget` is unchanged.
+- A short comment under each file's header says the copy is modified.
+
+Everything else in those files is as Polestar released it.
+
+Every changed place is between two marker lines, so the change can be read, or taken out again, exactly:
+
+    -- PANOPLY PATCH BEGIN (travel-clear, 0.9.9.8): <why>
+    ...
+    -- PANOPLY PATCH END
+
+Deleting every line from a `PANOPLY PATCH BEGIN` line to its `PANOPLY PATCH END` line gives back Polestar's file.
+No Polestar licence notice, copyright line or credit was changed or removed.
+
+### 2026-12-01, Panoply Suite 0.9.9.8: the settings window at large text on a short screen (`Polestar/Theme/Widgets.lua`, `Polestar_Options/UI/Options.lua`)
+
+At 1.3x text on a 1024x668 screen the settings window drew a sidebar name of two lines over the next row, cut the page's
+subtitle and title, showed its search wording cut short, and stood partly past the top of the screen.
+
+What changed in the code:
+
+- `Polestar/Theme/Widgets.lua`: a sidebar row whose name takes two lines is as tall as those lines (`navRow` sets
+  `item.psRowH`, `navRowH` reads it); the page subtitle's box holds the two lines it shows (`fitLines`); the search box
+  falls back to the plain word "Search" when no longer wording fits; a page title still too long for its room steps its size
+  down to fit (`W.FitText`, to 0.75).
+- `Polestar_Options/UI/Options.lua`: the window's height leaves room for its 20 px soft shadow above and below
+  (`sizeBounds`), a window that does not fit above the centre opens centred, and the sidebar's "More below" nudge is
+  named for Panoply Suite's layout check (`NavScroll.panoplyMoreBelow`).
+- A short comment under each file's header says the copy is modified.
+
+Every changed place is between `PANOPLY PATCH BEGIN (approvals-0729 ...)` and `PANOPLY PATCH END` lines, so it can be read,
+or taken out again, exactly. Everything else in those files is as Polestar released it.
+
+### 2026-12-02, Panoply Suite 0.9.9.8: the settings window in every language at large text on a short screen (`Polestar/Theme/Widgets.lua`)
+
+At 1.3x text on a 1024x668 screen some translations did not fit the settings window: in German the footer's "Move frames"
+ran into the profile button; in Spanish a page title and a sidebar name were cut; in French the search box's shortest wording
+was cut; in Russian the last tabs ran past the window; in Chinese the "Beta" chip reached the sidebar's "More below" chevron.
+
+What changed in the code:
+
+- Footer: when the buttons' names do not fit side by side, buttons with an icon show the icon alone (the left side's last
+  first), with the name as the tooltip; with room enough every name shows again.
+- Search box: a box too narrow for even its shortest wording shows its magnifier alone, never a cut wording.
+- Tabs: names that do not fit the row at the least padding step their size down together, to 0.7 of it.
+- Sidebar: a name that would need three lines steps its size down (to 0.6 of it) until it takes two; a page title too long for
+  its room steps down to half of its size (was 0.75).
+- Version line: the stage chip is left out when it would reach the "More below" chevron's place.
+- Sidebar: it shows whole rows only; a row the top or bottom edge of the list would cut in half is not shown until the
+  scroll brings it whole (two small marked changes: the scroll update, and the flag on the sidebar list).
+
+Every changed place is between `PANOPLY PATCH BEGIN (release-0998 ...)` (or the approvals-0729 blocks above, widened) and
+`PANOPLY PATCH END` lines. Everything else in the file is as Polestar released it.
+
 <!-- polestar_update.py: generated section begin (do not edit by hand) -->
 ## Marked changes in this copy, file by file
 
-Polestar v0.4.2.1 (revision 4e1cd84). 34 marked changes in 13 files (written by `tools/polestar_update.py` on 2026-11-21; the bundle check counts the same):
+Polestar v0.4.2.1 (revision 4e1cd84). 79 marked changes in 23 files (written by hand for the 0.9.9.8 hotfix on 2026-11-29, updated 2026-12-02; the bundle check counts the same):
 
 | File | Marked changes |
 |---|---|
+| `Polestar/Core/GatherData.lua` | 1 |
 | `Polestar/Core/Update.lua` | 8 |
+| `Polestar/Lookup/Codex.lua` | 1 |
+| `Polestar/Nav/Journey.lua` | 2 |
+| `Polestar/Nav/Nav.lua` | 2 |
+| `Polestar/QoL/QoL.lua` | 1 |
+| `Polestar/QoL/Toggles.lua` | 1 |
 | `Polestar/Quests/Party.lua` | 6 |
+| `Polestar/Theme/Widgets.lua` | 12 |
+| `Polestar/UI/TrackerTurnIns.lua` | 1 |
+| `Polestar/UI/Report.lua` | 1 |
 | `Polestar_Options/QoL/Options.lua` | 1 |
-| `Polestar_Options/UI/GuideOptions.lua` | 1 |
-| `Polestar_deDE/Interface.lua` | 2 |
-| `Polestar_esES/Interface.lua` | 2 |
-| `Polestar_esMX/Interface.lua` | 2 |
-| `Polestar_frFR/Interface.lua` | 2 |
-| `Polestar_koKR/Interface.lua` | 2 |
-| `Polestar_ptBR/Interface.lua` | 2 |
-| `Polestar_ruRU/Interface.lua` | 2 |
-| `Polestar_zhCN/Interface.lua` | 2 |
-| `Polestar_zhTW/Interface.lua` | 2 |
+| `Polestar_Options/UI/GuideOptions.lua` | 2 |
+| `Polestar_Options/UI/Options.lua` | 4 |
+| `Polestar_deDE/Interface.lua` | 4 |
+| `Polestar_esES/Interface.lua` | 4 |
+| `Polestar_esMX/Interface.lua` | 4 |
+| `Polestar_frFR/Interface.lua` | 4 |
+| `Polestar_koKR/Interface.lua` | 4 |
+| `Polestar_ptBR/Interface.lua` | 4 |
+| `Polestar_ruRU/Interface.lua` | 4 |
+| `Polestar_zhCN/Interface.lua` | 4 |
+| `Polestar_zhTW/Interface.lua` | 4 |
 <!-- polestar_update.py: generated section end -->
 
 ## Renamed throughout (2026-11-25, Panoply Suite 0.9.9.5)

@@ -4,7 +4,7 @@
 -- linked in below; without that add-on the profession and gathering features stay empty.
 -- Everything is Classic 1.12 data and UNVERIFIED for WoW Forever; the addon corrects recipe colours
 -- from the open profession window (PanoplySuiteDB.tradeObservations) as you play.
--- 0.8.4: on WoW Forever only, the recipe colours the Forever client table carries (the data add-on's
+-- On WoW Forever only, the recipe colours the Forever client table carries (the data add-on's
 -- Professions/Forever.lua) are laid over the Classic values. Classic Era never sees that overlay.
 local ADDON, Panoply = ...
 Panoply.ProfData = Panoply.ProfData or {}
@@ -33,7 +33,7 @@ end
 function PD.ApplyForever(F)
   if PD.foreverApplied or type(F) ~= "table" or type(F.profs) ~= "table" then return 0 end
   local n = 0
-  -- 0.9.3: recipes the Forever client lists under another profession's skill line move there first (fp.moved[spellId] =
+  -- Recipes the Forever client lists under another profession's skill line move there first (fp.moved[spellId] =
   -- destination profession), so the colour and name rows below, which sit under the destination, find them. The moved
   -- recipe keeps r.classicSkillLine (its 1.12 profession). Ids are walked in order so the destination list is stable.
   local movedIn = {}
@@ -148,7 +148,7 @@ end
 -- itself is Panoply.Prices (Modules/Auctions/Prices.lua): the one price service. This keeps only the
 -- order that matters for plans (what you typed, then the fixed vendor price, then what the auction
 -- house scans say, then the built-in guess).
--- 0.9.6 phase P (Nov 17 2026): the vendor price of the player's own side. Items carry `sidePrice` ({ A = copper, H = copper }:
+-- The vendor price of the player's own side. Items carry `sidePrice` ({ A = copper, H = copper }:
 -- a side has it when a vendor of that side, or a neutral one, sells the item with unlimited stock); `price` / `priceSource` are the
 -- Alliance-side values. Your side's vendor price is "vendor"; with none, the other side's vendor price is only an estimate for you
 -- ("guess": you cannot buy it from a vendor). Data without `sidePrice`, or no side for the player: the old fields.
@@ -237,8 +237,8 @@ function PD.NearestFocus(kind, pos)
   return best
 end
 
--- 0.9.6 phase P (Nov 17 2026): the nearest auctioneer of the player's own side or a neutral one (World `allAuctioneers`, both
--- sides; `auctioneers` is the old Alliance-side list), by phase L's lookup (Engine/ProfGuide.lua G:FriendlyNearest): this zone,
+-- The nearest auctioneer of the player's own side or a neutral one (World `allAuctioneers`, both
+-- sides; `auctioneers` is the old Alliance-side list), by the lookup (Engine/ProfGuide.lua G:FriendlyNearest): this zone,
 -- then your capitals, then anywhere. Never the other side's, never one whose side is unknown. Returns spot (with .t), where
 -- ("zone" | "city" | "near"), or nil, "guard" when none is known (PD.AH_COPY: ask a city guard for the Auction House).
 PD.AH_COPY = {

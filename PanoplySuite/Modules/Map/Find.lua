@@ -1,7 +1,8 @@
--- Map module, FIND ANYTHING (0.8.4): more things the Go to window's search can find, beside the places it already lists (Navigate.lua):
+-- Map module, FIND ANYTHING: more things the Go to window's search can find, beside the places it already lists (Navigate.lua):
 --   * quests, by name: where the quest starts;
 --   * creatures, by name: the nearest place one stands (service NPCs and rare creatures are places already and are not listed twice);
---   * items, by name: the nearest place it drops, is found or is sold;
+--   * items, by name: the nearest place it drops, is found or is sold (every item a vendor sells too, with the search words
+--     of the training books, and the Artisan ranks taught by a quest; a text that asks for a book or rank lists it first);
 --   * dungeon and raid bosses, by name: the door of their dungeon;
 --   * the kinds of gathering spot ("Treasure chest", "Herb", "Ore vein", "Fishing pool"): the nearest one known in your zone.
 -- Every one of them comes from Panoply Suite's own tables (QuestData's quest, NPC and item records, the instance atlas, the Gathering
@@ -13,10 +14,10 @@
 -- "paladin trainer", "mailbox") the places come first and the rest after them; otherwise neither the places nor the rest can fill
 -- the list alone (F.KEEP_EACH). Only the few results that will be shown are worked out fully (their position looked up), so typing
 -- stays quick with some thirteen thousand names.
--- 0.9.6: a text that names a town or zone ("goldshire") lists that town's places before the quests that only mention it (classOf in
+-- A text that names a town or zone ("goldshire") lists that town's places before the quests that only mention it (classOf in
 -- F:Search); the towns, inns and landmarks themselves are places of Navigate (Maps/Landmarks.lua).
 -- "Show on the map" (the row's right-click menu) opens the world map on the place's zone and rings the spot (F:Mark).
--- No automatic movement (hub rule 2 of CLAUDE.md): this file lists and marks; the arrow shows the way and the player walks.
+-- No automatic movement: this file lists and marks; the arrow shows the way and the player walks.
 local ADDON, Panoply = ...
 local C, Skin, M = Panoply.Compat, Panoply.Skin, Panoply.Map
 local Nav = Panoply.Nav
@@ -28,8 +29,8 @@ F.MIN_CHARS = 3                 -- shorter text finds places only
 F.SCAN_CAP = 40                 -- at most this many candidates are looked up for one search
 F.MARK_PX = 30
 -- how well known a kind is among names that match the same way (Navigate's N.PROMINENCE: city 100 ... type 60, flight 50, npc 30)
-F.PROM = { boss = 45, gather = 44, quest = 26, creature = 22, item = 18 }
-F.KINDS = { "boss", "gather", "quest", "creature", "item" }
+F.PROM = { boss = 45, gather = 44, quest = 26, creature = 22, item = 18, rank = 18 }
+F.KINDS = { "boss", "gather", "quest", "creature", "item", "rank" }
 
 local function mapName(id)
   local n = C.MapName and C.MapName(id)
@@ -61,13 +62,26 @@ function F:Sources()
   if self.sources and self.sourcesOf == own and self.sourcesIdx == idx then return self.sources end
   local N = M.Navigate
   local src = {}
-  for _, k in ipairs(F.KINDS) do src[k] = { names = {}, shown = {}, ids = {} } end
+  -- words: the name and its search words, " every word " (sold items and training ranks, matched word by word);
+  -- aliases: the search words; lead: a training book or rank
+  for _, k in ipairs(F.KINDS) do src[k] = { names = {}, shown = {}, ids = {}, words = {}, aliases = {}, lead = {}, at = {} } end
   local function put(kind, name, id)
     local n = N.Normalise(name)
     if n == "" then return end
     local s = src[kind]
     local i = #s.names + 1
     s.names[i], s.shown[i], s.ids[i] = n, name, id
+    s.at[id] = i
+    return i
+  end
+  local function addWords(kind, i, aliases, lead)
+    local s = src[kind]
+    local list, parts = {}, { s.names[i] }
+    for _, a in ipairs(aliases or {}) do
+      local w = N.Normalise(a)
+      if w ~= "" then list[#list + 1] = w parts[#parts + 1] = w end
+    end
+    s.aliases[i], s.words[i], s.lead[i] = list, " " .. table.concat(parts, " ") .. " ", lead or nil
   end
   if own then
     -- quests (hidden ones are never routed and never listed)
@@ -77,7 +91,7 @@ function F:Sources()
         if name then put("quest", name, id) end
       end
     end
-    -- creatures that are not places already (0.9.6: nor the other side's innkeepers, bankers and trainers: not a place for you)
+    -- creatures that are not places already (nor the other side's innkeepers, bankers and trainers: not a place for you)
     local placed = {}
     for _, list in pairs(idx and idx.byType or {}) do
       for _, e in ipairs(list) do if e.id then placed[e.id] = true end end
@@ -99,6 +113,19 @@ function F:Sources()
         end
       end
     end
+    -- Every item a vendor sells (Data/Vendors.lua, through NavData), with its search words ("fishing book"), and the
+    -- training ranks taught by a quest (Artisan Fishing, Artisan Cooking). An item the quest table has already is not listed twice.
+    -- One no seller of the player's side has a spot for is never shown (F.MAKE.item finds no spot for it).
+    local ND = M.NavData
+    for _, r in ipairs(ND and ND:ItemNames() or {}) do
+      if r.itemId then
+        local i = src.item.at[r.itemId] or put("item", r.name, r.itemId)
+        if i then addWords("item", i, r.aliases, r.lead) end
+      elseif r.rank then
+        local i = put("rank", r.name, r.rank)
+        if i then addWords("rank", i, r.aliases, r.lead) end
+      end
+    end
   end
   -- bosses: the instance atlas (each boss once; its id is "instance index:boss index")
   local d = M.Data and M.Data()
@@ -118,12 +145,16 @@ end
 
 F.GATHER_NAME = { herb = "Herb", ore = "Ore vein", fish = "Fishing pool", chest = "Treasure chest" }
 
--- candidates for a normalised text: { { kind, id, name, class, prom } ... }, best first, at most F.SCAN_CAP
+-- candidates for a normalised text: { { kind, id, name, class, prom, lead } ... }, best first, at most F.SCAN_CAP. A sold item or a
+-- training rank is also found by its search words (class 0 when one starts with the text, 1 when a word of one does)
+-- and word by word: every word typed starts a word of its name or search words (class 3: "fishing book", "cooking book")
 function F:Hits(q)
   local hits = {}
   if q == "" then return hits end
   local sp = " " .. q
   local n = #q
+  local tokens = {}
+  for t in q:gmatch("%S+") do tokens[#tokens + 1] = t end
   for _, kind in ipairs(F.KINDS) do
     local s = self:Sources()[kind]
     local prom = F.PROM[kind] or 0
@@ -132,7 +163,19 @@ function F:Hits(q)
       if name:sub(1, n) == q then class = 0
       elseif name:find(sp, 1, true) then class = 1
       elseif name:find(q, 1, true) then class = 2 end
-      if class then hits[#hits + 1] = { kind = kind, id = s.ids[i], name = s.shown[i], class = class, prom = prom } end
+      local words = s.words[i]
+      if words and (not class or class > 0) then
+        for _, a in ipairs(s.aliases[i]) do
+          if a:sub(1, n) == q then class = 0 break end
+          if (not class or class > 1) and (" " .. a):find(sp, 1, true) then class = 1 end
+        end
+        if not class then
+          local all = #tokens > 0
+          for _, t in ipairs(tokens) do if not words:find(" " .. t, 1, true) then all = false break end end
+          if all then class = 3 end
+        end
+      end
+      if class then hits[#hits + 1] = { kind = kind, id = s.ids[i], name = s.shown[i], class = class, prom = prom, lead = s.lead[i] } end
     end
   end
   table.sort(hits, F.Before)
@@ -204,7 +247,19 @@ function F.MAKE.item(h)
   local QD = Panoply.QuestData
   local s = nearest(QD:ItemSpots(h.id))
   if not s then return nil end
-  return { kind = "item", name = h.name, sub = ("Item, %s - %s"):format(s.vendor and "sold" or "found", zoneOf(s)), map = s.map, x = s.x, y = s.y }
+  -- A seller is named ("Item, sold by Shandrina - Ashenvale"); on WoW Forever a vendor's spot is not checked (NavData)
+  local seller = s.vendor and QD:NpcName(s.vendor)
+  local ND = M.NavData
+  return { kind = "item", name = h.name, sub = ("Item, %s - %s"):format(s.vendor and (seller and ("sold by " .. seller) or "sold") or "found", zoneOf(s)),
+    map = s.map, x = s.x, y = s.y, unchecked = s.vendor and ND and ND.Unverified(s, true) or nil }
+end
+-- A training rank taught by a quest (Artisan Fishing): the nearest spot of the NPC who gives the quest
+function F.MAKE.rank(h)
+  local ND = M.NavData
+  local s = ND and nearest(ND:RankGivers(h.id))
+  if not s then return nil end
+  return { kind = "rank", name = h.name, sub = ("Quest from %s - %s"):format(s.name, zoneOf(s)), map = s.map, x = s.x, y = s.y,
+    unchecked = s.unchecked }
 end
 function F.MAKE.boss(h)
   local d = M.Data and M.Data()
@@ -274,16 +329,33 @@ function F:Search(dests, query, limit)
       end
     end
   end
+  -- A text that asks for a training book or rank ("fishing book", "expert fishing", "artisan cooking") lists the book
+  -- or the quest giver first, before the trainers, who cannot teach that rank
+  local ND = M.NavData
+  local front = {}
+  local function finish()
+    if #front == 0 then return out end
+    for _, d in ipairs(out) do front[#front + 1] = d end
+    return front
+  end
+  if ND and ND.SearchLead(q) then
+    local rest = {}
+    for _, h in ipairs(others) do
+      if h.lead and #front < limit then front[#front + 1] = h.dest else rest[#rest + 1] = h end
+    end
+    others = rest
+    limit = limit - #front
+  end
   if info.typed then
     -- the text names a kind of place ("inn", "paladin trainer", "mailbox"): the places first, then the rest
     local keep = math.min(#others, F.KEEP_OTHERS, math.floor(limit / 4))   -- a short list (the first hit alone) is places only
     local n = math.min(np, limit - keep)
     for i = 1, n do out[#out + 1] = places[i].dest end
     for i = 1, math.min(#others, limit - n) do out[#out + 1] = others[i].dest end
-    return out
+    return finish()
   end
   -- one order for all of them (each list keeps its own order); neither the places nor the rest can fill the list alone.
-  -- 0.9.6: when the text names a town or zone ("goldshire"), the places in it (found by where they are) rank as names with a word
+  -- When the text names a town or zone ("goldshire"), the places in it (found by where they are) rank as names with a word
   -- starting with the text, and so before a quest that only has the town in its name ("Report to Goldshire")
   local function classOf(h) return (h.place and info.where and h.class >= 3) and 1 or h.class end
   local all = {}
@@ -309,7 +381,7 @@ function F:Search(dests, query, limit)
       if h.place then gotP = gotP + 1 else gotO = gotO + 1 end
     end
   end
-  return out
+  return finish()
 end
 
 -------------------------------------------------------------------------------

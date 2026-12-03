@@ -1,4 +1,4 @@
--- Quest lines in mob, NPC, object and item tooltips (SPEC 22.4), part of the Quest icons module.
+-- Quest lines in mob, NPC, object and item tooltips, part of the Quest icons module.
 -- Matched on the NPC ID inside the unit's GUID (items: the item ID); lines cached per GUID / item
 -- until the quest log, level, completed quests, settings or party progress change. Information only.
 local ADDON, Panoply = ...
@@ -155,7 +155,7 @@ function QT:LinesFor(id, kind)
   return out
 end
 
--- Item tooltips (0.5.10): "Quest: <name>  3/8" for an item a quest in your log needs, and
+-- Item tooltips: "Quest: <name>  3/8" for an item a quest in your log needs, and
 -- "Starts a quest: <name>" for an item that starts one (only quests your race/class can take).
 local NOT_FOR_YOU = { unknown = true, race = true, class = true, hidden = true, child = true }
 function QT:ItemLines(itemID)

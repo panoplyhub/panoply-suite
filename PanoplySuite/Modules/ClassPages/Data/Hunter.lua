@@ -1,5 +1,5 @@
--- Panoply Suite 0.8.4 class pages: the Hunter. Panoply Suite's own words; the game facts are Blizzard's.
--- "f" paragraphs are WoW Forever facts from logs/research/forever-class-pages-research.md (Blizzard's Hunter article S8, the
+-- Class pages: the Hunter. Panoply Suite's own words; the game facts are Blizzard's.
+-- "f" paragraphs are WoW Forever facts (Blizzard's Hunter article S8, the
 -- launch notes S14, the class comparison C3, the race table S1), read 8 Nov 2026 and NOT checked in the live game.
 -- Corrections that must stay: the Hunter uses Mana and the pet uses Focus (no modern Hunter Focus rules); Aimed Shot is trained
 -- at 20; all traps share one 30-second cooldown; Disengage lowers threat and is not a leap; Wyvern Sting is not in the tree.

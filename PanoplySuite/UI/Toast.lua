@@ -11,7 +11,7 @@ function Toast:Create()
   local f = CreateFrame("Frame", "PanoplySuiteToast", UIParent)
   self.frame = f
   f:SetSize(420, 104)
-  f.panoplyBox = true   -- 0.5.9.1: the layout checker keeps the text inside the banner
+  f.panoplyBox = true   -- the layout checker keeps the text inside the banner
   f:SetPoint("TOP", UIParent, "TOP", 0, -96)
   f:SetFrameStrata("HIGH")
   -- skin v3: slate panel, brass trim and caps; no glow behind the crest
@@ -20,7 +20,7 @@ function Toast:Create()
   crest:SetPoint("CENTER", f, "LEFT", 46, 0)
   self.head = Skin.Heading(f, 16, "Step complete!")
   self.head:SetPoint("TOPLEFT", f, "TOPLEFT", 92, -28)
-  -- 0.9.5 phase 4G: the heading wraps in the banner's text column like the body (a long one, "Panoply Suite: Mining, Blacksmithing and
+  -- The heading wraps in the banner's text column like the body (a long one, "Panoply Suite: Mining, Blacksmithing and
   -- Cooking detected, plans ready.", ran out of the banner; Display already measured it at this width)
   self.head:SetWidth(300)
   if self.head.SetWordWrap then self.head:SetWordWrap(true) end
@@ -55,12 +55,12 @@ function Toast:Show(head, body)
   return self:Display(head, body)
 end
 
--- the banner itself, whatever "Step complete banners" says (0.9.5: Panoply.Kit.Toast has its own setting and shows through here)
+-- the banner itself, whatever "Step complete banners" says (Panoply.Kit.Toast has its own setting and shows through here)
 function Toast:Display(head, body)
   self:Create()
   self.head:SetText(head or "Step complete!")
   self.body:SetText(body or "")
-  -- 0.5.9.1: a long step (two or three lines) makes the banner taller instead of running out of it
+  -- A long step (two or three lines) makes the banner taller instead of running out of it
   local th = Skin.TextHeight(self.head, 300)
   local bh = (body and body ~= "") and Skin.TextHeight(self.body, 300) or 0
   self.frame:SetHeight(math.max(104, math.ceil(28 + th + 4 + bh + 18)))
@@ -86,9 +86,12 @@ Panoply:Listen("STEP_CHANGED", function(_, reason)
 end)
 Panoply:Listen("PLAN_FINISHED", function()
   if Toast.finishedFor == Panoply.Engine.steps then return end
+  -- Never "Route complete!" for a farm guide (nothing goes on to the next written guide; farming runs until Stop farming)
+  local PE, PL = Panoply.PanoplyGuideEngine, Panoply.FarmFinder and Panoply.FarmFinder.Planner
+  if PE and PL and PL.IsFarmGuide(PE.guideID) then return end
   Toast.finishedFor = Panoply.Engine.steps
   local auto = Panoply.db and Panoply.db.autoExtendPlan and Panoply.QuestData:Available()
-  -- Nov 11 2026 ("turn planner off."): what comes next is the next written guide, not a plan
+  -- What comes next is the next written guide, not a plan
   if not (Panoply.Planner and Panoply.Planner:BuildsLevelingRoute()) then
     Toast:Show("Route complete!", auto and "Going on to the next written guide..." or "Click Build my route for the next written guide.")
     return
@@ -105,7 +108,7 @@ Panoply:Listen("STEP_DONE", function(kind, step)
 end)
 
 -------------------------------------------------------------------------------
--- 0.5.6: the welcome card after an update: "Panoply Suite updated" with Setup / Tour / Not now.
+-- The welcome card after an update: "Panoply Suite updated" with Setup / Tour / Not now.
 -- It stays until you pick one (no timer), and is shown once per account per version.
 -------------------------------------------------------------------------------
 function Toast:CreateWelcome()

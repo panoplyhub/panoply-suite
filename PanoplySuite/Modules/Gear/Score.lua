@@ -1,4 +1,4 @@
--- Panoply Suite gear engine, part 1: the pure scoring (docs/specs/page-redesigns-04-gear-engine.md sections 3, 5 and 8).
+-- Panoply Suite gear engine, part 1: the pure scoring (5 and 8).
 -- NO game calls in this file: it works on plain tables, so tests/gear_pure_tests.lua runs it under a bare Lua 5.1 with made-up
 -- items. Everything that asks the game something (what is worn, what an item is, where it comes from) is in Gear.lua and
 -- Sources.lua, which hand their answers to the functions here.
@@ -559,7 +559,7 @@ function S.Rerank(result, pool, ctx, filter, tick)
   return result
 end
 
--- 0.9.6: more candidates for a result already worked out (items the game named late, rows a source handed over later): they are
+-- More candidates for a result already worked out (items the game named late, rows a source handed over later): they are
 -- merged into its pools like the first ones (an item already there gets the new source beside its own) and only the pools they go
 -- in are ranked again. raw as for BestPerSlot. Returns true when a pool changed.
 function S.AddRaw(result, raw, ctx, filter, tick)

@@ -2,7 +2,7 @@
 -- reward choices) and one line in the item's tooltip, when the item beats what the character wears for its
 -- plan. Skin v3: a flat arrow on a dark plate, no glow, nothing animated.
 --
--- 0.9.5: nothing is scored here any more. Whether an item is an upgrade, and by how much, is the gear engine's answer
+-- Nothing is scored here any more. Whether an item is an upgrade, and by how much, is the gear engine's answer
 -- (Panoply.Gear:Score, Modules/Gear); this file only draws it. The weight tables and the class rules that used to sit beside
 -- this file are data now (Data/GearWeights.lua, Data/GearRules.lua).
 --

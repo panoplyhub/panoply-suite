@@ -1,9 +1,9 @@
--- Panoply Suite gear engine, data 1 of 2: the stat weights (docs/specs/page-redesigns-04-gear-engine.md 2.2).
+-- Panoply Suite gear engine, data 1 of 2: the stat weights.
 -- DATA ONLY: numbers and names, no code that runs in the game. Tune a number here and nothing else has to change; raise
 -- `version` when you do, so what the engine worked out before is thrown away.
 --
 -- These are Panoply Suite's own weights (no other add-on's or site's item scores were read). They are the weights the Class
--- Guide's Gear topic used before 0.9.5, moved here unchanged as the starting values.
+-- Guide's Gear topic used before, moved here unchanged as the starting values.
 --
 -- A weight says how much one point of a stat is worth to a plan, so two items can be compared with one number. This is a first
 -- cut for levelling and early dungeons: plain and conservative, not a simulation.

@@ -1,4 +1,4 @@
--- Threat bar module (a player request, Nov 2026): a thin bar under the player's mana bar (or under the class
+-- Threat bar module: a thin bar under the player's mana bar (or under the class
 -- power bar when one sits lower) that shows how close the player is to pulling the target off whoever has
 -- it, and who that is: the player's pet, a party member or a raid member.
 --
@@ -12,7 +12,7 @@
 -- Where it hangs: Threat.FindAnchor() picks, in this order, the lowest visible of the class power bar and the
 -- mana bar, else the health bar, else the player frame itself, and anchors the bar's top corners to its bottom
 -- corners, so the bar always has the same width as the bar above it.
--- 0.9.7 hotfix (Nov 18 2026): its size (threatScale), height and width (or the bar above's width) are settings, and unlocked
+-- Its size (threatScale), height and width (or the bar above's width) are settings, and unlocked
 -- (threatLocked off) it shows out of combat with sample values so it can be dragged; the spot is kept per character and Reset puts it
 -- back under the mana bar. Size and place never change in combat: what is asked then is put in at PLAYER_REGEN_ENABLED.
 local ADDON, Panoply = ...
@@ -22,7 +22,7 @@ local Skin = Panoply.Skin
 local Threat = Panoply.Modules:Register({
   key = "threat", label = "Threat bar", icon = "Character",
   desc = "A thin bar under your mana bar in combat: how close you are to pulling your target, against your pet and your group.",
-  -- 0.9.7 hotfix (Nov 18 2026): the bar's size and place are the player's, like Panoply's other bars. NEW account keys (a profile
+  -- The bar's size and place are the player's, like Panoply's other bars. NEW account keys (a profile
   -- holds them): threatLocked, threatScale, threatHeight, threatMatchWidth, threatWidth. The spot it was dragged to is per character
   -- (PanoplySuiteCharDB.threatPos), like the tracker's and the arrow's. With none of them touched the bar is what it was.
   defaults = { threatBar = true, threatLocked = true, threatScale = 1, threatHeight = 14, threatMatchWidth = true, threatWidth = 160 },
@@ -47,7 +47,7 @@ Panoply.Threat = Threat
 
 Threat.HEIGHT = 14          -- the saved standard height (threatHeight); it is drawn no lower than HEIGHT_MIN
 Threat.SCALE_MIN, Threat.SCALE_MAX = 0.7, 2
--- 0.9.7 hotfix (lane QFIX): 20, not 14. At 14 the words (11 px, about 17 tall at 1.3x text) spilled out of the bar. A height saved
+-- 20, not 14. At 14 the words (11 px, about 17 tall at 1.3x text) spilled out of the bar. A height saved
 -- below 20 (the old standard 14 included) is kept as saved and drawn at 20.
 Threat.HEIGHT_MIN, Threat.HEIGHT_MAX = 20, 32
 Threat.FONT_MIN, Threat.FONT_MAX = 10, 17   -- the words grow with the bar: 10 at height 20, 17 at 32 (Threat.FontSize)
@@ -273,7 +273,7 @@ function Threat.FindAnchor()
 end
 
 -------------------------------------------------------------------------------
--- Size and place (0.9.7 hotfix): the saved values, held to their ranges
+-- Size and place: the saved values, held to their ranges
 -------------------------------------------------------------------------------
 local function clamp(v, lo, hi, d)
   v = tonumber(v)
@@ -345,7 +345,7 @@ function Threat:Build()
     tip:Show()
   end)
   bar:SetScript("OnLeave", function() if _G.GameTooltip and _G.GameTooltip.Hide then _G.GameTooltip:Hide() end end)
-  -- 0.9.7 hotfix: drag to move while unlocked and out of combat; the spot is kept for this character
+  -- Drag to move while unlocked and out of combat; the spot is kept for this character
   if bar.SetMovable then bar:SetMovable(true) end
   if bar.RegisterForDrag then bar:RegisterForDrag("LeftButton") end
   bar:SetScript("OnDragStart", function(b)
@@ -374,7 +374,7 @@ function Threat:SavePosition()
   Panoply.cdb.threatPos = { p = "TOPLEFT", rp = "BOTTOMLEFT", x = math.floor(l + 0.5), y = math.floor(t + 0.5), s = bar:GetScale() or 1 }
   self.anchor, self.how = nil, nil
   self:Place()
-  -- 0.9.7 hotfix (lane QFIX): drawn again at once, so the fill and the words follow the new width (the fill kept the old one)
+  -- Drawn again at once, so the fill and the words follow the new width (the fill kept the old one)
   self:Refresh(true)
   return true
 end
@@ -537,7 +537,7 @@ function Threat:Draw(snap)
       cap:Hide()
     end
   end
-  -- 0.9.7 hotfix (lane QFIX): the words never cross the fill's edge. On the fill (bright) they are dark; on the empty track (dark)
+  -- The words never cross the fill's edge. On the fill (bright) they are dark; on the empty track (dark)
   -- they are light with a shadow, so they read on both. edge: where the fill ends, in the bar's units (nil with no fill).
   local PAD, GAP = Threat.PAD, Threat.EDGE + 1
   local edge = filled and (1 + fw) or nil
@@ -653,14 +653,14 @@ for _, e in ipairs({ "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_TA
 end
 
 Panoply.optionHooks.threatBar = function() Threat:Refresh(true) end
--- 0.9.7 hotfix: a new size, height, width or lock is put in at once out of combat, and after the fight in combat
+-- A new size, height, width or lock is put in at once out of combat, and after the fight in combat
 local function relayout() if Threat.active then Threat:ApplyLayout() Threat:Refresh(true) end end
 for _, k in ipairs({ "threatLocked", "threatScale", "threatHeight", "threatMatchWidth", "threatWidth" }) do Panoply.optionHooks[k] = relayout end
 -- a profile brings its own values (Engine/Profiles.lua sets them without SetOption)
 Threat:Listen("PROFILE_APPLIED", relayout)
 
 -------------------------------------------------------------------------------
--- Settings: the switch lives on Field Kit (UI/Misc.lua, section "Threat bar"; 0.9.5 phase 4F, spec 01 5.3: it was a section of the
+-- Settings: the switch lives on Field Kit (UI/Misc.lua, section "Threat bar"; it was a section of the
 -- Guide page). The Guide keeps one link to it, beside the other things drawn on screen; a profile holds it like every other setting.
 -------------------------------------------------------------------------------
 local Cat = Panoply.Catalog

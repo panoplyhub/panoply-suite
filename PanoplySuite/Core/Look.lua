@@ -1,4 +1,4 @@
--- Panoply Suite, Step 2 item D: the Look of the map (docs/step2/DEF-SPEC.md section D, mockups/step2/D-01 to D-05).
+-- The Look of the map.
 -- Core/Init.lua holds the first half of Panoply.Look (the Size and Opacity of everything drawn on a map, per map). This file adds the rest of
 -- what a player can change about a thing on a map: the Spacing of the trail's walking pieces, its Style (dots, dashes, line) and a
 -- Colour for every thing, plus the one table that says which controls each thing has on each map. The Map page's gear (UI/LookPanel.lua),
@@ -8,7 +8,7 @@
 -- Every thing keeps its own World map and Minimap controls: nothing is shared and nothing is multiplied.
 -- 100% / the standard choice is how it always looked.
 --
--- To add a thing (Step 2 item E adds "Info icons" and "Connections" with the Map module): call Panoply.Look.AddThing(def) (below) with its saved-key
+-- To add a thing (the Map module adds "Info icons" and "Connections"): call Panoply.Look.AddThing(def) (below) with its saved-key
 -- prefix, name, words, maps, the module that draws it, its controls on each map and its colour choices; then give its module's option list
 -- Panoply.Look.Rows(id) like the other modules do, and register the code that draws a small sample of it in Panoply.Look.Draw[id] (the live preview
 -- calls it). The Map page's list, columns, search and Reset follow by themselves, and AddThing puts every key of the new thing into the
@@ -140,7 +140,7 @@ local FIVE = {
   { id = "white", name = "White", token = "trailOff" },
 }
 Look.SIX, Look.FIVE = SIX, FIVE
--- Step 2 item E: the Map module's old "Icon size" slider (mapIconScale, 70% to 150%) is gone; the info icons and the connections each have a Size
+-- The Map module's old "Icon size" slider (mapIconScale, 70% to 150%) is gone; the info icons and the connections each have a Size
 -- in the Look of the map. A size somebody chose carries over once, to both, unless they already have one of their own; the saved copy of every
 -- profile is converted the same way, so a profile saved earlier cannot bring the old key back.
 -- And the keys the Map module brought (`keys`: its settings and the controls of its two things): a profile saved before has none of them, and
@@ -253,7 +253,6 @@ end
 -- the id of the colour choice (one of Look.Entries(thing)), the standard one when the saved one is junk or not offered here
 function Look.Colour(thing, map)
   local v = Panoply.db and Panoply.db[Look.Key(thing, map, "colour")]
-  if v == "hearthpath" then v = "panoply" end   -- the Panoply Suite swatch's id before 0.9.5 (Skin.PanoplyValues rewrites it at login)
   for _, e in ipairs(Look.Entries(thing)) do
     if e.id == v then
       if Look.Available(thing, v) then return v end
@@ -297,7 +296,7 @@ local WHAT_WORDS = {
   alpha = " opacity transparent transparency see-through seethrough faded fade solid",
   spacing = " spacing space gap apart distance dense closer further wider",
   style = " style dots dashes dashed line solid ring rings icon icons hollow look",
-  colour = " colour color tint hue blizzard default panoply hearthpath swatch paint",
+  colour = " colour color tint hue blizzard default panoply swatch paint",
   names = " names words labels text always hover show hide",
 }
 -- one short line each (the one-line help is built from these: UI/Catalog.lua keeps a tip of 110 letters or fewer)

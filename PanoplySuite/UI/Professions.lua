@@ -1,5 +1,5 @@
--- Panoply Suite Professions page: the view model (pure data; UI/ProfPage.lua draws it, the tests and the previews read it).
--- 0.9.5 phase 4B (docs/specs/page-redesigns-v1.md section 2, queue item 2): a list of your professions beside one profession's detail.
+-- Panoply Suite Professions page: the view model (pure data; UI/ProfPage.lua draws it, the tests read it).
+-- A list of your professions beside one profession's detail.
 -- Each profession has a status chip (Craft / Gather, Train now, Blocked, Maxed), a Next card with exactly one action (the most urgent
 -- blocker wins: Train, then Blueprint needed, then Reputation or Favor needed, then Craft or gather), and the tabs its type has:
 --   crafting (with Cooking and First Aid)  Steps · Shopping · Recipes · Camp · Together
@@ -32,7 +32,7 @@ PUI.PAGE_TIPS = {
 PUI.OLD_TABS = { ["Trainers & recipes"] = "Recipes" }
 PUI.GATHERING = { Herbalism = true, Mining = true, Skinning = true }
 
--- 0.9.1: no paging any more (an open profession lists all its rows; the page scrolls)
+-- No paging any more (an open profession lists all its rows; the page scrolls)
 local function money(c) return U.FormatMoney(c or 0) end
 local function mapName(m) return (m and C.MapName(m)) or "?" end
 local function at(spot) return spot and ((spot.name and (spot.name .. ", ") or "") .. mapName(spot.map)) or "" end
@@ -40,14 +40,14 @@ local function tContains_(t, v) for _, x in ipairs(t or {}) do if x == v then re
 local function PR() return Panoply.Professions end
 
 -------------------------------------------------------------------------------
--- 0.9.6 phase M (Nov 17 2026): every trainer this page shows or points to (the Steps tab's trainer visits, the trainer rows,
--- the Next card's line and its spot) comes from phase L's own-side lookup (Engine/ProfGuide.lua G:FriendlyNearest): the nearest
+-- Every trainer this page shows or points to (the Steps tab's trainer visits, the trainer rows,
+-- the Next card's line and its spot) comes from the own-side lookup (Engine/ProfGuide.lua G:FriendlyNearest): the nearest
 -- trainer of your side who teaches that rank or recipe, in this zone, then your capitals, then anywhere. Never the other side's,
--- never one whose side is unknown; a neutral one is fine. None known: ask a city guard (phase L's wording), with no spot.
+-- never one whose side is unknown; a neutral one is fine. None known: ask a city guard, with no spot.
 -------------------------------------------------------------------------------
 PUI.TRAINER_GUARD = "Ask a city guard for a trainer"
 local function PG() return Panoply.ProfGuide end
--- phase L's longer line: "No trainer of your side is known nearby. City guards mark the trainer on your map."
+-- the longer line: "No trainer of your side is known nearby. City guards mark the trainer on your map."
 function PUI.GuardLine()
   local G = PG()
   return G and G.TRAINER_COPY and G.TRAINER_COPY.guard or PUI.TRAINER_GUARD
@@ -88,16 +88,16 @@ function PUI:RecipeTrainer(r, pos)
 end
 
 -------------------------------------------------------------------------------
--- 0.9.6 phase O (Nov 17 2026): every vendor this page shows or points to (the Shopping tab's vendor rows and its "Where to buy"
--- rows, the trainer rows' vendor recipes, the Recipes tab's "Vendor:" source) comes from phase N's own-side vendor data (items'
--- allVendors, vendor recipes' allNpcs) through phase L's G:FriendlyNearest: this zone, then your capitals, then anywhere. Never the
--- other side's, never one whose side is unknown; a neutral one is fine. None known: ask a city guard (phase N's G.VENDOR_COPY
+-- Every vendor this page shows or points to (the Shopping tab's vendor rows and its "Where to buy"
+-- rows, the trainer rows' vendor recipes, the Recipes tab's "Vendor:" source) comes from the own-side vendor data (items'
+-- allVendors, vendor recipes' allNpcs) through G:FriendlyNearest: this zone, then your capitals, then anywhere. Never the
+-- other side's, never one whose side is unknown; a neutral one is fine. None known: ask a city guard (G.VENDOR_COPY's
 -- wording), with no spot. "Limited stock" is the chosen vendor's own. A recipe only the other side's vendors sell stays a drop for
 -- you (the guide's rule, ProfGuide:RecipeSteps).
 -------------------------------------------------------------------------------
 PUI.VENDOR_GUARD = "Ask a city guard for a trade goods vendor"
 PUI.RECIPE_VENDOR_GUARD = "Ask a city guard for a %s supplies vendor"
--- phase N's longer line: "No vendor of your side is known nearby. City guards mark vendors on your map; ..."
+-- the longer line: "No vendor of your side is known nearby. City guards mark vendors on your map; ..."
 function PUI.VendorGuardLine()
   local G = PG()
   return G and G.VENDOR_COPY and G.VENDOR_COPY.guard or PUI.VENDOR_GUARD
@@ -143,7 +143,7 @@ function PUI:Chosen()
   for _, n in ipairs(pr.secondary or {}) do out[#out + 1] = n end
   return out
 end
--- 0.9.5: a profession's own plan (Engine/ProfPlans.lua); with no name, the old global choice (where a profession's plan starts)
+-- A profession's own plan (Engine/ProfPlans.lua); with no name, the old global choice (where a profession's plan starts)
 function PUI:Mode(name)
   local PP = Panoply.ProfPlans
   if name and PP then return PP:From(name) end
@@ -181,7 +181,7 @@ local function nextCap(prof, rank, max)
 end
 
 -------------------------------------------------------------------------------
--- View model (pure data; the frames below only draw it; the mockups dump it)
+-- View model (pure data; the frames below only draw it)
 -------------------------------------------------------------------------------
 local function row(t) return t end
 local function head(text) return { text = text, header = true } end
@@ -198,7 +198,7 @@ PUI.USE_TIP = "You already have the materials for these, and the recipes still g
 function PUI:ShoppingRows(name, plan, v)
   local rows = {}
   local pos = Panoply.State.pos
-  -- 0.9.5 phase 4G (spec 01 section 8): the costs read the Auctions page's scan and say how old it is; each line opens that item there
+  -- The costs read the Auctions page's scan and say how old it is; each line opens that item there
   local AV = Panoply.Auctions and Panoply.Auctions.View
   local aucOn = AV and AV.OpenItem and Panoply.Modules and Panoply.Modules:IsOn("auctions")
   local scanAge = aucOn and AV.ScanAge and AV.ScanAge() or nil
@@ -222,11 +222,11 @@ function PUI:ShoppingRows(name, plan, v)
       elseif s.how == "mine" then
         how = "mine it"; local z = s.farm and s.farm[1]
       elseif s.how == "vendor" then
-        -- 0.9.6 phase O: a vendor of your side (none known: ask a city guard, no spot)
+        -- A vendor of your side (none known: ask a city guard, no spot)
         local vs = self:ItemVendor(s.id or id, pos); spot = vs
         vguard = not vs
         how = vs and ("vendor: " .. at(vs)) or lowerFirst(PUI.VENDOR_GUARD)
-      -- 0.9.6 phase P: an auctioneer of your side or a neutral one (PD.NearestAuctioneer); none known: ask a city guard (no spot)
+      -- An auctioneer of your side or a neutral one (PD.NearestAuctioneer); none known: ask a city guard (no spot)
       elseif s.disenchant then spot = PD.NearestAuctioneer(pos); how = spot and "disenchant greens or Auction House" or ("disenchant greens or " .. PD.AH_COPY.short); ahGuard = not spot
       elseif s.farm and s.farm[1] and self:Strategy(name) ~= "fastest" then
         local f = s.farm[1]; how = "drops in " .. (f.name or mapName(f.map)); if f.route and f.route[1] then spot = { map = f.map, x = f.route[1][1], y = f.route[1][2], name = f.name } end
@@ -313,7 +313,7 @@ function PUI:ShoppingRows(name, plan, v)
     for _, id in ipairs(U.Keys(plan.shopping)) do
       local s = plan.shopping[id]
       if s.how == "vendor" then
-        -- 0.9.6 phase O: a vendor of your side, its own limited stock; none known: ask a city guard (no spot)
+        -- A vendor of your side, its own limited stock; none known: ask a city guard (no spot)
         local vs, _, lim = self:ItemVendor(s.id or id, pos)
         if vs then where(("%s: %s"):format(s.name, vs.name or "vendor"), mapName(vs.map) .. (lim and " (limited stock)" or ""), vs, "Sells " .. s.name .. ".")
         else where(("%s: vendor"):format(s.name), PUI.VENDOR_GUARD, nil, PUI.VendorGuardLine()) end
@@ -333,12 +333,12 @@ function PUI:ShoppingRows(name, plan, v)
         if z then where(("%s: %s"):format(node.name, z.name or mapName(z.map)), "mine it", z.route and z.route[1] and { map = z.map, x = z.route[1][1], y = z.route[1][2], name = z.name } or nil) end
       end
     end
-    -- 0.9.6 phase P: an auctioneer of your side or a neutral one; none known: ask a city guard (no spot)
+    -- An auctioneer of your side or a neutral one; none known: ask a city guard (no spot)
     local ah = PD.NearestAuctioneer(pos)
     if ah then where("Auction House: " .. (ah.name or "auctioneer"), mapName(ah.map), ah, "Buy what you cannot make or gather.")
     else where("Auction House", PD.AH_COPY.row, nil, PD.AH_COPY.guard) end
     local f = plan.segments[1] and plan.segments[1].focus
-    -- 0.8.4: the cooking fire's row says where the rest of them are (the Camp sites of the map's Places menu)
+    -- The cooking fire's row says where the rest of them are (the Camp sites of the map's Places menu)
     if f then local s = PD.NearestFocus(f, pos) if s then where("Nearest " .. (f == "cooking" and "cooking fire" or f), mapName(s.map), s,
       f == "cooking" and "Every camp site is on your maps: Places menu on the world map, Camp sites." or nil) end end
   end
@@ -411,7 +411,7 @@ function PUI:StepRows(name, plan, rank)
     end
     if e.train then
       local t = e.train
-      -- 0.9.6 phase M: a trainer of your side who teaches this rank (else the data's hint, else ask a city guard)
+      -- A trainer of your side who teaches this rank (else the data's hint, else ask a city guard)
       local tr = self:RankSpot(name, rankOf(name, t), Panoply.State.pos)
       local guard = not tr and not t.hint and trainerSource(t.source)
       local done = (mx or 0) >= t.max
@@ -423,13 +423,34 @@ function PUI:StepRows(name, plan, rank)
       local done = cur >= sg.to
       local current = not done and not markedCurrent
       if current then markedCurrent = true end
-      local mats = {}
-      for id, n in pairs(sg.mats or {}) do mats[#mats + 1] = n .. " " .. PD.ItemName(id) end
-      table.sort(mats)
-      -- a Use what you have stretch says where each material is: "6 Linen Cloth (12 in bags)"
-      local matText = sg.useStock and PR():StockMatsText(sg) or table.concat(mats, ", ")
-      rows[#rows + 1] = row({ text = PR():SegmentText(plan, sg):gsub(" in .*$", ""), right = matText, done = done, current = current, useStock = sg.useStock or nil,
-        tip = sg.name, tipBody = #mats > 0 and ("Materials: " .. matText .. "." .. (sg.useStock and (" " .. PUI.USE_TIP) or "")) or nil })
+      local matList = {}
+      if sg.useStock then
+        matList = PR():StockMats(sg)
+      else
+        for id, n in pairs(sg.mats or {}) do
+          local have = PR():Stock(id)
+          matList[#matList + 1] = { id = id, name = PD.ItemName(id), need = n, have = have }
+        end
+        table.sort(matList, function(a, b) return a.name < b.name end)
+      end
+      rows[#rows + 1] = row({ text = PR():SegmentText(plan, sg):gsub(" in .*$", ""), right = "", done = done, current = current, useStock = sg.useStock or nil,
+        tip = sg.name, tipBody = #matList > 0 and ((sg.useStock and (PUI.USE_TIP .. " ") or "") .. "Each material is a row under this stretch.") or nil,
+        tipItems = matList })
+      for _, m in ipairs(matList) do
+        local right
+        if sg.useStock then
+          local where = m.bags .. " in bags"
+          if PR():IncludeBank() then
+            if (m.bank or 0) > 0 then where = where .. ", " .. m.bank .. " in bank" end
+            if (m.mail or 0) > 0 then where = where .. ", " .. m.mail .. " in mail" end
+          end
+          right = ("%d / %d · %s"):format(math.min(m.have or 0, m.need or 0), m.need or 0, where)
+        else
+          right = tostring(m.need or "")
+        end
+        rows[#rows + 1] = row({ text = m.name, item = m.id, right = right, note = true, mat = true, tip = m.name,
+          tipBody = sg.useStock and (("Need %d. Have %d."):format(m.need or 0, m.have or 0)) or nil })
+      end
       if name == "Blacksmithing" and sg.from < 200 and sg.to >= 200 then
         rows[#rows + 1] = row({ text = "At 200: Armorsmith or Weaponsmith (optional)", right = "see Trainers & recipes", tip = "Specialization", tipBody = PR():SpecNote(name) })
       end
@@ -447,7 +468,7 @@ function PUI:TrainerRows(name, plan)
   local _, mx = PR():CurrentSkill(name)
   local prof = PD[name]
   for _, rk in ipairs(PR():Ranks(prof)) do
-    -- 0.9.6 phase M: a trainer (or book vendor, or quest giver) of your side for this rank
+    -- A trainer (or book vendor, or quest giver) of your side for this rank
     local tr, _, qTitle = self:RankSpot(name, rk, pos)
     local guard = not tr and not rk.hint and trainerSource(rk.source)
     local how = rk.source == "book" and ("buy " .. (rk.bookName or "the book")) or rk.source == "quest" and ("quest " .. Panoply.Planner.Quoted(qTitle or rk.questTitle or "")) or "trainer"
@@ -458,8 +479,8 @@ function PUI:TrainerRows(name, plan)
   if #(plan.recipes or {}) > 0 then
     rows[#rows + 1] = head("Recipes to learn")
     for _, r in ipairs(plan.recipes) do
-      -- 0.9.6 phase M: a recipe from a trainer: a trainer of your side who teaches it (vendors and drops: as before)
-      -- 0.9.6 phase O: a recipe from a vendor (or any other NPC): one of your side, its own limited stock; none: ask a city guard
+      -- A recipe from a trainer: a trainer of your side who teaches it (vendors and drops: as before)
+      -- A recipe from a vendor (or any other NPC): one of your side, its own limited stock; none: ask a city guard
       local rec = r.recipe or r
       local spot, lim, vguard = nil, false, false
       local bought = r.source ~= "trainer" and self:BoughtFromVendor(rec, pos)
@@ -598,7 +619,7 @@ function PUI:View(name, opts)
     v.next = { title = "Nothing to do right now", why = plan.levelGate and ("Keep levelling: %s needs level %d."):format(plan.levelGate.rank, plan.levelGate.minLevel) or "" }
   end
   v.tracked = G and G:Tracked() == name
-  -- 0.9.5: the guide's step is the Craft or gather action; a train, Blueprint or Favor blocker comes first (PUI:NextCard)
+  -- The guide's step is the Craft or gather action; a train, Blueprint or Favor blocker comes first (PUI:NextCard)
   v.next = self:NextCard(name, v, opts.snap)
   v.status = self:Status(name, v)
   local page = self:TabFor(name)
@@ -624,7 +645,7 @@ function PUI:RowsFor(name, page, plan, v, snap)
 end
 
 -------------------------------------------------------------------------------
--- 0.9.5 phase 4B: types, tabs, rank gates, status chips and the Next card
+-- Types, tabs, rank gates, status chips and the Next card
 -------------------------------------------------------------------------------
 function PUI.Kind(name)
   local p = PD[name or ""]
@@ -707,7 +728,7 @@ function PUI.SourceText(src)
 end
 
 -- what the trainer of a rank is: { text = "Trainer: Name, Zone", spot, cost, where }
--- 0.9.6 phase M: a trainer of your side who teaches the rank (PUI:RankSpot); none known: ask a city guard, no spot
+-- A trainer of your side who teaches the rank (PUI:RankSpot); none known: ask a city guard, no spot
 function PUI:Trainer(rk, name)
   local spot, where, qTitle = self:RankSpot(name, rk)
   local how
@@ -727,7 +748,7 @@ end
 -- { kind, title, line, facts = { { ok, text } }, spot, instance, blocker (a short second line), step (the guide step) }
 function PUI:NextCard(name, v, snap)
   local n = self:NextCardRaw(name, v, snap)
-  -- 0.9.5 phase 4G (spec 01 section 8): the Legacy perks that change the camp or your skill, in the card's tooltip
+  -- The Legacy perks that change the camp or your skill, in the card's tooltip
   local L = Panoply.Legacy
   if n and C.IsForever() and L and L.CampPerks then
     local lines = {}
@@ -814,32 +835,38 @@ function PUI:NextCardRaw(name, v, snap)
   local pg = Panoply.StepText.Progress(st)
   local progress = pg[1] and pg[1].text or nil
   if progress and progress:find("%d+/%d+") then line = progress .. "  -  " .. (line or "") end
-  local mats = kind == "craft" and self:MatsLine(r, plan, rank) or nil
-  return { kind = kind, title = Panoply.StepText.Headline(st), line = mats or line, why = line, mats = mats, facts = {}, step = st,
+  local mats, matsList
+  if kind == "craft" then mats, matsList = self:MatsLine(r, plan, rank) end
+  return { kind = kind, title = Panoply.StepText.Headline(st), line = mats or line, why = line, mats = mats, matsList = matsList, facts = {}, step = st,
     spot = st.mapID and { map = st.mapID, x = st.x, y = st.y, name = st.title } or nil, blocker = blocker, progress = progress }
 end
 
--- "You have the materials." or "Buy: 4 Linen Cloth, 2 Coarse Thread" for the current segment
-function PUI:MatsLine(r, plan, rank)
+-- the current stretch's materials as rows { id, name, n, have, need }; also a short line (with item links) for the compact card
+function PUI:MatsList(r, plan, rank)
   local sg
   for _, s in ipairs(plan and plan.segments or {}) do if s.to > (rank or 0) then sg = s break end end
-  if not (sg and sg.mats) then return nil end
-  local need = {}
+  if not (sg and sg.mats) then return nil, nil end
+  local need, all = {}, {}
   for id, n in pairs(sg.mats) do
     local have = PR():Stock(id)
-    if have < n then need[#need + 1] = { n = n - have, name = PD.ItemName(id) } end
+    all[#all + 1] = { id = id, name = PD.ItemName(id), n = n, have = have, need = n }
+    if have < n then need[#need + 1] = { id = id, name = PD.ItemName(id), n = n - have, have = have, need = n } end
   end
-  -- a Use what you have stretch: the bag counts of each material
-  if sg.useStock and #need == 0 then return PUI.USE_HEAD .. ": " .. PR():StockMatsText(sg) .. "." end
-  if #need == 0 then return "You have the materials." end
   table.sort(need, function(a, b) if a.n ~= b.n then return a.n > b.n end return a.name < b.name end)
-  local parts = {}
-  for i = 1, math.min(3, #need) do parts[i] = need[i].n .. " " .. need[i].name end
-  return "Buy or gather: " .. table.concat(parts, ", ") .. (#need > 3 and (", and %d more"):format(#need - 3) or "") .. "."
+  table.sort(all, function(a, b) return a.name < b.name end)
+  if sg.useStock and #need == 0 then return PR():StockMats(sg), PUI.USE_HEAD .. "." end
+  if #need == 0 then return all, "You have the materials." end
+  -- names live on the Next card's icon rows; the line is only the short status
+  return need, "Buy or gather."
+end
+
+function PUI:MatsLine(r, plan, rank)
+  local list, line = self:MatsList(r, plan, rank)
+  return line, list
 end
 
 -------------------------------------------------------------------------------
--- 0.9.5 phase 4B: the new tabs' rows
+-- The new tabs' rows
 -------------------------------------------------------------------------------
 PUI.RECIPE_FILTERS = { { value = "all", text = "All recipes" }, { value = "learned", text = "Learned" }, { value = "todo", text = "Not learned" } }
 PUI.recipeFilter, PUI.recipeQuery = "all", ""
@@ -856,7 +883,7 @@ function PUI:RecipeSource(name, r)
   elseif r.source == "auto" then parts[#parts + 1] = "Learned with the profession"
   elseif r.source == "trainer" then parts[#parts + 1] = "Trainer" .. ((r.fee or 0) > 0 and (", " .. money(r.fee)) or "")
   elseif self:BoughtFromVendor(r) then
-    -- 0.9.6 phase O: a vendor of your side, its own limited stock; none known: ask a city guard
+    -- A vendor of your side, its own limited stock; none known: ask a city guard
     local spot, _, lim = self:RecipeVendor(r)
     parts[#parts + 1] = "Vendor: " .. (spot and at(spot) or lowerFirst(PUI.RECIPE_VENDOR_GUARD:format(name))) .. (lim and " (limited)" or "")
   elseif r.source == "drop" then parts[#parts + 1] = "Drop"
@@ -988,7 +1015,7 @@ function PUI:CampRows(name, rank, snap)
         instance = t.source and t.source.instance, tip = t.tier .. " campfire", tipBody = ("Holds %d camp objects. Cooking %d.%s"):format(t.slots, t.skill, t.note and (" " .. t.note) or "") })
     end
   end
-  -- 0.9.5 phase 4G (spec 01 section 8): the Legacy perks that change the camp, when this character has or plans them; each opens the plan
+  -- The Legacy perks that change the camp, when this character has or plans them; each opens the plan
   local L = Panoply.Legacy
   local perks = L and L.CampPerks and L:CampPerks() or {}
   if #perks > 0 then
@@ -1092,15 +1119,15 @@ end
 Panoply.Kit.RegisterIcon("icon.trade.alliance", { game = { "Interface\\Icons\\INV_BannerPVP_02" } })
 Panoply.Kit.RegisterIcon("icon.trade.horde", { game = { "Interface\\Icons\\INV_BannerPVP_01" } })
 Panoply.Kit.RegisterIcon("icon.currency.favor", { game = { "Interface\\Icons\\INV_Misc_Coin_17" } })
--- 0.9.9.4 hotfix ("our profession window has icons that look like jewelcrafting. how about we use the correct icon for the
--- profession"): the profession's own Blizzard icon (ICON_FILES) comes first. Asking WoW Forever for the profession spell's
--- picture gave gem pictures (our screenshot, Nov 22), so the spell lookup is only for a profession without one here.
+-- The
+-- profession's own Blizzard icon (ICON_FILES) comes first. Asking WoW Forever for the profession spell's
+-- picture gave gem pictures, so the spell lookup is only for a profession without one here.
 function PUI.IconFor(name)
   local file = PUI.ICON_FILES[name or ""]
   if file then return "Interface\\Icons\\" .. file end
   local prof = PD[name or ""]
   local spell = prof and prof.ranks and prof.ranks[1] and prof.ranks[1].spell
-  local t = spell and Panoply.Icons:Spell(spell)   -- 0.9.7 hotfix: the one shared lookup; the game's "?" is not an answer
+  local t = spell and Panoply.Icons:Spell(spell)   -- the one shared lookup; the game's "?" is not an answer
   return t or "Interface\\Icons\\INV_Misc_QuestionMark"
 end
 
@@ -1114,7 +1141,7 @@ end
 -------------------------------------------------------------------------------
 -- Shared pieces the page (UI/ProfPage.lua) draws with
 -------------------------------------------------------------------------------
--- The page itself is UI/ProfPage.lua (0.9.5 phase 4B: the list of professions beside one profession's detail). The profession window
+-- The page itself is UI/ProfPage.lua (the list of professions beside one profession's detail). The profession window
 -- (Modules/ProfWindow) is a separate window and is not changed by this page.
 local function arrowButton(parent, fn)
   local b = Skin.IconButton(parent, "", 20, fn, "Point the arrow here", "The arrow (and the guide window's compass) points at this place until you get there.")
@@ -1126,7 +1153,7 @@ PUI.ArrowButton = arrowButton
 
 function PUI:PointAt(spot, label)
   if not spot or not spot.map then return end
-  -- 0.9.5 phase 4K (spec 05 6): the place also goes in the Map page's Professions group of waypoints (once), unless Waypoints is off
+  -- Spec 05 6: the place also goes in the Map page's Professions group of waypoints (once), unless Waypoints is off
   local Way = Panoply.Waypoints
   if Way and Way.Add and Panoply.Modules:IsOn("waypoints") then
     local have = false
@@ -1141,7 +1168,7 @@ function PUI:PointAt(spot, label)
   Panoply:Print("Arrow: " .. (label or spot.name or "there") .. " in " .. mapName(spot.map) .. ".")
 end
 
--- 0.8.1: a "visit a trainer" row of a profession you know opens our profession window for it. Opening a
+-- A "visit a trainer" row of a profession you know opens our profession window for it. Opening a
 -- profession is a spell cast, which only secure code may do, so each row has a SecureActionButtonTemplate
 -- laid over its text (the arrow button stays clear of it). The game's window that the cast opens is hidden
 -- by the Profession window module, which shows ours. Secure buttons cannot be made or changed in combat: a
@@ -1152,9 +1179,9 @@ function PUI:OpenButton(r, parent)
   if C.InCombat() then return nil end
   local b = CreateFrame("Button", nil, parent, "SecureActionButtonTemplate")
   if b.RegisterForClicks then b:RegisterForClicks("AnyUp") end
-  -- 0.9.6 phase K ("Open Leatherworking" did nothing): with useOnKeyDown unset the game acts on the press (its
+  -- "Open Leatherworking" once did nothing: with useOnKeyDown unset the game acts on the press (its
   -- ActionButtonUseKeyDown setting, on by default), and this button is handed the release only, so no click ever cast the spell.
-  -- It acts on the release now, whatever that setting says (the same fix as phase F's Turn off button).
+  -- It acts on the release now, whatever that setting says (the same fix as the Turn off button).
   b:SetAttribute("useOnKeyDown", false)
   b:SetFrameLevel((r.tipFrame:GetFrameLevel() or 1) + 2)
   b:SetScript("OnEnter", function(self)

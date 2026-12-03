@@ -1,7 +1,7 @@
--- Panoply Suite 0.9.5, phase 4B: what the Professions page reads from the game for WoW Forever's camp and trade camp, and the gather log
--- (docs/specs/page-redesigns-v1.md section 2.2: Camp tab, Trade camp entry, Scarce tab).
+-- What the Professions page reads from the game for WoW Forever's camp and trade camp, and the gather log
+-- (Camp tab, Trade camp entry, Scarce tab).
 --   Camp objects: known = a spell of that name in the spellbook; owned = an item of that name in the bags; else missing. How the game
---     really shows them is probe question 5 (Core/Probe.lua "camp.spells" / "camp.items"); until someone runs it this is a best guess by name
+--     really shows them is probe question 5 (Core/Probe.lua "camp.spells" / "camp.items"); until it is run this is a best guess by name
 --     and the page says "unverified". The cooldown is the spell's own cooldown when it is known.
 --   Trade camp: Merchant's Favor from the currency list, the camp's reputation from the faction list, crates and writs in the bags, all
 --     by the names in Data/ProfForever.lua. Anything the game does not answer is nil, and the page says it is not known.

@@ -1,9 +1,9 @@
--- Panoply Suite profiles (SPEC section 29). A profile is a name plus a snapshot of SETTINGS. Each character uses
+-- Panoply Suite profiles. A profile is a name plus a snapshot of SETTINGS. Each character uses
 -- one profile; a character that has never picked uses "Default".
 --
 -- How it works: the live settings stay where the add-on always read them (PanoplySuiteDB, plus the window
 -- positions in PanoplySuiteCharDB), so no other code changed. A profile is a saved copy of the covered ones
--- (P.ACCOUNT_KEYS, the module switches, the page order, the window places; SPEC 29.1). The copy of the
+-- (P.ACCOUNT_KEYS, the module switches, the page order, the window places). The copy of the
 -- profile a character uses is refreshed when it logs out, before it switches profile and before a copy of
 -- that profile is made; it is applied at login (before any window exists) and at once when the character
 -- switches. WINDOW PLACES are different: they stay with each character. A login never applies places and a
@@ -139,7 +139,7 @@ function P:Rename(old, text)
   return name
 end
 
--- Deleting hands its characters to `moveTo` (0.9.5 phase 4F: the player picks it in the question; Default when none is given).
+-- Deleting hands its characters to `moveTo` (the player picks it in the question; Default when none is given).
 -- Returns how many characters were moved. When the character being played used it, the new profile's settings are applied to it
 -- now (what it was set to is deleted with it).
 function P:Delete(name, moveTo)
@@ -199,7 +199,7 @@ function P:Use(realm, name, profile)
   return true
 end
 
--- (Step 2 B-08's "Copy settings to my other characters", P:CopyTo, is gone in 0.9.5 phase 4F: spec 01 section 6 replaces it with a
+-- ("Copy settings to my other characters", P:CopyTo, is gone: in its place there is a
 -- profile dropdown on each character row of the Profiles page, which calls P:Use, and Duplicate for a copy of a profile.)
 
 -- The character being played: realm, name (nil until the game says who it is).
@@ -249,7 +249,7 @@ function P:UsedBy(profile)
 end
 
 -------------------------------------------------------------------------------
--- What a profile covers (SPEC 29.1)
+-- What a profile covers
 -------------------------------------------------------------------------------
 -- PanoplySuiteDB keys: every setting that has a row in a page's gear, except the ones named in P.NOT_COVERED, plus
 -- the settings that have no row (the extras at the end). Sorted. tests/profiles_tests.lua compares this list with
@@ -258,7 +258,7 @@ P.ACCOUNT_KEYS = {
   "arrowAlpha", "arrowLocked", "arrowScale", "arrowShown", "auctionAutoScan", "auctionPassive", "auctionSlowScan", "auctionUndercut",
   "autoAccept", "autoExtendPlan", "autoFly", "autoRepair", "autoReplan", "autoSelectSingleReward", "autoSellJunk",
   "autoSkipTrivial", "autoTurnIn", "bagColumns", "bagDragDrop", "bagReplaceDefault", "bagTooltipCounts", "bankColumns",
-  "blizzWaypoint", "cleanupPopups", "corpseArrow", "dropOnReplan", "gatherDatabase", "gatherEdgeFade", "gatherFadeNear", "gatherFadeYards",
+  "blizzWaypoint", "cleanupPopups", "corpseArrow", "dropOnReplan", "farmLoopArrow","gatherDatabase", "gatherEdgeFade", "gatherFadeNear", "gatherFadeYards",
   "gatherMinimap", "gatherMinimapYards", "gatherMmAlpha", "gatherMmSize", "gatherRings", "gatherShare", "gatherSkillFilter",
   "gatherWmAlpha", "gatherWmSize", "gatherWorldMap",
   "glowBadges", "glowDefaultFrames", "glowPoor", "glowStrength", "groupQuests", "guideWindowSize", "guildRepair", "hallMail", "hallMailDays", "hallPlayed", "hallRestGuess",
@@ -288,11 +288,11 @@ function P:AddKeys(list)
   end
 end
 
--- 0.9.7 (Nov 18 2026): settings that are gone. They are not captured, applied or read any more, but a value a saved copy of a
+-- Settings that are gone. They are not captured, applied or read any more, but a value a saved copy of a
 -- profile already holds is carried along untouched (P:SaveCurrent), as the account's own saved value is (Core/Init.lua).
 P.RETIRED_KEYS = { "levellingStyle" }
 
--- 0.9.7: settings a profile carried once and must not any more (partyShare: what you share with other players is the account's
+-- Settings a profile carried once and must not any more (partyShare: what you share with other players is the account's
 -- own choice, Engine/PanoplyGuideParty.lua names it in P.NOT_COVERED). Not captured or applied; a value a saved copy of a profile
 -- already holds is ignored and carried along untouched (P:SaveCurrent), never deleted from the save.
 P.DROPPED_KEYS = { "partyShare" }
@@ -339,7 +339,7 @@ function P:Capture()
   snap.modules = copy(type(db.modules) == "table" and db.modules or {})
   local m = type(db.menu) == "table" and db.menu or {}
   snap.menu = { order = copy(type(m.order) == "table" and m.order or {}), hidden = copy(type(m.hidden) == "table" and m.hidden or {}),
-    sections = copy(type(m.sections) == "table" and m.sections or {}) }   -- 0.9.5: the pages moved to another section of the list
+    sections = copy(type(m.sections) == "table" and m.sections or {}) }   -- the pages moved to another section of the list
   for _, k in ipairs(P.PLACE_KEYS) do
     if cdb and cdb[k] ~= nil then snap.pos[k] = copy(cdb[k]) end
   end

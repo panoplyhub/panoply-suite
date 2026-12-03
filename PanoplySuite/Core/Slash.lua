@@ -1,9 +1,9 @@
--- Panoply Suite slash commands: /panoply (/ps, its short form from 0.8.0, was dropped in 0.9.9.5; the old /hp and /hearthpath still work, unadvertised)
+-- Panoply Suite slash commands: /panoply (the only command; /ps, its old short form, was dropped)
 local ADDON, Panoply = ...
 local C, U = Panoply.Compat, Panoply.Util
 
--- 0.9.5 phase 4A4 (spec 06 section 2.3): every command registers its usage line and what it does in the command registry
--- (Panoply.Help:Command, Core/HelpRegistry.lua). chat is the line /panoply help prints (unchanged from 0.9.4); the commands with page fields
+-- Every command registers its usage line and what it does in the command registry
+-- (Panoply.Help:Command, Core/HelpRegistry.lua). chat is the line /panoply help prints; the commands with page fields
 -- are also on the Help page's list, grouped, with their other names. order keeps /panoply help in this order, before the modules' lines.
 local Help = Panoply.Help
 local CMDS = {
@@ -14,6 +14,7 @@ local CMDS = {
   { key = "guide", usage = "/panoply guide", desc = "Show or hide the guide window.", group = "guide",
     chat = "/panoply guide - show or hide the guide window" },
   { key = "guidewhich", page = false, chat = "/panoply guide leveling | professions [name] | both - which guide the step window follows" },
+  { key = "guidemode", page = false, chat = "/panoply guide quests | mine | off | leveling - follow your own quests one zone at a time, open your own guides (My guides), turn the guide off (quests stay on the map), or go back to the leveling guide" },
   { key = "route", page = false, chat = "/panoply route - say which leveling route this character follows: the written leveling guides for your race and faction, from where this character is;  route guides - keep the written guide in new zones it does not go to as well;  route auto - back to the default" },
   { key = "switch", usage = "/panoply switch", desc = "Flip the guide between levelling and your profession.", group = "guide",
     chat = "/panoply switch - flip between the levelling and the profession guide" },
@@ -33,20 +34,22 @@ local CMDS = {
   { key = "proftracker", page = false, chat = "/panoply prof tracker - show or hide the profession tracker" },
   { key = "price", page = false, chat = "/panoply price \"Item Name\" <copper> - set your own Auction House price" },
   { key = "sync", page = false, chat = "/panoply sync - show partner status" },
-  { key = "source", page = false, chat = "/panoply source leveling | added - WoW Forever: which guide to follow" },   -- Nov 14 2026 (step 21): /panoply panoplyguide (engine and credits) still works but is not advertised
+  { key = "source", page = false, chat = "/panoply source leveling | added - WoW Forever: which guide to follow" },   -- /panoply panoplyguide (engine and credits) still works but is not advertised
   { key = "arrow", usage = "/panoply arrow lock", desc = "Lock the arrow in place (/panoply arrow unlock, /panoply arrow reset).", group = "guide",
     chat = "/panoply arrow - toggle the arrow;  /panoply arrow lock | unlock | reset" },
   { key = "way", group = "waypoints", module = "waypoints",
     chat = "/panoply way 45.2 61.8 [zone] [note] - set a waypoint (also /way);  /panoply way list | clear",
     usage = "/way 45.2 61.8",
     aliases = { "/panoply way" },
-    desc = "Set a waypoint; the arrow takes you there. /way list shows them, /way clear removes them." },
+    desc = "Set a waypoint; the arrow takes you there. /way list shows them, /way clear removes them, /way clear all also takes off the travel line and the game's map pin." },
   { key = "spot", page = false, chat = "/panoply spot - save the place you stand at as a spot of your own;  spot <name>;  spot <zone> <x> <y> <name>;  spot list" },
   { key = "fav", page = false, chat = "/panoply fav - your map favorites;  fav here - add where you stand;  fav target - add your target;  fav import - add a shared line" },
   { key = "bags", usage = "/panoply bags   /panoply bank", desc = "Open your bags, or your saved bank from anywhere.", group = "items", module = "bags",
     chat = "/panoply bags | bank - open your bags or your (saved) bank" },
   { key = "muster", usage = "/panoply muster", desc = "Open Muster: all your characters, their gold, professions, bags, bank and mail. Add an item's name to find it.", group = "open", module = "alts", aliases = { "/panoply hall", "/hearthhall" },
     chat = "/panoply muster [item] - open Muster (all your characters; also /panoply hall and /hearthhall); with an item's name it finds it on any character" },
+  { key = "ah", usage = "/panoply ah", desc = "At the auction house: open Panoply's auction window (Sell, Buy, History) beside the game's, or over it on a small screen.", group = "items", module = "auctions",
+    chat = "/panoply ah - at the auction house: open the auction window (Sell, Buy, History)" },
   { key = "junk", usage = "/panoply junk", desc = "Sell grey items now (at a vendor).", group = "items", module = "merchant",
     chat = "/panoply junk - sell junk now (at a vendor)" },
   { key = "modules", page = false, chat = "/panoply modules - list the suite's modules and whether they are on" },
@@ -66,10 +69,9 @@ local CMDS = {
   { key = "recorded", page = false, chat = "/panoply recorded - WoW Forever: the quests the recorder saved for new zones and the Skyborne;  recorded clear | on | off | notice off" },
   { key = "debug", page = false, chat = "/panoply debug apis | on | off | log" },
   { key = "report", usage = "/panoply report", desc = "Report a problem with the current step (/panoply report general for anything else, /panoply report feedback for an idea).", group = "help",
-    chat = "/panoply report [general] - report a problem with the current step, or anything else" },   -- [reports] merge: SPEC-REPORTS
+    chat = "/panoply report [general] - report a problem with the current step, or anything else" },
   { key = "reset", page = false, chat = "/panoply reset - forget this character's route" },
-  { key = "import", page = false, chat = "/panoply import - where bringing across your old Hearthpath settings stands" },
-  -- not in the 0.9.4 chat list: Help page rows only
+  -- not in the chat list: Help page rows only
   { key = "class", usage = "/panoply class [talents | spells | play | gear | pet]", desc = "Open the Class page: your plan, talents, spells to buy, how to play, gear and pet.", group = "open", chat = false },
   { key = "talents", usage = "/panoply talents", desc = "Open the Class page on Talents.", group = "open", chat = false },
   { key = "spells", usage = "/panoply spells", desc = "Open the Class page on Spells: what to buy at each trainer visit.", group = "open", chat = false },
@@ -102,6 +104,25 @@ function Panoply:Slash(msg)
   elseif cmd == "guide" and args[2] then
     local G = Panoply.ProfGuide
     local which = args[2]:lower()
+    -- What the guide follows: From my quests, or Off: quests on the map (Engine/UserRoute.lua); "leveling"
+    -- below also brings the written leveling guide back
+    local UR = Panoply.UserRoute
+    -- Your own guides: the My guides list (UI/MyGuides.lua)
+    if (which == "mine" or which == "my" or which == "myguides") and Panoply.MyGuidesPage then
+      Panoply.MyGuidesPage:OpenList()
+      return
+    end
+    if (which == "quests" or which == "off") and UR then
+      local mode = which
+      local ok, why = UR:SetMode(mode)
+      if ok and why ~= "after_combat" then Panoply:Print("Guide: " .. UR:Name(mode) .. ".") elseif not ok then Panoply:Print(why) end
+      if ok and mode == "quests" and UR.plan and why ~= "after_combat" then Panoply:Print(UR.plan.summary) end
+      return
+    end
+    if (which == "leveling" or which == "levelling" or which == "level") and UR and UR:Mode() ~= "leveling" then
+      local ok, why = UR:SetMode("leveling")
+      if not ok then Panoply:Print(why) end
+    end
     if which == "leveling" or which == "levelling" or which == "level" then which = "leveling"
     elseif which == "professions" or which == "profession" or which == "prof" then which = "professions"
     elseif which == "both" or which == "mixed" then which = "both"
@@ -122,14 +143,14 @@ function Panoply:Slash(msg)
     Panoply:Print("Guide: " .. G.GUIDE_LABELS[now] .. ((now ~= "leveling" and G:Tracked()) and (" (" .. G:Tracked() .. ")") or ""))
   elseif cmd == "guide" or cmd == "show" or cmd == "toggle" then Panoply.UI:Toggle()
   elseif cmd == "spot" or cmd == "spots" then
-    -- Nov 2026: saved map spots (Modules/Map/Spots.lua)
+    -- Saved map spots (Modules/Map/Spots.lua)
     local Sp = Panoply.Map and Panoply.Map.Spots
     if not Sp then Panoply:Print("Saved spots are not in this build.") return end
     local rest = (msg or ""):gsub("^%s*%S+%s*", "")
     if cmd == "spots" and rest == "" then rest = "list" end
     Sp:Slash(rest)
   elseif cmd == "fav" or cmd == "favs" or cmd == "favorites" or cmd == "favourites" then
-    -- 0.9.5 phase 4G: map favorites (Modules/Map/Favorites.lua)
+    -- Map favorites (Modules/Map/Favorites.lua)
     local Fv = Panoply.Map and Panoply.Map.Favorites
     if not Fv then Panoply:Print("Map favorites are not in this build.") return end
     Fv:Slash((msg or ""):gsub("^%s*%S+%s*", ""))
@@ -137,7 +158,7 @@ function Panoply:Slash(msg)
     Panoply:Print(Panoply.PanoplyGuideEngine and Panoply.PanoplyGuideEngine:Status() or "Not in this build.")
     if Panoply.PanoplyGuideEngine and Panoply.PanoplyGuideEngine:Present() then Panoply:Print(Panoply.PanoplyGuideEngine:Credits()) end
   elseif cmd == "source" then
-    -- Nov 2026 (step 7): the guide source switch (Engine/PanoplyGuideEngine.lua), WoW Forever
+    -- The guide source switch (Engine/PanoplyGuideEngine.lua), WoW Forever
     local PE = Panoply.PanoplyGuideEngine
     local v = (args[2] or ""):lower()
     if not (PE and PE:Active()) then Panoply:Print(PE and PE:Status() or "Not in this build.")
@@ -151,7 +172,7 @@ function Panoply:Slash(msg)
   elseif cmd == "setup" or cmd == "wizard" then Panoply.Wizard:Start()
   elseif cmd == "tour" or cmd == "howto" or cmd == "intro" then Panoply.Tour:Start()
   elseif cmd == "style" then
-    -- 0.9.7 (Nov 18 2026): the levelling styles are gone; the old command changes nothing and says where the new setting is
+    -- The levelling styles are gone; the old command changes nothing and says where the new setting is
     Panoply:Print(Panoply.StepText.StyleGone())
   elseif cmd == "minimap" then Panoply:SetOption("minimapButton", Panoply.db.minimapButton == false); Panoply:Print("Minimap button " .. (Panoply.db.minimapButton and "shown" or "hidden"))
   elseif cmd == "help" then for _, l in ipairs(Help:ChatLines()) do Panoply:Print(l) end
@@ -160,7 +181,7 @@ function Panoply:Slash(msg)
   elseif cmd == "prev" then Panoply.Engine:Prev()
   elseif cmd == "selftest" or cmd == "test" then Panoply.SelfTest:Run()
   elseif cmd == "probe" then
-    -- 0.9.5: what this game shares with add-ons, saved for the pages built on it (Core/Probe.lua)
+    -- What this game shares with add-ons, saved for the pages built on it (Core/Probe.lua)
     Panoply.Probe:Slash(table.concat(args, " ", 2))
   elseif cmd == "mapdebug" then if Panoply.Trail then Panoply.Trail:MapDebugCommand(args[2]) end
   elseif cmd == "rares" and Panoply.Map and Panoply.Map.Rares then Panoply.Map.Rares:Print()
@@ -184,8 +205,16 @@ function Panoply:Slash(msg)
     if Panoply.Alts then Panoply.Alts:Slash(msg:match("^%s*%S+%s*(.*)$") or "") end
   elseif cmd == "bags" or cmd == "bank" then
     local B = Panoply.Bags
-    if not (B and B.active) then Panoply:Print("Panoply Suite bags are off (the switch is in the gear of the Muster page, under Bag window).") return end
+    if not (B and B.active) then Panoply:Print("Panoply Suite bags are off (the switch is at the top of the Bags page).") return end
     B:Toggle(cmd)
+  elseif cmd == "ah" or cmd == "auctions" or cmd == "auction" then
+    local A = Panoply.Auctions
+    local ok, why = false, "off"
+    if A and A.OpenWindow then ok, why = A:OpenWindow() end
+    if not ok then
+      Panoply:Print(why == "off" and "The Auctions module is off: /panoply modules auctions on"
+        or "Talk to an auctioneer first: /panoply ah opens the auction window at the auction house.")
+    end
   elseif cmd == "junk" or cmd == "sell" then
     local M = Panoply.Merchant
     if not (M and M.active) then Panoply:Print("The vendor helper is off (switch it on in " .. Panoply:SettingsPath("autoSellJunk") .. ").") return end
@@ -239,7 +268,7 @@ function Panoply:Slash(msg)
     local name = table.concat(nameParts, " ")
     if name == "" then Panoply.Menu:Open("professions") return end
     name = profName(name) or name
-    -- 0.9.5 phase 4B: the profession's own plan choice (Engine/ProfPlans.lua)
+    -- The profession's own plan choice (Engine/ProfPlans.lua)
     local plan, err = Panoply.Professions:PlanForPlayer(name, mode, target, { strategy = Panoply.ProfPlans and Panoply.ProfPlans:Strategy(name) or nil })
     if not plan then Panoply:Print(err) return end
     for _, l in ipairs(Panoply.Professions:Describe(plan)) do Panoply:Print(l) end
@@ -279,7 +308,7 @@ function Panoply:Slash(msg)
     local G = Panoply.Guides
     local m = (args[2] or ""):lower()
     if m == "" then Panoply:Print(G:Status()) return end
-    -- Nov 11 2026 ("turn planner off."): /panoply route planner changes nothing
+    -- /panoply route planner changes nothing
     if m == "planner" and not G.PlannerOn() then Panoply:Print(G.PLANNER_OFF_LINE .. " " .. G:Status()) return end
     if not G:SetMode(m) then Panoply:Print(G.PlannerOn() and "Usage: /panoply route auto | guides | planner" or "Usage: /panoply route auto | guides") return end
     Panoply:Print(G:Status())
@@ -289,18 +318,13 @@ function Panoply:Slash(msg)
     Panoply.NoGuide:Slash(args)
   elseif cmd == "recorded" or cmd == "questrecorder" then
     Panoply.QuestRecorder:Slash(args)
-  elseif cmd == "import" then
-    -- where the copy of the old Hearthpath saved data stands (Core/Migrate.lua); it runs only at load
-    for _, l in ipairs(Panoply.Migrate:Report()) do Panoply:Print(l) end
-    local res = Panoply.Migrate.result
-    if res and #res.problems > 0 then for _, p in ipairs(res.problems) do Panoply:Print(p) end Panoply:Print("Fix that, then type /reload to try again.") end
   elseif cmd == "reset" then
     Panoply:ResetPlan()
   elseif (cmd == "plans" or cmd == "hub") and Panoply.PlansPage then
-    -- 0.9.9.7: the plans sent from the companion app (UI/Plans.lua); "hub" is the command's older name, kept working, not shown
+    -- The plans sent from the companion app (UI/Plans.lua); "hub" is the command's older name, kept working, not shown
     Panoply.PlansPage:Slash(table.concat(args, " ", 2))
   elseif cmd == "class" and Panoply.Catalog and Panoply.Catalog.class then
-    -- 0.9.5 phase 4A4 (spec 06 section 2.3): the Class page by its new name. Phase 4H: "/panoply class talents" (spells, play, gear,
+    -- The Class page by its new name. Phase 4H: "/panoply class talents" (spells, play, gear,
     -- pet, or an older name: rotation, macros, plan) opens that tab
     local tab = args[2] and table.concat(args, " ", 2):lower() or nil
     if Panoply.ClassPages and Panoply.ClassPages.Open then Panoply.ClassPages:Open(nil, tab) else Panoply.Menu:Open("class") end
@@ -311,11 +335,7 @@ function Panoply:Slash(msg)
   end
 end
 
--- /panoply is the command. /ps (its short form from 0.8.0) was dropped in 0.9.9.5 ("Drop /ps from Panoply"): it is the
--- original guide engine add-on's own command, and the two can be installed together. The numbers run 1, 2, 3 with no gap (the game stops at the
--- first missing one). /hp and /hearthpath (the
--- old names) keep working and are not shown anywhere. The id stays HEARTHPATH: it is internal, and changing it would gain nothing.
-_G.SLASH_HEARTHPATH1 = "/panoply"
-_G.SLASH_HEARTHPATH2 = "/hp"
-_G.SLASH_HEARTHPATH3 = "/hearthpath"
-if _G.SlashCmdList then _G.SlashCmdList.HEARTHPATH = function(msg) Panoply:Slash(msg or "") end end
+-- /panoply is the command, and the only one. /ps (its old short form) was dropped: it is the original guide engine add-on's own
+-- command, and the two can be installed together.
+_G.SLASH_PANOPLYSUITE1 = "/panoply"
+if _G.SlashCmdList then _G.SlashCmdList.PANOPLYSUITE = function(msg) Panoply:Slash(msg or "") end end

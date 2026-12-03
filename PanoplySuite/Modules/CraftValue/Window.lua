@@ -1,4 +1,4 @@
--- Craft value helper, the profession window's words (0.9.9.7). The numbers are Modules/CraftValue/Core.lua's.
+-- Craft value helper, the profession window's words. The numbers are Modules/CraftValue/Core.lua's.
 -- The detail card (Modules/ProfWindow/ProfWindow.lua sets this text under the materials):
 --   Materials: 1s 94c (scan; vendor: Coarse Thread)
 --   Auction: 9s 50c after 5% cut. Profit 7s 56c. Best sale.
@@ -94,13 +94,8 @@ function CV.DetailText(row)
 end
 
 -- A short amount for the list column: "3g 20s", "7s 56c", "45c" (copper is left off from 1 gold up; a zero part is left out).
-function CV.ShortMoney(c)
-  c = math.floor(math.abs(c or 0) + 0.5)
-  local g, s, k = math.floor(c / 10000), math.floor(c / 100) % 100, c % 100
-  if g > 0 then return s > 0 and ("%dg %ds"):format(g, s) or ("%dg"):format(g) end
-  if s > 0 then return k > 0 and ("%ds %dc"):format(s, k) or ("%ds"):format(s) end
-  return ("%dc"):format(k)
-end
+-- The one money text (Core/Util.lua U.FormatMoney), without copper from 1 gold up
+function CV.ShortMoney(c) return Panoply.Util.FormatMoney(math.floor(math.abs(c or 0) + 0.5), "nocopper") end
 
 -- The list column's words for a row and the name of their skin colour; nil when there is nothing to say.
 function CV.ListText(row)

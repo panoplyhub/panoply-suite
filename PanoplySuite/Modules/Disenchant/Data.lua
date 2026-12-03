@@ -1,4 +1,4 @@
--- Disenchant helper, data (0.9.9.7): what an item breaks down into, by quality, item level and table.
+-- Disenchant helper, data: what an item breaks down into, by quality, item level and table.
 -- Read by Modules/Disenchant/Core.lua only.
 --
 -- SOURCE: the VMaNGOS world database (GPL-2.0-or-later, Classic 1.12.1 build 5875): disenchant_loot_template (the

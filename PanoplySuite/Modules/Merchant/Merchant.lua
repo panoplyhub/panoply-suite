@@ -1,4 +1,4 @@
--- Merchant module (SPEC 19.2): auto-repair and auto-sell junk at vendors, with a short chat
+-- Merchant module: auto-repair and auto-sell junk at vendors, with a short chat
 -- summary, a never-sell list (Alt-click an item) and an optional "sell soulbound gear I can't use".
 local ADDON, Panoply = ...
 local C = Panoply.Compat
@@ -110,7 +110,7 @@ function Mer:Summary(s)
   if (s.repaired or 0) > 0 then
     parts[#parts + 1] = ("repaired for %s%s"):format(C.FormatMoney(s.repaired), s.guild and " (guild bank)" or "")
   end
-  -- (0.9.5 phase 4F: a visit with nothing to do is remembered too, for Field Kit's "Last visit"; nothing is printed for it)
+  -- (a visit with nothing to do is remembered too, for Field Kit's "Last visit"; nothing is printed for it)
   if #parts == 0 then self.lastSummary = "Nothing to repair or sell." return nil end
   local msg = parts[1]:gsub("^%l", string.upper) .. (parts[2] and (", " .. parts[2]) or "") .. "."
   if s.stopped then msg = msg .. " Stopped early: " .. s.stopped .. "." end
@@ -128,7 +128,7 @@ function Mer:Pump()
     self:Summary(s)
     return
   end
-  -- 0.6.0 (taint fix): while a spell waits for its target (an enchant, a stone) or something is
+  -- Taint fix: while a spell waits for its target (an enchant, a stone) or something is
   -- on the cursor, selling would be "use the spell on this item" / a drop, which only the
   -- player's own click may do. Wait and try again; give up quietly after a while.
   if C.SpellTargeting() or C.CursorHasItem() then

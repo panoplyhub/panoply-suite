@@ -73,7 +73,7 @@ T.modules = {
       if unknown == n then return "PASS", ("%d game textures (this client cannot check files; fallbacks ready)"):format(n) end
       return "PASS", ("%d game textures found"):format(n)
     end },
-  -- 0.6.1: launch-day aid. The client's version and the events this client does not know (skipped by
+  -- Launch-day aid. The client's version and the events this client does not know (skipped by
   -- Panoply:On through C_EventUtils.IsEventValid). Expected on WoW Forever: the Era-only auction list,
   -- craft window and old trade skill events (Panoply Suite also listens to their Forever versions,
   -- e.g. TRADE_SKILL_LIST_UPDATE). Anything else is worth a look.
@@ -82,7 +82,7 @@ T.modules = {
       local ver, build, _, iface = "?", "?", nil, "?"
       if gbi then local okB, v, b, d, i = pcall(gbi); if okB then ver, build, iface = tostring(v), tostring(b), tostring(i) end end
       -- AUCTION_OWNED_LIST_UPDATE: the Auctions trading window's own-auctions list on Era (Forever uses C_AuctionHouse)
-      -- 0.9.5: the bank's buy row listens to both games' events (Modules/Bags/Bags.lua): bank bag slots on Era
+      -- The bank's buy row listens to both games' events (Modules/Bags/Bags.lua): bank bag slots on Era
       -- (PLAYERBANKBAGSLOTS_CHANGED), bank tabs on Forever (BANK_TABS_CHANGED, BANK_TAB_SETTINGS_UPDATED)
       local expected = { AUCTION_ITEM_LIST_UPDATE = true, AUCTION_OWNED_LIST_UPDATE = true, CRAFT_SHOW = true, CRAFT_UPDATE = true, CRAFT_CLOSE = true, TRADE_SKILL_UPDATE = true,
         PLAYERBANKBAGSLOTS_CHANGED = true, BANK_TABS_CHANGED = true, BANK_TAB_SETTINGS_UPDATED = true }

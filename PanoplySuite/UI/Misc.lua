@@ -1,5 +1,5 @@
--- Panoply Suite 0.8.4: the Field Kit page (it was called Miscellaneous), and the small helpers that live on it. Rebuilt in 0.9.5
--- phase 4F (docs/specs/page-redesigns-v1.md section 5) with the shared visual system (UI/KitParts.lua): a grid of tiles, each with
+-- The Field Kit page (it was called Miscellaneous), and the small helpers that live on it. Built
+-- with the shared visual system (UI/KitParts.lua): a grid of tiles, each with
 -- its icon, its name, an On / Off switch in its header, one line of live status, at most one action and a gear that opens its own
 -- section of this page's settings. No bordered boxes, gold only on titles, explanations in ? tooltips.
 --
@@ -20,7 +20,7 @@
 -- saved keys are the same ones (autoRepair, guildRepair, autoSellJunk, sellUnusable, threatBar, restock and the module switches), so
 -- every player's values carry over as they are: a setting's home in the catalogue is only where it is shown. The Guide keeps one
 -- link "Threat bar settings" and Muster one "Vendor settings", each opening this page's settings at that section. The bags card is
--- gone: bags belong to Muster, which owns every bag setting.
+-- gone: the bag settings are the Bags page's.
 -- Also here, because they show the same numbers: the "This session" line on Home (Home.AddLine) and the strip on the Guide page
 -- (Menu.levelingBlocks), and the chat commands /panoply kit | session | deaths | restock.
 -- Other files reach the page with Panoply.Misc:Open() and a part of it with Panoply.Misc:OpenTopic("bags" | "merchant" | "threat").
@@ -71,7 +71,7 @@ local page = { key = Misc.PAGE, nav = "setup", oldNames = "miscellaneous misc ki
   help = "The vendor helper, the threat bar, this session's numbers, your death log and small helpers, each with its own switch.",
   front = { common = { "autoRepair", "autoSellJunk", "restock", "threatBar", "deathLog", "levelCard" } },
   sections = {
-    -- 0.9.5 phase 4F (spec 5.3): repair and selling moved here from Muster, into one section with restock
+    -- Repair and selling moved here from Muster, into one section with restock
     { key = "vendor", title = "At the vendor", module = "merchant",
       text = "Keep a number of something on you, such as water, arrows or reagents: at a vendor that sells it, Panoply Suite buys what is missing, never more than the number you asked for. Alt-click an item in a vendor's window to put it on the list or take it off.",
       rows = { { "autoRepair", "Repair for me" }, { "guildRepair", "Pay from the guild bank" }, { "autoSellJunk", "Sell grey items for me" },
@@ -80,8 +80,8 @@ local page = { key = Misc.PAGE, nav = "setup", oldNames = "miscellaneous misc ki
         Cat.Readout("info:restock", function() return Panoply.Restock and table.concat(Panoply.Restock:Lines(), "\n") or "" end),
         { type = "button", id = "action:sellNow", label = "Sell grey items now", tip = "At a vendor: sells every grey item that is not protected. Alt-click an item in your bags to protect it.",
           func = function() if Panoply.Merchant then Panoply.Merchant:SellNow() end end } } },
-    -- 0.9.5 phase 4F (spec 5.3): moved here from the Guide page (Modules/Threat/Threat.lua leaves a link there)
-    -- 0.9.7 hotfix (Nov 18 2026): its size and its place, like the other bars (the rows are the module's own options)
+    -- Moved here from the Guide page (Modules/Threat/Threat.lua leaves a link there)
+    -- Its size and its place, like the other bars (the rows are the module's own options)
     { key = "threat", title = "Threat bar", module = "threat",
       text = "Turn off Lock the threat bar to drag it where you want it: out of combat it shows with sample values until you lock it again.",
       rows = { { "threatBar", "Show the threat bar under my mana bar" }, { "threatLocked" }, { "threatScale" }, { "threatHeight" },
@@ -116,23 +116,11 @@ local page = { key = Misc.PAGE, nav = "setup", oldNames = "miscellaneous misc ki
       rows = { check("fastLoot", "Faster auto loot", "With the game's auto loot on, picks everything up at once. Off until you turn it on.") } },
   } }
 Misc.page = page
--- the old name of the restock section (0.8.4 to 0.9.4): it is part of At the vendor now
+-- the old name of the restock section: it is part of At the vendor now
 Misc.SECTION_ALIAS = { restock = "vendor", merchant = "vendor", session = "session", deathlog = "deaths" }
 
--- the page goes in before Unit frames, Profiles and Help (0.9.5: first of the Setup section; they stay last); it is added once
-do
-  local at = #Cat.PAGES + 1
-  local have = false
-  for i, p in ipairs(Cat.PAGES) do
-    if p.key == page.key then have = true end
-    if (p.key == "frames" or p.key == "profiles") and at > i then at = i end
-  end
-  if not have then
-    table.insert(Cat.PAGES, at, page)
-    Cat[page.key] = page
-    Cat.reg = nil
-  end
-end
+-- the page is first of the Setup section, before Unit frames, Profiles and Help (its place is in Cat.ORDER); it is added once
+Cat:RegisterPage(page)
 
 -- two more rows for Guide > At quest givers (Engine/Automation.lua; both off until turned on)
 for _, sec in ipairs(Cat.guide and Cat.guide.sections or {}) do
@@ -177,9 +165,9 @@ for _, name in ipairs({ "Misc", "Miscellaneous", "FieldKit", "Field Kit", "Kit" 
 -- Doors
 -------------------------------------------------------------------------------
 -- the parts other pages and the chat commands reach: what each one is, and what "open" means for it. Bags is not on this page any
--- more (it is Muster's), but /panoply kit bags still opens the bag window, as it did.
+-- more (the Bags page has it), but /panoply kit bags still opens the bag window, as it did.
 Misc.TOPICS = {
-  bags = { label = "Bags", module = "bags", settings = { "hall", "bags" },
+  bags = { label = "Bags", module = "bags", settings = { "bags", "bags" },
     open = function() if Panoply.Bags and Panoply.Bags.active then Panoply.Bags:Open("bags") return true end return false end },
   merchant = { label = "At the vendor", module = "merchant", settings = { Misc.PAGE, "vendor" } },
   threat = { label = "Threat bar", module = "threat", settings = { Misc.PAGE, "threat" } },
@@ -194,7 +182,7 @@ function Misc:OpenGear(sec)
   return Menu:OpenGear(Misc.PAGE, sec)
 end
 
--- A part: Bags opens the bag window (Muster's bag settings when the bag window is off); At the vendor and Threat bar open their
+-- A part: Bags opens the bag window (the Bags page's settings when the bag window is off); At the vendor and Threat bar open their
 -- section of this page's settings. An unknown name, or a part this build does not have, opens the page. Returns what it opened.
 function Misc:OpenTopic(key)
   local t = Misc.TOPICS[tostring(key or ""):lower()]
@@ -212,28 +200,15 @@ function Misc:OpenSettings(key)
 end
 
 -------------------------------------------------------------------------------
--- What the tiles say (plain data: also read by the tests and the previews)
+-- What the tiles say (plain data: also read by the tests)
 -------------------------------------------------------------------------------
 local function status(module) return (Panoply.Modules:Status(module):gsub(":.*", "")) end
 
 -- copper with the game's coin icons: "1g 20s 5c" drawn as coins
 local COIN = { g = "Interface\\MoneyFrame\\UI-GoldIcon", s = "Interface\\MoneyFrame\\UI-SilverIcon", c = "Interface\\MoneyFrame\\UI-CopperIcon" }
-function Misc.Coins(copper)
-  copper = floor(math.abs(copper or 0) + 0.5)
-  local CI = _G.C_CurrencyInfo
-  local f = (CI and CI.GetCoinTextureString) or _G.GetCoinTextureString
-  if f then
-    local ok, s = pcall(f, copper)
-    if ok and type(s) == "string" and s ~= "" then return s end
-  end
-  local g, s, c = floor(copper / 10000), floor(copper / 100) % 100, copper % 100
-  local out = {}
-  local function add(v, k) out[#out + 1] = v .. "|T" .. COIN[k] .. ":0:0:2:0|t" end
-  if g > 0 then add(g, "g") end
-  if s > 0 or (g > 0 and c > 0) then add(s, "s") end
-  if c > 0 or #out == 0 then add(c, "c") end
-  return table.concat(out, " ")
-end
+-- The one money text (Core/Util.lua U.FormatMoney), drawn with the coin icons (the game's own
+-- GetCoinTextureString has no thousands comma)
+function Misc.Coins(copper) return Panoply.Util.FormatMoney(floor(math.abs(copper or 0) + 0.5), nil, COIN) end
 
 -- the restock list against the bags: how many of its items are short now
 function Misc.RestockShort()
@@ -278,7 +253,7 @@ function Misc.ThreatTile()
   v.word = shown and "On" or (on and "Off" or status("threat"))
   v.status = shown and "Shows in combat under your mana bar" or "Off: no bar in combat."
   local Th = Panoply.Threat
-  -- 0.9.7 hotfix: where it is now that it can be moved
+  -- Where it is now that it can be moved
   local set = Th and Th.Settings and Th.Settings()
   if shown and set then
     if not set.locked then v.status = "Unlocked: drag the bar to move it, then lock it"
@@ -659,7 +634,7 @@ function Tiles.threat(p)
     local pv, v = self.preview, self.v
     local Th = Panoply.Threat
     if band ~= "narrow" and v and Th and Th.Settings and Th.FontSize then
-      -- 0.9.7 hotfix (lane QLEFT): drawn like the live bar (Threat:ApplyLayout / Threat:Draw): the player's height as the bar draws
+      -- Drawn like the live bar (Threat:ApplyLayout / Threat:Draw): the player's height as the bar draws
       -- it (never below Threat.HEIGHT_MIN), the words sized by Threat.FontSize and stepped down until they fit, my percentage dark
       -- on the fill or light with a shadow past its edge (never across it), and the one to watch on a line under the bar.
       pv:Show()
@@ -1040,13 +1015,13 @@ function Misc.HookSlash()
   function Panoply:Slash(msg, ...)
     local done = Misc:Slash(msg)
     if done then return end
-    -- /panoply help lists these too, after the others (0.9.5 phase 4A4: from the command registry, below)
+    -- /panoply help lists these too, after the others (from the command registry, below)
     return slash(self, msg, ...)
   end
 end
 Panoply:On("ADDON_LOADED", function(_, name) if name == ADDON or name == "PanoplySuite" then Misc.HookSlash() end end)
 
--- 0.9.5 phase 4A4: the command registry (Core/HelpRegistry.lua). /panoply kit is on the Help page; Field Kit's chat lines print after
+-- The command registry (Core/HelpRegistry.lua). /panoply kit is on the Help page; Field Kit's chat lines print after
 -- the others in /panoply help, as before.
 if Panoply.Help and Panoply.Help.Command then
   Panoply.Help:Command({ key = "kit", usage = "/panoply kit", desc = "Open Field Kit: the vendor helper, the threat bar, this session and the death log.",

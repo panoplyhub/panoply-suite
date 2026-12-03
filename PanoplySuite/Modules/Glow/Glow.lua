@@ -1,4 +1,4 @@
--- Item quality marker module (SPEC 19.4): a crisp quality-coloured border plus a faint inner corner
+-- Item quality marker module: a crisp quality-coloured border plus a faint inner corner
 -- glow on item buttons, so green / blue / purple / orange gear stands out and nothing else does. Used by Panoply Suite's bag and bank
 -- windows and, optionally, on the game's own bags, bank, character sheet and vendor window.
 -- Adds a "!" badge on quest items and a coin on junk.
@@ -12,11 +12,11 @@ local Glow = Panoply.Modules:Register({
 })
 Panoply.Glow = Glow
 
--- 0.5.2 look (after testing in the real Era client): only Uncommon, Rare, Epic, Legendary,
+-- Look (after testing in the real Era client): only Uncommon, Rare, Epic, Legendary,
 -- Artifact and Heirloom get a marker. Poor (unless asked), Common, empty slots and unknown /
 -- not-yet-cached quality get nothing, and every texture is hidden explicitly on every update.
 -- The marker is a crisp, solid border in the game's own quality colour, drawn as four solid
--- edges snapped to whole screen pixels. 0.6.0 (no glow anywhere): the faint inner-corner glow
+-- edges snapped to whole screen pixels. No glow anywhere: the faint inner-corner glow
 -- is gone; the border is flat. No halo, no additive blending. Strength nudges thickness and brightness.
 Glow.STRENGTH = {
   subtle = { px = 2, bright = 0.90 },
@@ -72,7 +72,7 @@ local function ensure(btn)
     g.edges[k] = t
   end
   g.border = g.edges.top   -- kept for callers that check "is the border shown"
-  -- 0.5.3: rounded corners. Four quarter-ring pieces carry the curve; the straight runs between
+  -- Rounded corners. Four quarter-ring pieces carry the curve; the straight runs between
   -- them are solid texels of the snapped thickness, so the border stays crisp and follows the
   -- rounded slot (slot radius ~6 units).
   g.rcorners = {}
@@ -143,7 +143,7 @@ local function hideAll(g)
 end
 
 -- quality: item quality (nil = empty slot / unknown). opts: { quest = bool, junk = bool, item = link or id }
--- 0.8.4: opts.item is handed to Class Gear's Upgrade Hints (Modules/ClassGear), which draws its own small arrow.
+-- opts.item is handed to Class Gear's Upgrade Hints (Modules/ClassGear), which draws its own small arrow.
 function Glow:Apply(btn, quality, opts)
   if not btn or not btn.CreateTexture then return end
   opts = opts or {}
@@ -240,7 +240,7 @@ function Glow:HookDefaultFrames()
   self.hooks = got
 end
 
--- 0.5.1 migration: Strong was the 0.5.0 default  found it too bright. A saved "strong"
+-- Migration: Strong was the first default and proved too bright. A saved "strong"
 -- (account-wide, or a per-character copy if one exists) becomes the new default once.
 function Glow:Migrate()
   local db, cdb = Panoply.db, Panoply.cdb

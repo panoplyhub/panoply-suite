@@ -1,21 +1,21 @@
--- Panoply Suite: written leveling guides (0.8.0). Own code, GPL-3.0-only (see ../LICENSE).
+-- Panoply Suite: written leveling guides. Own code, GPL-3.0-only (see ../LICENSE).
 --
 -- The guide text it follows is PanoplyGuide's own WoW Forever leveling route (GPL-3.0-only, https://github.com/fitzforge/panoplyguide),
 -- converted by Panoply Suite's guide converter into Data/Guides/*.lua. None of PanoplyGuide's add-on code, arrow, navigation or
 -- frames is used: these steps run on Panoply Suite's own step engine (Engine/Steps.lua), arrow and guide window.
 --
 -- Which route a character follows (Panoply.cdb.routeSource, per character; /panoply route):
---   "auto"    (the default; Nov 10 2026) the written guides ARE the leveling route on WoW Forever and on Classic
+--   "auto"    (the default) the written guides ARE the leveling route on WoW Forever and on Classic
 --             Era: the character's race start, then its faction's route, guide after guide, each picked up from the character's own
 --             quest progress. Where the player stands in a new Forever zone none of their guides goes to, it is "No guide for this
 --             area yet" (Engine/NoGuide.lua); where no written guide has a step for them at all (every guide of their route done or
 --             out-levelled; a race with no written route) it is "No guide step here" (G:NoStep).
 --   "guides"  the same written route, held everywhere (new Forever zones too).
---   "planner" Nov 11 2026 ("turn planner off. use panoplyguide."): gone. There is no planner route and no planner fallback
+--   "planner": gone. There is no planner route and no planner fallback
 --             (Engine/Planner.lua P:BuildsLevelingRoute). A character who has routeSource = "planner" saved from before follows the
 --             written guides like everyone else; the saved value is left as it is and means nothing. /panoply route planner changes
 --             nothing. (Only the suite's older tests of the planner turn the planner back on, and with it these three old meanings.)
--- Where the route is kept (Nov 11 2026, "the guide should not reset after every login."): Panoply.cdb.plan.at is the guide's own step
+-- Where the route is kept: Panoply.cdb.plan.at is the guide's own step
 -- number (guide.steps) of the step the engine stands on, kept up to date as the player moves on. At login, at a reload and when a side
 -- trip or a no-guide area gives the route back (G:Start with keepIndex) the same guide comes back at that step, never a guide earlier in
 -- the chain, with its steps still built from the character's own quest log and handed-in quests.
@@ -58,7 +58,7 @@ function G:Load()
 end
 
 function G:HasData() return self.index ~= nil and (#self.fns > 0 or next(self.guides) ~= nil) end
--- WoW Forever, and (Nov 10 2026) Classic Era. Era needs its own quest data loaded: that is how a WoW Forever-only quest is told apart
+-- WoW Forever, and Classic Era. Era needs its own quest data loaded: that is how a WoW Forever-only quest is told apart
 -- (G.NotHere), and without it such a quest would hold a step for good.
 function G:Available()
   if not self:HasData() then return false end
@@ -109,7 +109,7 @@ function G:InThisGame(guide)
   return known or not any
 end
 
--- Nov 11 2026: does the old planner still plan leveling routes? Never in the add-on (Engine/Planner.lua); only the suite's older tests.
+-- Does the old planner still plan leveling routes? Never in the add-on (Engine/Planner.lua); only the suite's older tests.
 local function plannerOn()
   local P = Panoply.Planner
   return P ~= nil and P.BuildsLevelingRoute ~= nil and P:BuildsLevelingRoute() and true or false
@@ -242,7 +242,7 @@ function G.When(pred, s)
     local have = (s.skills and (s.skills[name] or s.skills["One-Handed " .. name])) or 0
     return out(have >= tonumber(rank))
   elseif word == "group" then
-    -- 0.9.7: the converted guide has no question card; it answers from the Group quests setting: "Always include them" shows
+    -- The converted guide has no question card; it answers from the Group quests setting: "Always include them" shows
     -- group steps, the other two leave them out (Engine/Difficulty.lua)
     local Dif = Panoply.Difficulty
     return out(Dif ~= nil and Dif.GroupQuests ~= nil and Dif.GroupQuests() == "do")
@@ -302,7 +302,7 @@ local function entityName(kind, id, fallback)
   return n or fallback
 end
 
--- Nov 11 zone audit: a goal text for an item our data does not name, from the client's own name for it (C.ItemInfo reads it through
+-- Zone audit: a goal text for an item our data does not name, from the client's own name for it (C.ItemInfo reads it through
 -- C.Readable). The function answers nil until the client knows the item; it holds the id, so nothing new goes into the saved plan.
 local function itemRetext(id, make)
   return function()
@@ -406,14 +406,14 @@ function G:Goal(guide, g, who, s, ref)
     local verb = (v == "accept" and "Accept ") or (v == "turnin" and "Hand in ") or "Finish "
     out = { type = v, questID = q, text = verb .. quoted(name) }
     if v == "accept" and g.lvl then out.text = out.text .. " (from level " .. g.lvl .. ")" end
-    -- Nov 13 2026: "direct" = the quest is taken and handed in in the same talk (Distracting Jarven): never in the log before its
+    -- "direct" = the quest is taken and handed in in the same talk (Distracting Jarven): never in the log before its
     -- hand-in, so the arrow points at it all the same (Engine/Steps.lua Engine:Target)
     for _, w in ipairs(g.words or {}) do if w == "direct" then out.direct = true end end
-    -- After 0.8.2: the name was not known when the step was built ("quest 92840"): StepText asks again when it shows the goal
+    -- The name was not known when the step was built ("quest 92840"): StepText asks again when it shows the goal
     if not g.text and q and not questNameKnown(q) then
       local suffix = (v == "accept" and g.lvl) and (" (from level " .. g.lvl .. ")") or ""
       out.retext = function(n) return verb .. quoted(n) .. suffix end
-      -- Nov 13 2026 (PanoplyGuide 0.3.7.2 Teldrassil, quest 98403, named nowhere we can read): until the game names it, the line names
+      -- PanoplyGuide 0.3.7.2 Teldrassil, quest 98403, named nowhere we can read: until the game names it, the line names
       -- the person the guide's own note gives ("Tallonkai Swiftroot: ..." or "Tallonkai Swiftroot, upstairs"), not a number
       local note = type(g.note) == "string" and g.note or ""
       local who, sep = note:match("^([^:,;%(]+)([:,;%(]?)")
@@ -436,7 +436,7 @@ function G:Goal(guide, g, who, s, ref)
     out = { text = verb .. what }
     if g.quest then
       out.type, out.questID = "objective", g.quest
-      -- Nov 12 2026 (Felix's Box, Chest and Bucket of Bolts): PanoplyGuide often names the item or creature and not the objective's
+      -- Felix's Box, Chest and Bucket of Bolts: PanoplyGuide often names the item or creature and not the objective's
       -- number. Such a goal is judged by its own item or creature (Engine/Steps.lua Goals.eval.objective), never by objective 1,
       -- which made every unnumbered part of a quest tick on the first objective alone.
       if g.obj then out.objIndex = g.obj
@@ -462,7 +462,7 @@ function G:Goal(guide, g, who, s, ref)
       out.retext = function(n) return verb .. "the " .. (kind == "npc" and "target" or kind) .. " for " .. quoted(n) end
       out.retextQuest = g.quest
     end
-    -- Nov 11 zone audit: an item our data does not name (a quest-given totem, an item WoW Forever added) is named by the client once
+    -- Zone audit: an item our data does not name (a quest-given totem, an item WoW Forever added) is named by the client once
     -- it knows it (in the bags, or cached): StepText asks again when it shows the goal. PanoplyGuide's collect / use id is always an item.
     if not name and kind == "item" and (g.id or g.item) then out.itemRetext = itemRetext(g.id or g.item, function(n) return verb .. n end) end
   elseif v == "collect" or v == "buy" then
@@ -576,8 +576,8 @@ function G:Steps(guide, who, s, pickup)
         local step = { kind = work and "do" or "talk", title = st.title or guide.title, why = st.tip, goals = goals, guideID = guide.id, guideStep = i,
                        zone = st.zone or guide.zone, fromGuide = true }
         for _, eg in ipairs(goals) do if eg.mapID then step.mapID, step.x, step.y = eg.mapID, eg.x, eg.y ref = { map = eg.mapID, x = eg.x, y = eg.y } break end end
-        -- Nov 13 2026 (play-through, Tauren: "Fizsprocket's Notes" starts from an item looted in the mine; the guide's pick-up is optional
-        -- and its Finish was not, so the step could never end without the item): a quest whose pick-up in this step is optional has its
+        -- Tauren: "Fizsprocket's Notes" starts from an item looted in the mine; the guide's pick-up is optional
+        -- and its Finish was not, so the step could never end without the item: a quest whose pick-up in this step is optional has its
         -- other goals in the step wait for it (hidden until the quest is in the log or handed in; Engine/Steps.lua Goals.Status)
         local optional = {}
         for _, eg in ipairs(goals) do if eg.type == "accept" and eg.optional and eg.questID then optional[eg.questID] = true end end
@@ -602,11 +602,11 @@ function G:Steps(guide, who, s, pickup)
   return steps
 end
 
--- 0.8.1 pickup: the steps from where THIS character is. A quest goal already done for them (handed in; an accept whose quest is in
+-- Pickup: the steps from where THIS character is. A quest goal already done for them (handed in; an accept whose quest is in
 -- the log or handed in) is left out; a step whose quest goals were all done goes with its pointers and notes; and every step before
 -- the first one that still has quest work is left out, so step 1 and the arrow are the next real work (never the start of the zone).
 local QUEST_GOALS = { accept = true, turnin = true, complete = true, objective = true }
--- Nov 13 2026: a quest whose pick-up the route moved past untaken (too hard then, or skipped; Engine/Steps.lua Engine:NoteNotTaken) and
+-- A quest whose pick-up the route moved past untaken (too hard then, or skipped; Engine/Steps.lua Engine:NoteNotTaken) and
 -- that is still not in the log or handed in. It never brings the player back to its pick-up, and never keeps a guide "unfinished":
 -- the Tauren at the end of Mulgore was sent back from Thunder Bluff to Bloodhoof Village (step 16), round and round.
 local function passedUntaken(q, s)
@@ -654,7 +654,7 @@ end
 -- Which guide now, and handing it to the engine
 -------------------------------------------------------------------------------
 -- how far this character got in a guide: its quests for them that are in the log or handed in
--- skip (optional): quest ids not to count (Nov 13 2026: quests the guide being judged also has; see G:Pick)
+-- skip (optional): quest ids not to count (quests the guide being judged also has; see G:Pick)
 function G:Progress(guide, who, s, skip)
   local n, seen = 0, {}
   if skip then for q in pairs(skip) do seen[q] = true end end
@@ -677,7 +677,7 @@ function G:Unfinished(guide, who, s)
   for _, st in ipairs(guide.steps) do
     if G.Applies(st.only, who) then
       for _, g in ipairs(st.goals) do
-        -- Nov 13 2026 (play-through, Orc at the end of Durotar): a pick-up whose quest is in the log is done here, as for the steps
+        -- Orc at the end of Durotar: a pick-up whose quest is in the log is done here, as for the steps
         -- (G.PickUp). Quests a guide only hands out and the next guide hands in (Crossroads Conscription) kept Durotar "unfinished"
         -- while it had no step left, so the character got no step at all instead of The Barrens.
         if (g.v == "accept" or g.v == "turnin") and g.id and (not g.only or G.Applies(g.only, who)) and not s.completed[g.id] and not G.NotHere(g.id)
@@ -703,7 +703,7 @@ function G:CoversBlind(guide, s)
   end
   return false
 end
--- 0.8.1: a guide's own (primary) zone: the maps the data lists under guide.zone, as a set. NOT guide.zones as a whole: that table also
+-- A guide's own (primary) zone: the maps the data lists under guide.zone, as a set. NOT guide.zones as a whole: that table also
 -- lists the maps the guide travels out to (Skyborne: Alterac, Stormwind, Elwynn, Westfall besides Zephras Isle's 2521 and 2665).
 function G:PrimaryMaps(guide)
   local set = {}
@@ -725,8 +725,8 @@ function G:IsRaceStart(guide, who)
   local starts = self.index and self.index.starts
   return guide ~= nil and key ~= nil and starts ~= nil and starts[key] == guide.id
 end
--- 0.8.1: the player is in this guide's primary zone AND that zone is a new Forever zone (Engine/QuestData.lua NewZone: no planner data
--- there), or (after 0.8.4) the guide is the character's own race start. Until Nov 10 2026 this, with CoversBlind, was what "auto" asked
+-- The player is in this guide's primary zone AND that zone is a new Forever zone (Engine/QuestData.lua NewZone: no planner data
+-- there), or the guide is the character's own race start. This, with CoversBlind, was once what "auto" asked
 -- before it took a guide; G:Pick no longer does (the written guides are the route wherever they cover), and both stay as plain
 -- questions about a guide and where the player stands.
 function G:StartsHere(guide, who)
@@ -758,7 +758,7 @@ function G:Uncovered(chain, s)
   return not self:ChainCovers(chain, map, s.zone)
 end
 -- The guide this character should be on now: the first guide of their chain (race start, then the faction's route to 60) that this
--- game has, that they have not outlevelled, that still has a quest for them, and that they have not moved on from (0.8.1: a later guide
+-- game has, that they have not outlevelled, that still has a quest for them, and that they have not moved on from (a later guide
 -- of the chain they can already do, with G.MOVED_ON or more of its quests taken or handed in, means they left this one behind). So a
 -- level 25 character lands on the guide for 25, never back at the race start, and a finished guide hands on to the next, through 60.
 -- "auto" (the default) and "guides" both follow this; "auto" alone gives way to the planner where the player stands in a place none of
@@ -774,7 +774,7 @@ function G:Pick(s, who)
   self:Load()
   if mode == "auto" and self:Uncovered(chain, s) then return nil end
   local level = s.level or 1
-  -- Nov 13 2026 (PanoplyGuide 0.3.7.2, Alliance 30-40: Stranglethorn Vale, Desolace, Stranglethorn Vale again): quests a later guide
+  -- PanoplyGuide 0.3.7.2, Alliance 30-40: Stranglethorn Vale, Desolace, Stranglethorn Vale again: quests a later guide
   -- shares with this guide or any guide before it (a second visit to the same zone) are no sign of having moved on; only quests of
   -- its own count. Before, the first Stranglethorn visit's quests made the second visit "taken", and Desolace between them was skipped.
   local function questsUpTo(i)
@@ -806,14 +806,14 @@ function G:Pick(s, who)
 end
 -- Would the written guide take this character now? (Planner and Bootstrap ask before they plan.)
 function G:UseHere()
-  if Panoply:GuideUnavailable() then return false end   -- 0.9.7 (Nov 18 2026): the converted guides are no backup in the add-on
+  if Panoply:GuideUnavailable() then return false end   -- the converted guides are no backup in the add-on
   if G.judging or not self:Available() or self:Mode() == "planner" or Panoply:PlayAlong() then return false end
   local Y = Panoply.Sync
   if plannerOn() then
-    -- 0.8.1 (the suite's older planner tests): following a partner, the party leader plans; no pickup of our own over the leader's route
+    -- The suite's older planner tests: following a partner, the party leader plans; no pickup of our own over the leader's route
     if Y and Y.IsFollower and Y:IsFollower() then return false end
   else
-    -- Nov 11 2026: following a partner, in step with the party leader, on a route the leader shared that is not a written guide (a
+    -- Following a partner, in step with the party leader, on a route the leader shared that is not a written guide (a
     -- Panoply Hub plan): no written guide of our own over it. In step with a leader on a written guide, Start takes that guide; out of
     -- step, our own written guide as when playing alone.
     if Y and Y.HoldsSharedRoute and Y:HoldsSharedRoute() then return false end
@@ -826,7 +826,7 @@ function G:UseHere()
 end
 -- Is this map one the written guide covers for this character (so Engine/NoGuide.lua must not say "No guide here")?
 function G:CoversArea(key)
-  if Panoply:GuideUnavailable() then return false end   -- 0.9.7
+  if Panoply:GuideUnavailable() then return false end
   if G.judging or not self:Available() or self:Mode() == "planner" then return false end
   local S = Panoply.State
   local g = S and self:Pick(S)
@@ -855,7 +855,7 @@ function G.IndexAt(steps, at)
 end
 
 -- Put the guide's steps in the engine. Returns true, info; or nil when no written guide applies (the caller goes on: "No guide step
--- here" since Nov 11 2026, Engine/Planner.lua).
+-- here", Engine/Planner.lua).
 -- keepIndex (login, a reload, the route coming back after a side trip or a no-guide area): the place is kept. The guide is the one saved
 -- unless the picker has moved on to a later guide of the chain (finished, out-levelled, moved on); never an earlier one, which is what a
 -- character whose handed-in quests the game has not sent yet, or who skipped a quest, would otherwise get. The engine stands on the
@@ -865,7 +865,7 @@ end
 G.KEEP_REASONS = { login = true, ["left the no-guide area"] = true }   -- the route coming back by itself keeps its place
 function G:Start(reason, keepIndex)
   if Panoply:PlayAlong() then return nil end
-  if Panoply:GuideUnavailable() then return nil end   -- 0.9.7 (Nov 18 2026): the converted guides are no backup in the add-on
+  if Panoply:GuideUnavailable() then return nil end   -- the converted guides are no backup in the add-on
   keepIndex = keepIndex or G.KEEP_REASONS[reason or ""] or false
   local S = Panoply.State
   S:RefreshAll()
@@ -889,10 +889,10 @@ function G:Start(reason, keepIndex)
     end
   end
   if not guide then return nil end
-  local steps = self:Steps(guide, who, S, true)   -- 0.8.1: from where this character is
+  local steps = self:Steps(guide, who, S, true)   -- from where this character is
   local title = ("%s (%d-%d)"):format(guide.title or guide.id, guide.levels[1], guide.levels[2])
   local P = Panoply.Planner
-  -- 0.8.1: a planner job still being built (sliced, Planner:ReplanAsync) must not adopt its plan over the guide when it finishes
+  -- A planner job still being built (sliced, Planner:ReplanAsync) must not adopt its plan over the guide when it finishes
   if P.job then P.job = nil if P.driver then P.driver:Hide() end end
   P.actions, P.hash, P.planSet, P.lastStats = {}, nil, {}, nil
   local index = G.IndexAt(steps, at) or 1
@@ -922,8 +922,8 @@ function G:NotePlace()
 end
 Panoply:Listen("STEP_CHANGED", function() G:NotePlace() end)
 
--- Nov 11 2026 ("turn planner off. use panoplyguide. when a user reports an issue on a missing quest then we incorporate it."): no
--- written guide has a step for this character here (every guide of their route is done or out-levelled; a race with no written route).
+
+-- No written guide has a step for this character here (every guide of their route is done or out-levelled; a race with no written route).
 -- There is no planner to fill in: the guide window says so, and how to tell us about a missing quest. The saved route is left as it
 -- is. Returns false and the line (Core/Bootstrap.lua AfterReplan prints it when the player asked).
 G.NOSTEP_TITLE = "No guide step here"
@@ -945,7 +945,7 @@ function G:NoStepShown()
   return E ~= nil and #E.steps == 0 and E.title == G.NOSTEP_TITLE
 end
 
--- What /panoply route prints. Nov 11 2026: the written guides are the only leveling route; there is no planner choice.
+-- What /panoply route prints. The written guides are the only leveling route; there is no planner choice.
 G.MODE_WORDS = {
   auto = "the written leveling guides for your race and faction, picked up from where this character is",
   guides = "the written leveling guides for your race and faction, kept in new zones they do not go to as well",
@@ -954,7 +954,7 @@ G.MODE_WORDS = {
 G.PLANNER_OFF_LINE = "The planner is off: the written leveling guides are the only leveling route."
 function G:Status()
   if not self:HasData() then return "The written leveling guides are not loaded." end
-  -- 0.9.7 (Nov 18 2026): /panoply route on a character whose guide comes from the guide engine, or has no guide at all
+  -- /panoply route on a character whose guide comes from the guide engine, or has no guide at all
   local PS = Panoply.PanoplyGuideEngine
   if PS and PS.on == true then return "Route: the leveling guide for this character, picked up from where this character is." end
   if Panoply:GuideUnavailable() then return Panoply.GUIDE_UNAVAILABLE_LINE end

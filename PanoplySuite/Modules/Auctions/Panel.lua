@@ -1,38 +1,45 @@
--- Auctions: the Auction window (0.7.3; called the Trade window until 0.9.5, when "Trade" became "Auction window" everywhere: in WoW
--- "Trade" is the player-to-player trade window). ONE window for the auction house features that are
--- not scanning and not in the three Panoply Suite tabs of the game's window (Host.lua; 0.7.4): Shopping (lists and
--- searches), Cancelling and History. It opens from the
--- "Auction window" button next to Scan on the auction house window (Auctions.lua) and the Auctions page, and closes with the auction house. It never
--- touches the game's own auction house frames. Each tab lives in its own file and registers itself with
--- Panel:AddTab(key, label, build, refresh). Look: skin v3 (Skin.Window, Skin.Tab, Skin.Button).
+-- Auctions: the shared pieces of the auction screens (once the "Auction window", a second window with Shopping, Cancelling and
+-- History tabs). That
+-- second window is gone. Shopping, Cancelling (now "My auctions" on the Sell tab) and History are views of the ONE docked window
+-- (Host.lua). This file keeps the list, row, cell, money cell and box helpers every view uses, and Panel:AddTab / Say / Refresh /
+-- Select / Show, which now hand everything to Host (so callers that still name the Panel, such as Engine/Plans.lua, keep working).
 local ADDON, Panoply = ...
 local C, Skin = Panoply.Compat, Panoply.Skin
 local P = Panoply.Prices
 local Auc = Panoply.Auctions
-local Panel = { tabs = {}, order = {} }
+local Panel = { tabs = {}, order = {}, queue = {} }
 Auc.Panel = Panel
-Panel.W, Panel.H = 640, 470
+Panel.STATUS_H = 22          -- the message line at the bottom of a view registered here
 
+-- A view of the docked window (Host.lua): build(body, W, H) gets the room above the view's message line; refresh(body).
+-- Host.lua loads after Shopping.lua, so views registered before it wait in Panel.queue (Host takes them when it loads).
 function Panel:AddTab(key, label, tip, build, refresh)
-  self.tabs[key] = { key = key, label = label, tip = tip, build = build, refresh = refresh }
+  local t = { key = key, label = label, tip = tip, build = build, refresh = refresh }
+  self.tabs[key] = t
   self.order[#self.order + 1] = key
+  if Auc.Host and Auc.Host.AddLegacy then Auc.Host:AddLegacy(t) else self.queue[#self.queue + 1] = t end
 end
 
--- A message under the tabs (status of the last click, server busy ...).
-function Panel:Say(text, bad)
-  local f = self.frame
-  if not f then return end
-  f.status:SetText(text or "")
-  local c = bad and Skin.colors.warn or Skin.colors.inkSoft
-  if c then f.status:SetTextColor(c[1], c[2], c[3], 1) end
+-- A message on the message line of the view on screen (status of the last click, server busy ...).
+function Panel:Say(text, bad) if Auc.Host then Auc.Host:Say(text, bad) end end
+-- the text on a view's message line (Cancelling keeps its Repost line there)
+function Panel:StatusText(key)
+  local p = Auc.Host and Auc.Host.panels[key]
+  return p and p.status and p.status:GetText() or nil
 end
 
 -- A scrolling list with a pool of rows. makeRow(parent) builds one row once; fill(row, item, i) shows an item.
 function Panel.List(parent, w, h, rowH, makeRow)
   local L = { rows = {}, rowH = rowH, w = w }
   local sf = Skin.ScrollArea(parent)
+  -- A list shows whole rows only. Its height is cut down to a whole
+  -- number of rows, so the last row is never half drawn at the list's edge; the rest scroll. The layout checker holds every list
+  -- marked panoplyWholeRows to that (tests/uirender.lua: "cut by its list").
+  h = math.max(rowH, math.floor(h / rowH) * rowH)
   sf:SetSize(w, h)
+  sf.panoplyWholeRows = rowH
   L.sf = sf
+  L.h = h
   function L:Set(items, fill)
     for i, it in ipairs(items) do
       local r = self.rows[i]
@@ -60,7 +67,40 @@ function Panel.Cell(row, x, w, justify, size)
   fs.cellW = w
   return fs
 end
-function Panel.Put(fs, text) Skin.Ellipsize(fs, text or "", fs.cellW) end
+-- Cut with "..." to 96% of the cell, so a font drawn a little wider than measured (whole-pixel sizes, another
+-- renderer) still ends inside the cell (tests/uirender.lua R.FONT_SLACK)
+Panel.PUT_FIT = 0.96
+function Panel.Put(fs, text) Skin.Ellipsize(fs, text or "", fs.cellW and math.floor(fs.cellW * Panel.PUT_FIT) or nil) end
+-- A cell with a gold amount in it. The amount is never cut with "...": the text is written whole; when it is wider
+-- than the cell it is drawn a little smaller, step by step down to MONEY_MIN of the cell's own size, until the whole amount fits.
+-- Never squeezed by taking the spaces out ("2599g99s99c"); the amount always reads like
+-- every other one ("2,599g 99s 99c", Prices.lua P.MoneyText). The cell's own size comes back for a text that fits.
+Panel.MONEY_MIN = 0.6
+-- the share of the cell the amount must fit in: a few per cent of air, so a font that draws a little wider than it was measured
+-- (another renderer; a game font at another size) still never reaches the cell's edge, where the game cuts with "..."
+Panel.MONEY_FIT = 0.92
+function Panel.PutMoney(fs, text)
+  text = tostring(text or "")
+  local path, size, flags
+  if fs.GetFont then path, size, flags = fs:GetFont() end
+  -- the cell's own size: what it had before this function first made it smaller (or a size the skin set since)
+  if size and (not fs.moneySize or size ~= fs.moneyShrunk) then fs.moneyBase = { path, size, flags } end
+  local base = fs.moneyBase
+  if base and fs.SetFont and size ~= base[2] then fs:SetFont(base[1], base[2], base[3]) end
+  fs.moneyShrunk, fs.moneySize = nil, base and base[2]
+  if fs.SetWordWrap then fs:SetWordWrap(false) end
+  fs.panoplyFullText, fs.panoplyCut = text, nil
+  fs:SetText(text)
+  local w = fs.cellW and fs.cellW * Panel.MONEY_FIT
+  if not w or w <= 0 or Skin.TextWidth(fs) <= w or not (base and base[2] and fs.SetFont) then return end
+  local s = base[2]
+  while s - 0.5 >= base[2] * Panel.MONEY_MIN do
+    s = s - 0.5
+    fs:SetFont(base[1], s, base[3])
+    fs.moneyShrunk = s
+    if Skin.TextWidth(fs) <= w then return end
+  end
+end
 -- a row that highlights under the mouse
 function Panel.Row(parent)
   local r = CreateFrame("Button", nil, parent)
@@ -81,6 +121,17 @@ function Panel.Box(parent, w, h, placeholder, onChange)
   end)
   return box
 end
+-- A box for a price, a quantity or a name that
+-- is not a search. Skin.Input draws the search magnifier, so a price box looked like a search box; this one hides it and starts
+-- its text and placeholder at the box's edge (as Profiles.lua's name box does). Search boxes keep Panel.Box and the magnifier.
+function Panel.PlainBox(parent, w, h, placeholder, onChange)
+  local box = Panel.Box(parent, w, h, placeholder, onChange)
+  if box.icon then box.icon:Hide() end
+  if box.SetTextInsets then box:SetTextInsets(8, 6, 0, 0) end
+  if box.placeholder then box.placeholder:ClearAllPoints(); box.placeholder:SetPoint("LEFT", box, "LEFT", 8, 0) end
+  box.panoplyPlain = true          -- (Skin.Input's focus scripts only change the hidden icon's alpha: it stays hidden)
+  return box
+end
 function Panel.SetBox(box, text)
   box:SetText(text or "")
   if box.placeholder then if (text or "") == "" then box.placeholder:Show() else box.placeholder:Hide() end end
@@ -92,67 +143,10 @@ function Panel.Note(parent, w, size)
   return fs
 end
 
-function Panel:Build()
-  if self.frame then return self.frame end
-  local f = Skin.Window("PanoplySuiteAuctionPanel", Panel.W, Panel.H, "Auction window", "Shopping lists, cancelling and price history", "HIGH", "Collect")   -- 4J: its own header icon
-  self.frame = f
-  local top = (f.panoplyHeaderBottom or 50) + 8
-  local x = 14
-  f.tabButtons = {}
-  for _, key in ipairs(self.order) do
-    local t = self.tabs[key]
-    local b = Panoply.Kit.TextTab(f, t.label, 120, function() Panel:Select(key) end, t.label, t.tip)   -- 4J: underlined tabs
-    b:SetPoint("TOPLEFT", f, "TOPLEFT", x, -top)
-    x = x + 126
-    f.tabButtons[key] = b
-    local body = CreateFrame("Frame", nil, f)
-    body:SetPoint("TOPLEFT", f, "TOPLEFT", 14, -(top + 38))
-    body:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -14, 40)
-    body:Hide()
-    t.body = body
-    if t.build then t.build(body, Panel) end
-  end
-  f.status = Skin.Text(f, 11, Panoply.Kit.Color("text.muted"))
-  f.status:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 18, 16)
-  f.status:SetWidth(Panel.W - 36 - 12)          -- 12: clear of the resize grip
-  if f.status.SetJustifyH then f.status:SetJustifyH("LEFT") end
-  if f.status.SetWordWrap then f.status:SetWordWrap(false) end
-  f:HookScript("OnShow", function() Panel:Refresh() end)   -- a hook: the open animation and Window size's fit check on open stay
-  -- Nov 2026: the window resizes in both directions and remembers its size; each tab's body is tied to both corners and is
-  -- drawn again for the new room
-  Skin.Resizable(f, { key = "auctionPanel", minW = Panel.W, minH = Panel.H, onSize = function(w)
-    f.status:SetWidth(w - 36 - 12)
-    if f:IsShown() then Panel:Refresh() end
-  end })
-  return f
-end
 
-function Panel:Select(key)
-  if not self.frame or not self.tabs[key] then return end
-  self.current = key
-  for k, t in pairs(self.tabs) do
-    local on = k == key
-    self.frame.tabButtons[k]:SetActive(on)
-    if t.body then if on then t.body:Show() else t.body:Hide() end end
-  end
-  self:Say("")
-  self:Refresh()
-end
-function Panel:Refresh()
-  local t = self.current and self.tabs[self.current]
-  if t and t.refresh and self.frame and self.frame:IsShown() then t.refresh(t.body, Panel) end
-end
-
-function Panel:Show()
-  local f = self:Build()
-  f:Show()
-  self:Select(self.current or self.order[1])
-end
-function Panel:Hide() if self.frame then self.frame:Hide() end end
-function Panel:Toggle() if self.frame and self.frame:IsShown() then self:Hide() else self:Show() end end
-
--- The data under a tab changed (a search came back, the owned list arrived ...)
-for _, ev in ipairs({ "AUCTION_TRADE_SEARCH", "AUCTION_TRADE_OWNED", "AUCTION_TRADE_STATE", "AUCTION_TRADE_POSTED", "AUCTION_SCAN_DONE" }) do
-  Panoply:Listen(ev, function() Panel:Refresh() end)
-end
-Panoply:On("AUCTION_HOUSE_CLOSED", function() Panel:Hide() end)
+-- the docked window (Host.lua) does what the old window did
+function Panel:Refresh() if Auc.Host then Auc.Host:Refresh() end end
+function Panel:Select(key) if Auc.Host then Auc.Host:Select(key) end end
+function Panel:Show() if Auc.Host then Auc.Host:Open(self.current) end end
+function Panel:Hide() if Auc.Host then Auc.Host:Close() end end
+function Panel:Toggle() if Auc.Host then Auc.Host:Toggle() end end

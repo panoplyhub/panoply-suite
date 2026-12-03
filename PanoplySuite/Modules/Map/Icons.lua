@@ -1,6 +1,6 @@
 -- Map module, what Panoply Suite adds to the world map: INFO ICONS (dungeon and raid entrances, graveyards) and CONNECTIONS (zone exits,
--- boats, zeppelins, the Deeprun Tram, portals, flight points known and not seen yet). Step 2 item E, from the design in
--- docs/step2/DEF-SPEC.md section E and mockups/step2/E-01 .. E-05. One layer, pooled button frames, drawn under the route trail and the
+-- boats, zeppelins, the Deeprun Tram, portals, flight points known and not seen yet).
+-- One layer, pooled button frames, drawn under the route trail and the
 -- quest pins (M:IconLevel). Information only: a click points the arrow (a waypoint) at the spot; nothing is targeted, used or taken for you.
 --
 --   * Zone exits: on a zone map, a chip where one of the road graph's zone lines leaves the zone: an arrow the way you would walk, the
@@ -8,11 +8,12 @@
 --     Data/ZoneLevels.lua and somebody has checked it in the game (Classic Era and Forever each have their own);
 --     the chip's edge says below you / in your range / above you (and the hover says it in words: colour is never the only cue).
 --   * Boats, zeppelins, the tram, portals: a round badge at every end that has a ride, with where it goes ("Boat to Auberdine").
---     A boat with more than two stops goes round one way only: its badge says "Loop:" and the stops in the order it calls at them.
+--     A boat with more than two stops goes round one way only: its badge says "Boat circuit:" ("Zeppelin circuit:") and the stops in
+--     the order it calls at them (never "Loop": that word is the farm loop's).
 --     Two badges of one kind closer than 24 px on screen are one badge with a count.
 --     Hovering one draws a dashed line to each place it goes: to the other end when that end is on the map, else to an arrow chip at
 --     the map's edge, on the side the other end lies. A click on that chip opens the other end's map.
---   * Flight points: today's approved flight pin. One Panoply Suite has seen on the player's list has a green check; the others are dimmed
+--   * Flight points: today's flight pin. One Panoply Suite has seen on the player's list has a green check; the others are dimmed
 --     with a "?" (the list only fills when a flight master's map is opened, so the words say "not seen yet", never "not learned").
 --     Hovering one draws its flights along the real flight legs: solid to the points that can be flown to, dashed to the others.
 --   * Look: Info icons and Connections are two things of the Map page's Look of the map (Core/Look.lua): size, opacity and colour on the
@@ -50,7 +51,7 @@ I.KINDS = {
   zeppelin = { thing = "conn", ring = "trailZeppelin", glyph = "blimp", label = "Zeppelin", plural = "zeppelins", setting = "mapZeppelins" },
   tram = { thing = "conn", ring = "trailTram", glyph = "tram", label = "Deeprun Tram", plural = "trams", setting = "mapTram" },
   portal = { thing = "conn", ring = "accent", glyph = "portal", label = "Portal", plural = "portals", setting = "mapPortals" },
-  flight = { thing = "conn", ring = "trailFly", art = "Flight", label = "Flight point" },   -- our approved flight pin (Media/Pins/Flight)
+  flight = { thing = "conn", ring = "trailFly", art = "Flight", label = "Flight point" },   -- our flight pin (Media/Pins/Flight)
 }
 -- the kinds that can share a badge with a count
 I.MERGES = { ship = true, zeppelin = true, tram = true, portal = true }
@@ -99,6 +100,8 @@ local function onMap(map, cont, wx, wy)
   if x < 0 or x > 1 or y < 0 or y > 1 then return nil end
   return x, y
 end
+
+I.OnMap = onMap           -- the moving boats of BoatTimer.lua are placed with the same numbers as the marks
 
 local function isContinent(map)
   local Tr = Panoply.Trail
@@ -244,7 +247,9 @@ function I:Collect(map)
               local names = {}
               for _, dd in ipairs(dests) do names[#names + 1] = dd.name end
               local title
-              if loop then title = "Loop: " .. plain(e[1]) .. I.LOOP_ARROW .. table.concat(names, I.LOOP_ARROW)
+              -- (the word "Loop" is the farm loop's; a boat's round is "Boat circuit: ...",
+              -- a zeppelin's "Zeppelin circuit: ...", from the kind's own label)
+              if loop then title = I.KINDS[kind].label .. " circuit: " .. plain(e[1]) .. I.LOOP_ARROW .. table.concat(names, I.LOOP_ARROW)
               else title = I.KINDS[kind].label .. " to " .. table.concat(names, " or ") end
               out[#out + 1] = { kind = kind, thing = "conn", x = x, y = y, map = e[5], from = plain(e[1]), dests = dests, interval = t[5],
                 faction = t[4], route = t[2], title = title, loop = loop or nil, tid = t[1], stop = i }   -- tid, stop: BoatTimer.lua
@@ -309,7 +314,7 @@ function I:Merge(pins, W, H, cs)
 end
 
 -------------------------------------------------------------------------------
--- Pin frames (pooled): a dark disc in a coloured ring with a small flat glyph; the approved flight pin; a zone exit chip
+-- Pin frames (pooled): a dark disc in a coloured ring with a small flat glyph; the flight pin; a zone exit chip
 -------------------------------------------------------------------------------
 local GLYPHS = {
   -- each glyph: list of { x, y, w, h, round } in a 16 x 16 box, centre origin (+x right, +y up)
@@ -320,6 +325,7 @@ local GLYPHS = {
   portal = { { 0, 0, 8, 10, true }, { 0, 0, 4, 6, true, "dark" } },
   cross = { { 0, 0, 3, 10 }, { 0, 1.5, 9, 3 } },
 }
+I.GLYPHS = GLYPHS         -- the moving boats of BoatTimer.lua wear the same glyph as their docks
 
 local function colour(name) return Skin.colors[name] or Skin.colors.text end
 local function clamp(v, lo, hi) return max(lo, min(hi, v)) end
@@ -346,7 +352,7 @@ function I:NewPin(parent)
   p.disc:SetPoint("CENTER", p, "CENTER", 0, 0)
   local c = Skin.colors.trailInk
   p.disc:SetVertexColor(c[1], c[2], c[3], 0.95)
-  p.art = p:CreateTexture(nil, "ARTWORK")        -- the approved flight pin (Skin.SetPin: the game's own icon in WoW style)
+  p.art = p:CreateTexture(nil, "ARTWORK")        -- the flight pin (Skin.SetPin: the game's own icon in WoW style)
   Skin.SetPin(p.art, "Flight", "Fly")
   p.art:SetAllPoints(p)
   p.art:Hide()
@@ -472,7 +478,7 @@ function I:StylePin(p, pin, o)
   local size = o.px
   p:SetSize(size, size)
   if k.art then
-    -- an approved art pin: no ring, disc or glyph of ours
+    -- an art pin: no ring, disc or glyph of ours
     p.ring:Hide(); p.disc:Hide()
     for _, bit in ipairs(p.bits) do bit:Hide() end
     p.art:Show()
@@ -747,7 +753,7 @@ function I:OnClick(p, button)
 end
 
 -------------------------------------------------------------------------------
--- Flight lines: only while a flight point is hovered (our decision 11), along the real flight legs: solid to the points that can be
+-- Flight lines: only while a flight point is hovered, along the real flight legs: solid to the points that can be
 -- flown to, dashed to the others
 -------------------------------------------------------------------------------
 I.LINE_MAX = 320
@@ -1061,7 +1067,7 @@ end
 
 -------------------------------------------------------------------------------
 -- Words never cover other words. Boats, zeppelins, the tram, portals and flight points carry their words in a small chip beside the badge,
--- a zone exit is a chip of its own; marks that stand close put their words on top of each other (Panoply Suite Studio's step 2 previews: the known
+-- a zone exit is a chip of its own; marks that stand close put their words on top of each other (the known
 -- flight points, the tram and a "2 boats" badge on the continent map). After every mark is styled, the words are taken in order of
 -- importance (I.RANK) and each one that would touch the words already kept (I.LABEL_GAP of air) is given up: a badge's chip is hidden
 -- (p.tagHidden), an exit chip shrinks to its arrow (p.collapsed). The mark stays; its words show while the mouse is on it (OnEnter).
@@ -1146,6 +1152,7 @@ function I:Refresh(why)
   if self.ridePin then self:HideRides() end
   local wm = C.WorldMap()
   local map = C.WorldMapID()
+  local boats
   if M:Wants("icons") and wm and wm.IsShown and wm:IsShown() and map then
     local layer, canvas = self:Layer()
     if layer then
@@ -1170,13 +1177,16 @@ function I:Refresh(why)
         self:StylePin(p, pin, opts[pin.thing])
         p:ClearAllPoints()
         p:SetPoint("CENTER", layer, "TOPLEFT", pin.x * W, -pin.y * H)
-        if p.SetFrameLevel then p:SetFrameLevel(markLevel) end
+        if p.SetFrameLevel then p:SetFrameLevel(I.LevelOf(pin, markLevel)) end
         p.inUse, p.underCard = true, false
         p:Show()
       end
       self:SeparateLabels(used, W, H)
+      -- The boats and zeppelins on their way, on top of the marks (BoatTimer.lua)
+      if M.BoatTimer then M.BoatTimer:DrawBoats(layer, map, W, H) boats = true end
     end
   end
+  if not boats and M.BoatTimer then M.BoatTimer:DrawBoats(nil) end
   for i = used + 1, #self.pins do local q = self.pins[i] q:Hide() q.inUse, q.underCard = false, false end
   if used == 0 then self:HideRides() self.labelsLost = 0 end
   self.shown = used
@@ -1184,6 +1194,17 @@ function I:Refresh(why)
   if not self.cardHooked and Panoply.Trail and C.Hook(Panoply.Trail, "Card", function() I:AvoidCard() end) then self.cardHooked = true end
   self:AvoidCard()
   return used
+end
+
+
+-- A mark's frame level: every mark under the trail (M:MarkLevel), except a boat's or a zeppelin's dock while a farm loop is shown:
+-- its badge and words go one over the trail, so the loop's dots pass under them. The travel route's rule is unchanged.
+function I.LevelOf(pin, markLevel)
+  local Tr = Panoply.Trail
+  if pin.thing == "conn" and (pin.kind == "ship" or pin.kind == "zeppelin") and Tr and Tr.Loop and Tr:Loop() then
+    return math.max(markLevel, C.WorldMapLevel("trail") + 1)
+  end
+  return markLevel
 end
 
 -------------------------------------------------------------------------------

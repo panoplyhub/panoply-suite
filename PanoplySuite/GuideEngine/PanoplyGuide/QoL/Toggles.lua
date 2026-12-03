@@ -22,7 +22,7 @@ PanoplySuiteBundle.File("PanoplyGuide", "QoL/Toggles.lua", function(...) -- Ques
 --                     offer is there, or Hardcore is on. Shift: stay.
 --   hideQuestTracker  hides the game's objective tracker (ObjectiveTrackerFrame,
 --                     Blizzard_ObjectiveTracker) and hides it again each time
---                     the game shows it, as Questie does on Forever. Turning
+--                    the game shows it, as some quest add-ons do on Forever. Turning (PANOPLY SWAP tog-25)
 --                     the setting off hands the frame back to the game's own
 --                     Update, which shows it only when it has something to show.
 --                     A tracker made protected by another addon waits for the

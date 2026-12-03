@@ -1,4 +1,4 @@
--- Map module, UNEXPLORED FOG (0.8.4): on a zone map, a soft blue-grey patch over every named area you have not explored yet, with a small
+-- Map module, UNEXPLORED FOG: on a zone map, a soft blue-grey patch over every named area you have not explored yet, with a small
 -- "?" in its middle that tells you the area's name. OPT-IN: off by default (setting mapFog); how strong the fog is has its own slider.
 --
 -- What it is, and what it is not:
@@ -7,7 +7,7 @@
 --     (PanoplySuite_QuestData/Maps/Extras.lua, areas: from UiMapXMapArt, WorldMapOverlay and AreaTable, by tools/build_mapextras.py).
 --     The areas of the table that the game has not drawn are the ones you have not explored: those get the fog.
 --   * It does NOT reveal the hidden art of an unexplored area. That needs the table of the art's file ids, which is not in the data
---     (docs/map/MAP-REDO-SPEC.md, "Reveal"). The fog marks WHERE something is left to discover and what it is called.
+--     ("Reveal"). The fog marks WHERE something is left to discover and what it is called.
 --   * When the game will not say what is explored (no such function on this client, or an error), nothing is drawn: the fog never guesses.
 -- Rules (Map.lua): our own frames on the map's canvas, never a game function replaced; the fog sits just over the map's own art and under
 -- every icon, the route trail and the quest pins. The patch itself takes no clicks (the map under it works as before); only the small "?"

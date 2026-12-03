@@ -1,4 +1,4 @@
--- Panoply Suite 0.9.4 (next), steps 18 and 19: the editor for the player's own rotations (CustomRotations.lua), the card under the
+-- The editor for the player's own rotations (CustomRotations.lua), the card under the
 -- Rotation sequencer on the class page of the character's own class. DISPLAY ONLY: it edits a saved list of the player's own abilities;
 -- nothing in it casts, targets, binds, presses or runs anything, and its only buttons are plain Panoply Suite buttons.
 --
@@ -143,7 +143,7 @@ function E:StepState(st)
   if st.cond and CP.Cond and S().advDrawn then
     local ok = CP.Cond:Check(st.cond)
     bits[#bits + 1] = ok and "condition" or "can't read this condition"
-    -- 0.9.5 phase 4H (spec 03a section 2): a condition that needs an input this game keeps secret in combat
+    -- A condition that needs an input this game keeps secret in combat
     if ok and CP.Cond:SecretNote(st.cond) then bits[#bits + 1] = "skipped in a fight" end
   end
   return table.concat(bits, ", ")
@@ -164,7 +164,7 @@ function E:Pick()   -- the list the picker shows now: { { name, icon, id, state 
   return out
 end
 
--- Nov 14 2026 (17-22 review, backlog 4): text typed into a box is never lost to a click on something else.
+-- Text typed into a box is never lost to a click on something else.
 --   * E:Flush() runs first in every action below (a step clicked, a button pressed): a box that still has the typing focus loses it, which
 --     commits what was typed (the box's OnEditFocusLost) to the step it belongs to, BEFORE the selection or the page changes. In the client a
 --     click on a plain button does not take the focus from an edit box, so without this the typing was overwritten by the next Refresh.
@@ -682,7 +682,7 @@ function E:Fill(c, holder, v)
 end
 
 -------------------------------------------------------------------------------
--- Step 19: the condition field, drawn only while the advanced option is on (it is a different variant of the card when it is off)
+-- The condition field, drawn only while the advanced option is on (it is a different variant of the card when it is off)
 -------------------------------------------------------------------------------
 function E:FillAdvanced(c, rec)
   local Cond = CP.Cond
@@ -722,7 +722,7 @@ function E:FillAdvancedState(rec, st)
     if st.cond and st.cond ~= "" then
       local ok, why = Cond:Check(st.cond, st.macro ~= nil)
       msg = ok and "Condition read." or ("Can't read this condition: " .. (tostring(why):gsub("%.$", "")) .. ".")
-      -- 0.9.5 phase 4H: greyed, with the reason, when it needs an input the game keeps secret in combat
+      -- Greyed, with the reason, when it needs an input the game keeps secret in combat
       secret = ok and Cond:SecretNote(st.cond) or nil
       if secret then msg = secret end
     end

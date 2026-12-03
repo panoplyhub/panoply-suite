@@ -1,4 +1,4 @@
--- Quest tracker (SPEC 23): the game calls the tracker and its item buttons need, added to
+-- Quest tracker: the game calls the tracker and its item buttons need, added to
 -- Panoply.Compat. Kept inside the module so it merges on its own. Same rules as Core/Compat.lua:
 -- every API is picked by checking it exists at call time, every read goes through Readable().
 local ADDON, Panoply = ...

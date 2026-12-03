@@ -24,12 +24,20 @@
 --   "talent", id = <talent id> }. Conditions (when): minLevel, maxLevel, questDone, questNotDone (a quest id), haveItem,
 --   lackItem ({ id =, count = }). Every number in the file is a whole number, and the checksum is over everything but itself
 --   (Plans.Canonical, Plans.Sum), so a file that was cut short or edited by hand is refused as a whole.
---   A leveling plan may name a written guide: guide = "<the guide's id>" (0.9.9.7). Its steps are then not read.
---   A profession plan (0.9.9.7) is compact: profession = "<name>", strategy = "cheapest" | "fastest", from = "current" |
+--   A leveling plan may name a written guide: guide = "<the guide's id>". Its steps are then not read.
+--   A leveling plan may carry a guide of the player's own: myGuide = { id = "<gid>", rev = <n>,
+--   title = "<text>", base = <the rev the companion app started from> }. Its steps are that guide's, in the step shape above, and
+--   may also carry title = "<quest name>" and note = "<text>"; a place target is { kind = "place", map = <uiMap>, x = <0..10000>,
+--   y = <0..10000>, name = "<text>" }. It is merged into PanoplySuiteDB.myGuides (Engine/MyGuides.lua MyGuides:MergeIncoming) and
+--   followed on the guide engine (UserRoute:FollowMine). A leveling plan of quest steps without myGuide is still not followed.
+--   A profession plan is compact: profession = "<name>", strategy = "cheapest" | "fastest", from = "current" |
 --   "scratch", goal = <skill 1..300>; its steps may be empty or left out.
+--   A farm plan is compact too: item = <item id>, count = <1..1000>, source = "<a Farm page source key>" (optional);
+--   home "farm". Taking it on saves the goal and opens the farm guide (Modules/FarmFinder/PlanFarm.lua).
 --
 -- What taking a plan on means:
---   leveling  with a guide named: that written guide becomes the character's guide, through the guide picker's own call
+--   leveling  with myGuide: the guide is merged into the player's own guides and followed (or waits for Follow).
+--             with a guide named: that written guide becomes the character's guide, through the guide picker's own call
 --             (Engine/GuidePicker.lua GuidePicker:Pick; the guide engine keeps each guide's place, so nothing is lost).
 --             With quest steps and no guide: only where the older route planner runs (the suite's tests of it); the guide
 --             engine follows written guides, so such a plan is listed with the reason and not taken on.
@@ -61,15 +69,15 @@ Panoply.Hub = Plans   -- the name Core/Bootstrap.lua, Engine/NoGuide.lua and Eng
 
 Plans.FORMAT = 1
 Plans.GLOBAL = "PanoplySuitePlans"
-Plans.TYPES = { leveling = true, hunt = true, spec = true, auction = true, places = true, profession = true }
+Plans.TYPES = { leveling = true, hunt = true, spec = true, auction = true, places = true, profession = true, farm = true }
 Plans.ROUTE = { leveling = true }               -- the kinds that can become the route of the older route planner
 Plans.MODES = { ["side-trip"] = true, replan = true }
 Plans.KEEPS = { saved = true, once = true }
 Plans.TARGETS = { quest = true, place = true, item = true, talent = true, recipe = true, stop = true }
 Plans.QUEST_ACTIONS = { accept = "a", complete = "d", turnin = "t" }
 Plans.GOAL_OF = { accept = "accept", complete = "complete", turnin = "turnin" }
-Plans.HOMES = { guide = true, classspec = true, professions = true, ["goto"] = true, auctions = true, pet = true }
-Plans.HOME_OF = { leveling = "guide", hunt = "guide", spec = "classspec", auction = "auctions", places = "goto", profession = "professions" }
+Plans.HOMES = { guide = true, classspec = true, professions = true, ["goto"] = true, auctions = true, pet = true, farm = true }
+Plans.HOME_OF = { leveling = "guide", hunt = "guide", spec = "classspec", auction = "auctions", places = "goto", profession = "professions", farm = "farm" }
 Plans.CONDITIONS = { minLevel = "number", maxLevel = "number", questDone = "number", questNotDone = "number", haveItem = "table", lackItem = "table" }
 Plans.STRATEGIES = { cheapest = "Cheapest", fastest = "Fastest" }
 Plans.FROMS = { current = "from your skill", scratch = "from scratch" }
@@ -82,6 +90,7 @@ Plans.MAX_GOAL = 300        -- the highest skill a profession plan may name
 Plans.MAX_NODES = 60000     -- values in one plan file (40 plans of 400 steps with conditions stay well under it)
 Plans.MAX_BYTES = 1048576   -- bytes of text the check is worked out over
 Plans.MAX_ID, Plans.MAX_TITLE, Plans.MAX_NAME, Plans.MAX_GUIDE, Plans.MAX_STAMP = 64, 120, 64, 120, 32
+Plans.MAX_NOTE = 120        -- A step's note in a guide of the player's own
 
 Plans.LINE_EMPTY = "Plans you send from the companion app appear here after you log in or press Reload."
 Plans.LINE_COMBAT = "You are in combat. Reload works when the fight is over."
@@ -101,6 +110,8 @@ Plans.LINE_NO_GUIDE = "The leveling guide is not available right now, so this pl
 Plans.LINE_QUEST_STEPS = "This leveling plan is a list of quest steps. The guide follows written guides, so it is not followed here. Send a guide instead."
 Plans.LINE_FOLLOWING = "You follow %s's guide. Press Switch to follow this plan's guide instead; that ends following."
 Plans.LINE_GUIDE_COMBAT = "You are in combat. The guide opens when the fight is over."
+Plans.LINE_MINE_READY = "This guide is on your My guides list. Press Follow to follow it."
+Plans.LINE_MINE_COMBAT = "You are in combat. Your guide is followed when the fight is over."
 
 Panoply.defaults.account.hubTakeOn = true
 
@@ -230,7 +241,8 @@ end
 function Plans.Text(s, max)
   if type(s) ~= "string" or #s > max * 4 then return nil end
   s = s:gsub("|T.-|t", ""):gsub("|A.-|a", ""):gsub("|K.-|k", ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[%w_]-:", "")
-  s = s:gsub("|H.-|h", ""):gsub("|", ""):gsub("%c", " ")
+  -- The closing codes go whole (a colour's "|r", a link's last "|h"), never their letter alone ("|cffffd100Title|r" was "Titler")
+  s = s:gsub("|H.-|h", ""):gsub("|[nN]", " "):gsub("|[hrRtak]", ""):gsub("|", ""):gsub("%c", " ")
   if #s > max then
     local cut = max
     while cut > 0 and byte(s, cut + 1) and byte(s, cut + 1) >= 128 and byte(s, cut + 1) < 192 do cut = cut - 1 end
@@ -264,7 +276,7 @@ local function cleanWhen(when)
   return out
 end
 
-local function cleanSteps(steps)
+local function cleanSteps(steps, mine)
   local out = {}
   if type(steps) ~= "table" then return out end
   for i = 1, Plans.MAX_STEPS + 1 do
@@ -277,6 +289,18 @@ local function cleanSteps(steps)
       local id = rawget(tg, "id")
       step.target = { kind = kind, id = whole(id, 1, Plans.MAX_INT) and id or nil, action = word(rawget(tg, "action"), Plans.QUEST_ACTIONS) }
       step.when = cleanWhen(rawget(st, "when"))
+      -- A guide of the player's own (only a plan with myGuide): a quest step's name, a step's note, a place's spot and name
+      if mine and kind == "place" then
+        local m, x, y = rawget(tg, "map"), rawget(tg, "x"), rawget(tg, "y")
+        step.target.map = whole(m, 1, Plans.MAX_INT) and m or nil
+        step.target.x = whole(x, 0, 10000) and x or nil
+        step.target.y = whole(y, 0, 10000) and y or nil
+        step.target.name = Plans.Text(rawget(tg, "name"), Plans.MAX_NAME)
+        if step.target.name == "" then step.target.name = nil end
+      end
+      local title, note = mine and Plans.Text(rawget(st, "title"), Plans.MAX_TITLE), mine and Plans.Text(rawget(st, "note"), Plans.MAX_NOTE)
+      if title and title ~= "" then step.title = title end
+      if note and note ~= "" then step.note = note end
     end
     out[i] = step
   end
@@ -294,7 +318,7 @@ function Plans.Listable(plan)
     if type(v) ~= "string" or #v > 4 * Plans.MAX_TITLE then return false end
   end
   local steps = rawget(plan, "steps")
-  if rawget(plan, "type") == "profession" then return steps == nil or type(steps) == "table" end
+  if rawget(plan, "type") == "profession" or rawget(plan, "type") == "farm" then return steps == nil or type(steps) == "table" end
   return type(steps) == "table"
 end
 
@@ -307,14 +331,24 @@ function Plans.Clean(plan)
   local out = {
     id = rawget(plan, "id"), type = text("type", 16), title = text("title", Plans.MAX_TITLE), character = text("character", Plans.MAX_NAME),
     realm = text("realm", Plans.MAX_NAME), flavor = text("flavor", 16), mode = text("mode", 16), keep = text("keep", 16),
-    home = word(rawget(plan, "home"), Plans.HOMES), steps = cleanSteps(rawget(plan, "steps")),
+    home = word(rawget(plan, "home"), Plans.HOMES),
   }
   if out.title == "" then out.title = "Plan" end
+  out.steps = cleanSteps(rawget(plan, "steps"), out.type == "leveling" and rawget(plan, "myGuide") ~= nil)
   local class = rawget(plan, "class")
   if type(class) == "string" and #class <= 32 and class:match("^%a+$") then out.class = class end
   local guide = rawget(plan, "guide")
   if out.type == "leveling" and type(guide) == "string" and #guide >= 1 and #guide <= Plans.MAX_GUIDE and guide:match("^[%w][%w%._/%-]*$") then
     out.guide = guide
+  end
+  -- A guide of the player's own (myGuide = { id, rev, title, base }); a broken one is kept as broken (Judge says so)
+  local mg = rawget(plan, "myGuide")
+  if out.type == "leveling" and mg ~= nil then
+    local m = type(mg) == "table" and mg or {}
+    local gid, rev, base = rawget(m, "id"), rawget(m, "rev"), rawget(m, "base")
+    local ok = type(gid) == "string" and #gid >= 1 and #gid <= Plans.MAX_ID and gid:match("^[%w][%w%._%-]*$") and whole(rev, 1, Plans.MAX_INT)
+    out.myGuide = ok and { id = gid, rev = rev, title = Plans.Text(rawget(m, "title"), Plans.MAX_TITLE) or "",
+                           base = whole(base, 0, Plans.MAX_INT) and base or nil } or { broken = true }
   end
   if out.type == "profession" then
     out.profession = Plans.Text(rawget(plan, "profession"), Plans.MAX_NAME)
@@ -323,6 +357,8 @@ function Plans.Clean(plan)
     local goal = rawget(plan, "goal")
     out.goal = whole(goal, 1, Plans.MAX_GOAL) and goal or nil
   end
+  local FP = Panoply.FarmFinder and Panoply.FarmFinder.PlanFarm   -- A farm plan's item, count and source
+  if out.type == "farm" and FP then FP.Clean(plan, out) end
   return out
 end
 
@@ -377,6 +413,44 @@ end
 
 function Plans:TakesOn() return not (Panoply.db and Panoply.db.hubTakeOn == false) end
 
+-- The Plans page is in the left list only while a plan of this character waits for Switch,
+-- runs, is paused (a side trip on hold) or held (the leveling route under a side trip). Taken, listed, done and replaced plans do not
+-- keep it there; search and /panoply plans still reach the page.
+Plans.IN_LIST = { waiting = true, active = true, paused = true, held = true }
+
+-- the saved plans, read only: never makes PanoplySuiteCharDB.hub or any table in it (store() would)
+local function readPlans()
+  local cdb = Panoply.cdb
+  local s = cdb and cdb.hub
+  if type(s) ~= "table" or type(s.plans) ~= "table" then return nil end
+  return s
+end
+
+function Plans:InList()
+  local s = readPlans()
+  if not s then return false end
+  for _, rec in pairs(s.plans) do
+    if type(rec) == "table" and Plans.IN_LIST[rec.status] then return true end
+  end
+  return false
+end
+
+-- The plans that wait for Switch (status "waiting"), in the page's order (newest first): the "plan waiting" alert (UI/AlertSources.lua).
+-- Read only.
+function Plans:Waiting()
+  local out, seen = {}, {}
+  local s = readPlans()
+  if not s then return out end
+  for _, id in ipairs(type(s.order) == "table" and s.order or {}) do
+    local rec = s.plans[id]
+    if type(rec) == "table" and rec.status == "waiting" and not seen[id] then out[#out + 1] = rec; seen[id] = true end
+  end
+  for id, rec in pairs(s.plans) do
+    if type(rec) == "table" and rec.status == "waiting" and not seen[id] then out[#out + 1] = rec; seen[id] = true end
+  end
+  return out
+end
+
 -------------------------------------------------------------------------------
 -- Who and what a plan is for
 -------------------------------------------------------------------------------
@@ -398,13 +472,14 @@ function Plans.ForMe(plan)
 end
 
 Plans.FLAVOR_NAME = { era = "Classic", forever = "WoW Forever" }
-Plans.TYPE_NAME = { leveling = "Leveling plan", hunt = "Hunt", spec = "Talent plan", auction = "Auction list", places = "Place tour", profession = "Profession plan" }
+Plans.TYPE_NAME = { leveling = "Leveling plan", hunt = "Hunt", spec = "Talent plan", auction = "Auction list", places = "Place tour", profession = "Profession plan",
+  farm = "Farm plan" }
 Plans.MODE_NAME = { ["side-trip"] = "Side trip", replan = "Replan" }
 Plans.KEEP_NAME = { saved = "Saved", once = "One-time" }
 Plans.STATUS_NAME = { active = "Active", paused = "Paused side trip", held = "Waiting behind a side trip", waiting = "Waiting",
   listed = "Not followed", taken = "Taken on", done = "Done", replaced = "Replaced" }
 -- where a plan that was taken on lives now, by kind (the status line of its card)
-Plans.TAKEN_NAME = { spec = "On the Class page", profession = "On the Professions page", leveling = "Your guide" }
+Plans.TAKEN_NAME = { spec = "On the Class page", profession = "On the Professions page", leveling = "Your guide", farm = "On the Farm page" }
 Plans.KIND_NAME = { quest = "quest", place = "place", item = "item", talent = "talent", recipe = "recipe", stop = "stop" }
 
 function Plans.Who(rec)
@@ -555,7 +630,13 @@ function Plans:Judge(rec)
   if not (Plans.MODES[rec.mode or ""] and Plans.KEEPS[rec.keep or ""]) then return false, "This plan's header cannot be read.", "no" end
   if rec.type == "spec" then return self:JudgeSpec(rec) end
   if rec.type == "profession" then return self:JudgeProfession(rec) end
+  if rec.type == "farm" then
+    local FP = Panoply.FarmFinder and Panoply.FarmFinder.PlanFarm
+    if not FP then return false, Plans.LINE_NOT_YET, "no" end
+    return FP.Judge(rec)
+  end
   if not Plans.ROUTE[rec.type] then return false, Plans.LINE_NOT_YET, "no" end
+  if plan.myGuide then return self:JudgeMyGuide(rec) end
   if plan.guide then return self:JudgeGuide(rec) end
   -- quest steps: only the older route planner can follow them (Engine/Planner.lua; in the add-on as shipped it builds no route)
   if not Panoply:OldRouteForTests() then
@@ -584,6 +665,31 @@ function Plans:JudgeGuide(rec)
     if g.id == id then return true, id end
   end
   return false, "This plan's guide is not one this character can follow (it is for another race, faction or game version).", "no"
+end
+
+-- A guide of the player's own. It is merged into the My guides list when it is read (Plans:MergeMine); following it
+-- needs the guide engine. Returns true, the guide's id; or false, why, kind.
+function Plans:MergeMine(rec)
+  local MG = Panoply.MyGuides
+  local plan = rec.plan
+  if rec.mineId then return rec.mineId end
+  if not (MG and MG.MergeIncoming) then return nil, Plans.LINE_NOT_YET end
+  if plan.myGuide.broken then return nil, "This guide of your own cannot be read. Send it again." end
+  local ok, gid, how = pcall(MG.MergeIncoming, MG, plan)
+  if not ok then Panoply:Debug("plans merge", gid) return nil, "This guide of your own cannot be read. Send it again." end
+  if not gid then return nil, how end
+  rec.mineId, rec.merged = gid, how
+  return gid
+end
+
+function Plans:JudgeMyGuide(rec)
+  local gid, why = self:MergeMine(rec)
+  if not gid then return false, why or Plans.LINE_NOT_YET, "no" end
+  local MG = Panoply.MyGuides
+  if not MG:Get(gid) then return false, "This guide is no longer on your My guides list.", "no" end
+  local PE = Panoply.PanoplyGuideEngine
+  if not (PE and PE.Active and PE:Active()) then return false, Plans.LINE_NO_GUIDE, "wait" end
+  return true, gid
 end
 
 -- A talent plan: its points, checked by the Class page's own rules. Returns true, points; or false, why, kind.
@@ -735,14 +841,35 @@ function Plans:Activate(id, opts)
     Panoply:Fire("PLANS_CHANGED")
     return true
   end
+  if rec.type == "farm" then   -- the goal is saved and the farm guide opens (Modules/FarmFinder/PlanFarm.lua)
+    Panoply.FarmFinder.PlanFarm.Activate(rec, got)
+    rec.started = wall()
+    Panoply:Fire("PLANS_CHANGED")
+    return true
+  end
   if rec.type == "profession" then
     -- the Professions page's own plan for that profession is set, as its dropdown would set it; nothing is crafted or bought
     local PP = Panoply.ProfPlans
     PP:SetChoice(got.name, got.value)
     if PP.SetGoal then PP:SetGoal(got.name, got.goal) end
+    if PP.SetPinFromPlan then PP:SetPinFromPlan(got.name, rec.plan) end   -- A trainer or vendor picked on the plan's list
     rec.status, rec.started = "taken", wall()
     rec.reason = (not Plans.HasProfession(got.name))
       and ("This character does not have %s yet. The plan is kept for when it does."):format(got.name) or nil
+    Panoply:Fire("PLANS_CHANGED")
+    return true
+  end
+  if rec.plan.myGuide then
+    -- A guide of the player's own, followed on the guide engine (in combat it waits for the fight to end)
+    local UR = Panoply.UserRoute
+    local followed, why = UR:FollowMine(got)
+    if followed ~= true then
+      rec.status, rec.reason = "waiting", why or "That guide could not be opened."
+      Panoply:Fire("PLANS_CHANGED")
+      return false, rec.reason
+    end
+    rec.status, rec.started = "taken", wall()
+    rec.reason = why == "after_combat" and Plans.LINE_MINE_COMBAT or nil
     Panoply:Fire("PLANS_CHANGED")
     return true
   end
@@ -913,6 +1040,9 @@ function Plans:OpenHome(id)
     -- the Class page, on its Talents tab (Modules/ClassPages)
     if CP and CP.Open then CP:Open(nil, "talents") else M:Open("class") end
   elseif home == "professions" then M:Open("professions")
+  elseif home == "farm" then
+    local FP = Panoply.FarmFinder and Panoply.FarmFinder.PlanFarm
+    if FP then FP.OpenHome(rec) else M:Open("farm") end
   elseif home == "auctions" then
     M:Open("auctions")
     local Pn = Panoply.Auctions and Panoply.Auctions.Panel
@@ -937,7 +1067,7 @@ function Plans:OpenHome(id)
   return home
 end
 Plans.HOME_LABEL = { guide = "Open the Guide", classspec = "Open the Class page", professions = "Open Professions", ["goto"] = "Open Go to",
-  auctions = "Open Auctions", pet = "Open the Pet tab" }
+  auctions = "Open Auctions", pet = "Open the Pet tab", farm = "Open Farm" }
 function Plans.HomeOf(rec) return (Plans.HOMES[rec.home or ""] and rec.home) or Plans.HOME_OF[rec.type or ""] or "guide" end
 
 -- Reload: the game's own reload, which is what reads the plans add-on again. Never in combat.
@@ -989,10 +1119,20 @@ end
 local function tookLine(rec)
   if rec.type == "spec" then
     return ("Talent plan taken on: %s. It is your plan on the Class page now; no talent point was spent."):format(rec.title)
+  elseif rec.type == "farm" and Panoply.FarmFinder and Panoply.FarmFinder.PlanFarm then
+    return Panoply.FarmFinder.PlanFarm.TookLine(rec)
   elseif rec.type == "profession" then
     local p = rec.plan
     return ("Profession plan taken on: %s. %s is set to %s, %s, on the Professions page. Its goal, %d, is kept with it."):format(rec.title,
       tostring(p.profession), Plans.STRATEGIES[p.strategy] or "", Plans.FROMS[p.from] or "", p.goal or 0)
+  elseif rec.plan and rec.plan.myGuide then
+    local MG = Panoply.MyGuides
+    local g = MG and rec.mineId and MG:Get(rec.mineId)
+    local name = g and g.title or rec.title
+    if rec.reason == Plans.LINE_MINE_COMBAT then
+      return ("Your guide from the companion app is on your My guides list: %s. It is followed when the fight is over."):format(name)
+    end
+    return ("Your guide from the companion app is on your My guides list and followed now: %s."):format(name)
   elseif rec.plan and rec.plan.guide then
     local GP = Panoply.GuidePicker
     local name = GP and GP.Title and GP:Title(rec.plan.guide)
@@ -1053,6 +1193,13 @@ local function read(self, db, file)
       end
     elseif not self:TakesOn() then
       rec.reason = Plans.LINE_HELD
+      if rec.plan.myGuide then
+        -- A guide of the player's own is on the My guides list already; following it is the player's call
+        rec.reason = Plans.LINE_MINE_READY
+        local MG = Panoply.MyGuides
+        local g = MG and rec.mineId and MG:Get(rec.mineId)
+        Panoply:Print(("A guide of your own came from the companion app: %s. It is on your My guides list; press Follow to follow it."):format(g and g.title or rec.title))
+      end
     elseif leads and routed then
       rec.reason = Plans.LINE_BEHIND
     elseif partner then
@@ -1104,7 +1251,7 @@ function Plans:Rejudge(quick)
         local ok, why, kind = self:Judge(rec)
         if ok then
           rec.status = "waiting"
-          if rec.reason ~= Plans.LINE_BEHIND and rec.reason ~= Plans.LINE_HELD then rec.reason = Plans.LINE_READY end
+          if rec.reason ~= Plans.LINE_BEHIND and rec.reason ~= Plans.LINE_HELD then rec.reason = rec.plan and rec.plan.myGuide and Plans.LINE_MINE_READY or Plans.LINE_READY end
         else
           rec.status, rec.reason = (kind == "wait") and "waiting" or "listed", why
         end
@@ -1207,7 +1354,7 @@ function Plans:OnPlanFinished()
 end
 
 -------------------------------------------------------------------------------
--- What the Plans page shows (plain data: also read by the tests and the previews)
+-- What the Plans page shows (plain data: also read by the tests)
 -------------------------------------------------------------------------------
 local MONTHS = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" }
 function Plans.DateText(t)
@@ -1231,7 +1378,8 @@ function Plans:RecView(rec)
   -- side trip / replan is a word about routes only; a guide, a talent plan and a profession plan have no such thing
   local plan = type(rec.plan) == "table" and rec.plan or {}
   local guide = rec.type == "leveling" and plan.guide or nil
-  local routeKind = Plans.ROUTE[rec.type] and not guide
+  local mine = rec.type == "leveling" and plan.myGuide or nil       -- A guide of the player's own
+  local routeKind = Plans.ROUTE[rec.type] and not guide and not mine
   local kind = routeKind and v.mode ~= "" and (v.mode .. ". ") or ""
   v.line = ("%s for %s. %s%s. Received %s."):format(v.type, v.who, kind, v.keep, v.received)
   -- what the plan asks for, in our own words
@@ -1242,12 +1390,20 @@ function Plans:RecView(rec)
     local name = GP and GP.Title and GP:Title(guide)
     if name then v.detail = ("Guide: %s."):format(name) end
     v.guideCurrent = GP and GP.Current and GP:Current() == guide or false
+  elseif rec.type == "farm" and Panoply.FarmFinder and Panoply.FarmFinder.PlanFarm then
+    v.detail = Panoply.FarmFinder.PlanFarm.Detail(plan)
+  elseif mine then
+    local n = #(plan.steps or {})
+    v.detail = (n == 1 and "A guide of your own: 1 step." or ("A guide of your own: %d steps."):format(n)) .. " It is on your My guides list."
+    local MG = Panoply.MyGuides
+    v.mineCurrent = MG and rec.mineId ~= nil and MG:FollowedId() == rec.mineId or false
   elseif rec.type == "spec" and #(plan.steps or {}) > 0 then
     v.detail = #plan.steps == 1 and "1 talent point." or ("%d talent points."):format(#plan.steps)
   end
   if rec.status == "taken" then
     v.status = Plans.TAKEN_NAME[rec.type] or v.status
     if guide and not v.guideCurrent then v.status = "Taken on; you follow another guide now" end
+    if mine and not v.mineCurrent then v.status = "On your My guides list" end
   end
   v.statusLine = "Status: " .. v.status .. (v.progress and (". " .. v.progress) or "") .. "."
   -- what the buttons may do
@@ -1257,6 +1413,10 @@ function Plans:RecView(rec)
   v.canSwitch = not v.isActive and rec.status ~= "held" and rec.status ~= "taken" and rec.status ~= "listed"
   v.switchLabel = (rec.status == "done" or rec.status == "replaced") and "Start again" or (rec.status == "paused" and "Continue" or "Switch")
   if guide and rec.status == "taken" and not v.guideCurrent then v.canSwitch, v.switchLabel = true, "Follow again" end
+  if mine then
+    if v.switchLabel == "Switch" then v.switchLabel = "Follow" end
+    if rec.status == "taken" and not v.mineCurrent then v.canSwitch, v.switchLabel = true, "Follow again" end
+  end
   return v
 end
 

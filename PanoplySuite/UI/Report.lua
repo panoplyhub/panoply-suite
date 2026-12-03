@@ -1,9 +1,9 @@
--- Panoply Suite "Report a problem" window (SPEC-REPORTS.md).
+-- Panoply Suite "Report a problem" window.
 -- Original code for Panoply Suite. No third-party code.
 --
 -- Ways in: the flag button beside "Step N of M" on the guide window, right-click on a step row
 -- (guide window "Up next" and the Leveling tab), the guide window's right-click menu, the Help
--- tab, and /panoply report. The add-on itself sends nothing. 0.9.4 (ticket pipeline, step 11): Send opens a consent notice
+-- tab, and /panoply report. The add-on itself sends nothing. Ticket pipeline: Send opens a consent notice
 -- (what is included, what is not, that the companion app must be running, what "Send and reload" does) and nothing is saved
 -- until the player picks "Send and reload" (save, then ReloadUI outside combat; in combat after it), "Send later" (save,
 -- no reload) or "Cancel" (nothing saved). The report is saved in PanoplySuiteReportsDB, and the desktop app on this computer
@@ -20,7 +20,7 @@ RW.NOTE_HEAD, RW.NOTE_HEAD_FEEDBACK = "Anything else? (optional)", "Your feedbac
 RW.PLACEHOLDER, RW.PLACEHOLDER_FEEDBACK = "For example: the quest giver isn't at this spot.", "For example: it would help to see how far the next step is."
 RW.CREDIT_LABEL, RW.CREDIT_PLACEHOLDER = "Credit me as (optional)", "Anonymous if empty"
 RW.CREDIT_HINT = "Leave this empty to stay anonymous. If you type a name, we may thank you by it in the release notes once this is fixed."
--- 0.9.5 phase 4A4 (spec 06 section 4, 06b): what the window says about where a report goes is the sharing state line (Core/Sharing.lua),
+-- What the window says about where a report goes is the sharing state line (Core/Sharing.lua),
 -- generated from the one setting; nothing here says it on its own any more.
 RW.SAVED = "Thanks. Your report is saved. " .. Panoply.Sharing.SAVED_SENDING
 RW.SAVED_OFF = "Thanks. Your report is saved on this computer."
@@ -67,7 +67,7 @@ function RW:Create()
   f.stepQuest = Skin.Ink(f.card, 11, Skin.colors.inkTitle)
   if f.stepQuest.SetWordWrap then f.stepQuest:SetWordWrap(false) end
   f.card:Hide()
-  -- 0.9.5 phase 4L (spec 06 section 5): what the report is about, at the top in muted text (it replaces the step card)
+  -- What the report is about, at the top in muted text (it replaces the step card)
   f.about = Skin.Ink(f, 12, Skin.colors.inkSoft)
   -- reasons
   f.reasonHead = Skin.Heading(f, 13); f.reasonHead:SetText("What's wrong?")
@@ -139,7 +139,7 @@ function RW:Create()
   f.send = Skin.Button(f, "Send", 110, 28, function() RW:Send() end, "Send the report",
     "Shows what is included and asks you to confirm. Nothing is saved until you do.")
   f.cancel = Skin.Button(f, "Cancel", 100, 28, function() RW:Close() end, "Cancel", "Close without saving anything.")
-  -- 0.8.4: the report as text the player can select and copy (UI/ReportCopy.lua); nothing is saved or sent by it
+  -- The report as text the player can select and copy (UI/ReportCopy.lua); nothing is saved or sent by it
   f.copy = Skin.Button(f, "Copy as text", 130, 28, function() RW:CopyOut() end, "Copy as text",
     "Shows this report as text you can select and copy, to paste somewhere yourself. Nothing is sent.")
   f.buttons = { f.send, f.cancel, f.copy }
@@ -155,7 +155,7 @@ local function copy(t)
 end
 
 -- The report as it stands right now (the snapshot taken when the window opened, plus your choices).
--- 0.9.4: never the character's name or realm (the note is scrubbed of them); "Feedback / idea" makes it kind "feedback" with no
+-- Never the character's name or realm (the note is scrubbed of them); "Feedback / idea" makes it kind "feedback" with no
 -- reason and no step; the credit is what is typed in "Credit me as" (trimmed, at most 40 characters), absent when empty.
 function RW:Current()
   local base = self.base
@@ -215,7 +215,7 @@ end
 -- Centred a little above the middle, never past the top or bottom of the screen.
 function RW:Place()
   local f = self.frame
-  -- 0.9.5: where the player dragged it, or beside the main window when that is open (Panoply.Windows:PlaceChild); else centred as before
+  -- Where the player dragged it, or beside the main window when that is open (Panoply.Windows:PlaceChild); else centred as before
   if Panoply.Windows and Panoply.Windows:PlaceChild(f) then return end
   local screenH = (UIParent and UIParent.GetHeight and UIParent:GetHeight()) or 768
   local room = (screenH - (f:GetHeight() or 0)) / 2 - 10
@@ -223,7 +223,7 @@ function RW:Place()
   f:ClearAllPoints(); f:SetPoint("CENTER", UIParent, "CENTER", 0, up)
 end
 
--- "About: Goretusk Snouts, step 5 of 27 · Westfall, Westfall 52.3, 47.1" (spec 06 section 5): the step (its words and number, when the report
+-- "About: Goretusk Snouts, step 5 of 27 · Westfall, Westfall 52.3, 47.1": the step (its words and number, when the report
 -- is about one) and where the player stands. nil when nothing is known.
 function RW:AboutText()
   local base = self.base
@@ -250,7 +250,7 @@ function RW:AboutText()
   return "About: " .. table.concat(parts, ", ")
 end
 
--- Can Send be pressed: a problem needs a category (spec 06 section 5); feedback needs a note.
+-- Can Send be pressed: a problem needs a category; feedback needs a note.
 function RW:CanSend()
   local f = self.frame
   if self.type == "feedback" then return f and (f.note:GetText() or ""):find("%S") ~= nil or false end
@@ -280,7 +280,7 @@ function RW:Update()
   f.how:SetTextColor(c[1], c[2], c[3], 1)
   -- no Panoply Hub on this computer: the report can only be saved here
   f.send.label:SetText(Panoply.Sharing:State() == "nohub" and "Save" or "Send")
-  -- 0.9.5 phase 4L (spec 06 section 5): a problem needs one of the categories; feedback needs a note (0.9.4 review K2: a note of only
+  -- A problem needs one of the categories; feedback needs a note (a note of only
   -- spaces is no note). The button's tooltip says what is missing.
   local can = self:CanSend()
   f.send:SetEnabledLook(can)
@@ -293,7 +293,7 @@ function RW:Update()
 end
 
 -- The window always fits the screen: the "What we'll send" panel gives up height first.
--- Nov 2026: the report windows resize. Each is as tall as what it says (its layout sets the height), so the grip changes the
+-- The report windows resize. Each is as tall as what it says (its layout sets the height), so the grip changes the
 -- width and the words wrap to it; the width is remembered.
 function RW:Resizable(f, key, minW, layout)
   if f.panoplyResize then return end
@@ -336,13 +336,13 @@ function RW:LayoutOnce()
   for _, b in ipairs(f.typeButtons) do Skin.FitButton(b, 60, tw) end
   local th = Skin.FlowButtons(f, f.typeButtons, x, y, tw, SP.s, 60)
   y = y - th - SP.l
-  -- what it is about (muted, spec 06 section 5)
+  -- what it is about (muted)
   if (f.about:GetText() or "") ~= "" then
     f.about:Show()
     f.about:ClearAllPoints(); f.about:SetPoint("TOPLEFT", f, "TOPLEFT", x, y); f.about:SetWidth(tw)
     y = y - TH(f.about, tw) - SP.m
   else f.about:Hide() end
-  f.card:Hide()   -- 0.9.5: the step card is replaced by the About line above
+  f.card:Hide()   -- the step card is replaced by the About line above
   -- reasons (a problem only: feedback needs no reason)
   if feedback then
     f.reasonHead:Hide()
@@ -406,6 +406,7 @@ function RW:LayoutOnce()
   bh = Skin.FlowButtons(f, f.buttons, x, y, tw, SP.m, 90)
   y = y - bh - SP.l
   f:SetHeight(-y)
+  Panoply.Windows:KeepOn(f)   -- (wholly on the screen at its new height)
   return -y
 end
 
@@ -465,7 +466,7 @@ function RW:Close()
   end
 end
 
--- 0.8.4: every line of the report as it stands now, in a window where it can be selected and copied. Returns that window.
+-- Every line of the report as it stands now, in a window where it can be selected and copied. Returns that window.
 function RW:CopyOut()
   if not (self.base and Panoply.ReportCopy) then return nil end
   return Panoply.ReportCopy:Open(R:Lines(self:Current()))
@@ -473,7 +474,7 @@ end
 
 -- The window's Send button: nothing is saved yet. It opens the consent notice (what is included, what is not, what "Send and
 -- reload" does); the three buttons there decide. Returns the notice window.
--- 0.9.5 phase 4A4 (06b section 2): with Panoply Hub installed and sharing off, the one question comes first ("Send this report with
+-- With Panoply Hub installed and sharing off, the one question comes first ("Send this report with
 -- Panoply Hub?"); its answer is kept for this report (RW.shareFlags) and the notice follows, except for "Keep it on this computer",
 -- which saves at once.
 function RW:Send()
@@ -492,7 +493,7 @@ function RW:Commit(reload)
   local rep, why
   if cur.keepLocal then rep, why = R:SubmitLocal(cur) else rep, why = R:Submit(cur) end
   if not rep then
-    -- 0.9.4 (review K2): a refused save never leaves the player with a hidden window: the notice closes and the report window
+    -- A refused save never leaves the player with a hidden window: the notice closes and the report window
     -- (its note, reason and credit kept) comes back, with the reason in chat
     RW.Consent:Close()
     if self.frame then self.frame:Show() self:Update() end
@@ -519,7 +520,7 @@ RW.COMBAT = "Your report is saved. You are in combat, so the game will reload as
 RW.NO_RELOAD = "This game version can't reload from here. Type /reload to send your report now."
 
 -------------------------------------------------------------------------------
--- The consent notice (0.9.4): shown after Send, before anything is saved.
+-- The consent notice: shown after Send, before anything is saved.
 -------------------------------------------------------------------------------
 local RC = {}
 RW.Consent = RC
@@ -532,7 +533,7 @@ RC.INCLUDED = {
   "the note you wrote",
   "the text of recent Panoply Suite errors",
 }
--- 0.9.4 (review K6): the list above is our; a report also saves a few more things (level, faction, map position, quest IDs, route,
+-- The list above is the short one; a report also saves a few more things (level, faction, map position, quest IDs, route,
 -- settings), so this one true sentence follows it and points at the full list
 RC.ALSO = "It also includes your level, faction and where you are on the route; \"Show what we'll send\" lists everything."
 RC.NOT = "It does not include your character name, realm, race or class."
@@ -604,6 +605,7 @@ function RC:Layout()
   local bh = Skin.FlowButtons(f, list, x, y, tw, SP.m, 90)
   y = y - bh - SP.l
   f:SetHeight(-y)
+  Panoply.Windows:KeepOn(f)   -- (wholly on the screen at its new height)
   return -y
 end
 
@@ -658,7 +660,7 @@ function RC:Close()
 end
 
 -------------------------------------------------------------------------------
--- 0.9.5 phase 4A4 (06b section 2): the sharing question. Shown on Send while Panoply Hub is installed and "Send reports with Panoply Hub"
+-- The sharing question. Shown on Send while Panoply Hub is installed and "Send reports with Panoply Hub"
 -- is off, before the notice. Its answer is for this report: "Send this one" (Hub sends this one; the setting stays off), "Always send"
 -- (turns the setting on), "Keep it on this computer" (saved here at once, and this report is never asked about again). The X goes back
 -- to the report window; nothing is saved.
@@ -666,7 +668,7 @@ end
 local RS = {}
 RW.Share = RS
 RS.WIDTH = 460
--- 0.9.5 phase 4L (06b section 3): the state line, word for word, then where the setting is (no other words about what leaves the computer)
+-- The state line, word for word, then where the setting is (no other words about what leaves the computer)
 function RS.Body() return Panoply.Sharing:Line() .. " You can change this any time in " .. Panoply:SettingsPath("send") .. "." end
 
 function RS:Create()
@@ -701,6 +703,7 @@ function RS:Layout()
   local bh = Skin.FlowButtons(f, list, x, y, tw, SP.m, 90)
   y = y - bh - SP.l
   f:SetHeight(-y)
+  Panoply.Windows:KeepOn(f)   -- (wholly on the screen at its new height)
   return -y
 end
 
@@ -740,10 +743,10 @@ local PV = {}
 RW.Problems = PV
 PV.WIDTH, PV.MAX_VIEW = 560, 420
 PV.TITLE = "Noted Panoply Suite problems"
--- 0.9.5 phase 4L (spec 06 section 6): a readable list. The header line is kept word for word.
+-- A readable list. The header line is kept word for word.
 PV.INTRO = "Only Panoply Suite's own errors are noted. Errors from the game or other add-ons are passed on untouched and never kept."
 PV.EMPTY = "No problems noted. Panoply Suite hasn't hit an error on this computer (or the list was cleared)."
-function PV.ShareLine() return Panoply.Sharing:Line() end   -- 0.9.5 phase 4A4: the sharing state line, at the bottom of the list
+function PV.ShareLine() return Panoply.Sharing:Line() end   -- the sharing state line, at the bottom of the list
 PV.OFF_CAPTURE = "Noting errors is off: new problems are not kept."
 PV.REPEATING = 50          -- more than this many times: the Repeating chip
 PV.CLEAR_ASK = "Clear every noted problem from this computer?"
@@ -783,7 +786,7 @@ function PV.Module(e)
   return e and e.where or "Panoply Suite"
 end
 
--- The rows: every noted problem, most counted first (spec 06 section 6).
+-- The rows: every noted problem, most counted first.
 function PV:Rows()
   local db = R.db
   local list = {}
@@ -889,7 +892,7 @@ function PV:Layout()
       row.title:SetText(r.title)
       row.facts:SetText(PV.FactsLine(r))
       if Skin.Sections and Skin.Sections.SetChevron then Skin.Sections.SetChevron(row.chev, open) end
-      -- chips on the right: Repeating (over 50), and Fixed in <version> for a problem a later version fixed (phase 4A4's fixedIn)
+      -- chips on the right: Repeating (over 50), and Fixed in <version> for a problem a later version fixed (fixedIn)
       local cx = w - 30
       local chipsW = 0
       if r.repeating then row.chip:Set("state.warn", "Repeating") row.chip:Show() else row.chip:Hide() end
@@ -971,6 +974,7 @@ function PV:Layout()
   bh = Skin.FlowButtons(f, list, x, y, tw, SP.m, 80)
   y = y - bh - SP.l
   f:SetHeight(-y)
+  Panoply.Windows:KeepOn(f)   -- (wholly on the screen at its new height)
   return -y, #rows
 end
 
@@ -997,9 +1001,9 @@ Panoply:Listen("REPORTS_CHANGED", function()
 end)
 
 -------------------------------------------------------------------------------
--- Notices about your reports (0.9.4): "Report queued" after a reload, "Report PS-0042 received" when the companion app has
+-- Notices about your reports: "Report queued" after a reload, "Report PS-0042 received" when the companion app has
 -- recorded a ticket number, "PS-0042 was fixed in 0.9.5. Thank you." when it is fixed, "Reply to report PS-0042: ..." when a
--- reply to the report has come (0.9.9.7; plain text only, see R.CleanReply). Each is shown once (Core/Reports.lua
+-- reply to the report has come (plain text only, see R.CleanReply). Each is shown once (Core/Reports.lua
 -- R:TakeNotices decides and remembers), all together in ONE small card at the next load, never a pile of windows.
 -------------------------------------------------------------------------------
 local NT = {}
@@ -1040,6 +1044,7 @@ function NT:Layout()
   local bh = Skin.FlowButtons(f, f.buttons, x, y, tw, SP.s, 64)
   y = y - bh - SP.l
   f:SetHeight(math.max(96, -y))
+  Panoply.Windows:KeepOn(f)   -- (wholly on the screen at its new height: a long card hangs 300 below the top)
 end
 
 -- Show the lines in the one card.
@@ -1054,7 +1059,7 @@ end
 function NT:Hide() if self.frame then self.frame:Hide() end end
 
 -- Take what is owed (once) and show it.
--- 0.9.4 (review K10): what was shown is marked as shown only AFTER the card has been drawn; an error in drawing leaves it owed.
+-- What was shown is marked as shown only AFTER the card has been drawn; an error in drawing leaves it owed.
 function NT:Run()
   if not R.db then return nil end
   local lines, commit = R:OwedNotices()
@@ -1105,7 +1110,7 @@ local function rowHit(parent, win)
   return h
 end
 
--- Guide window: the report button (hidden since 0.9.5 phase 4K; the actions menu opens it), and right-click on the Up next rows.
+-- Guide window: the report button (hidden; the actions menu opens it), and right-click on the Up next rows.
 local UI = Panoply.UI
 if UI and not UI.panoplyReportHooked then
   UI.panoplyReportHooked = true
@@ -1120,15 +1125,15 @@ if UI and not UI.panoplyReportHooked then
       self.reportBtn = b
       self.upHits = {}
       for i, l in ipairs(self.upLines or {}) do
-        -- Nov 2026: the Up next rows scroll with the guide's body, so their click areas live in the same clipping frame (a row
+        -- The Up next rows scroll with the guide's body, so their click areas live in the same clipping frame (a row
         -- scrolled out of view must not take a click meant for the buttons under it)
         local h = rowHit(self.clip or self.frame, self.frame)
-        -- 0.7.1: no vertical padding: with 2 px above and below, neighbouring rows' click areas
+        -- No vertical padding: with 2 px above and below, neighbouring rows' click areas
         -- overlapped at the same frame level (the client then picks either one for a right-click)
         h:SetPoint("TOPLEFT", self.upIcons[i], "TOPLEFT", -2, 0)
         h:SetPoint("BOTTOMRIGHT", l, "BOTTOMRIGHT", 0, 0)
         self.upHits[i] = h
-        -- 0.9.5 r095: since phase 4K a row that bundles several quests is a button itself (a click lists every quest). Over it
+        -- A row that bundles several quests is a button itself (a click lists every quest). Over it
         -- the click area above would take that click, so on such a row the row's own button takes the right-click and the drag too
         local row = self.upRows and self.upRows[i]
         if row and not row.panoplyReportClicks then
@@ -1155,7 +1160,7 @@ if UI and not UI.panoplyReportHooked then
     local r = refresh(self, ...)
     local b = self.reportBtn
     if b and self.frame then
-      -- 0.9.5 phase 4K (spec 06a section 3.3): no flag beside the step number any more; Report a problem is in the actions row's
+      -- No flag beside the step number any more; Report a problem is in the actions row's
       -- menu (UI:ActionsMenuItems). The button stays, hidden, as the one way that menu entry and old key paths open the report.
       b:Hide()
       local E = Panoply.Engine
@@ -1165,7 +1170,7 @@ if UI and not UI.panoplyReportHooked then
         local l = self.upLines[i]
         local idx = (self.mode == "step" and E.index or 0) + i
         if self.mode == "install" or (step and step.isTravel) then idx = E.index + i - 1 end
-        -- 0.9.5 r095: the row (phase 4K) is hidden on every refresh and shown again only while it is drawn, but its line keeps its
+        -- The row is hidden on every refresh and shown again only while it is drawn, but its line keeps its
         -- own shown flag; the click area follows the row, so a folded Up next leaves no click area over what is drawn there now
         local row = self.upRows and self.upRows[i]
         local drawn = l:IsShown() and (not row or row:IsShown())
@@ -1201,7 +1206,7 @@ if def and not def.panoplyReportHooked then
   def.refresh = function(p, ...)
     refresh(p, ...)
     local E = Panoply.Engine
-    -- 0.9.5 phase 4K: a route row says which guide step it is (a trainer step put in beside the guide is none)
+    -- A route row says which guide step it is (a trainer step put in beside the guide is none)
     local rows = p.routeCard and p.routeCard.rows or {}
     for i, h in ipairs(p.reportHits or {}) do
       local row = rows[i]
@@ -1212,11 +1217,11 @@ if def and not def.panoplyReportHooked then
 end
 
 -- Help page: the command in the list (the Report a problem button is on the page itself).
--- 0.9.5 phase 4A4: registered with the other commands in Core/Slash.lua (key "report")
+-- Registered with the other commands in Core/Slash.lua (key "report")
 
 -- /panoply report [general]  (Core/Slash.lua loads after this file, so the command is added once
 -- everything has loaded)
--- Nov 18 2026 (easier report access): /panoply idea opens the window already set to Feedback / idea
+-- Easier report access: /panoply idea opens the window already set to Feedback / idea
 function RW.HookSlash()
   if Panoply.panoplyReportSlash or type(Panoply.Slash) ~= "function" then return end
   Panoply.panoplyReportSlash = true
@@ -1237,7 +1242,7 @@ function RW.HookSlash()
 end
 
 -------------------------------------------------------------------------------
--- Nov 18 2026 (easier report access): a one-time tip the first time the guide window opens. It is a tip, not a control: the
+-- Easier report access: a one-time tip the first time the guide window opens. It is a tip, not a control: the
 -- game's chat gets the line, and the banner at the top of the screen (UI/Toast.lua) shows it for a few seconds. Nothing is added to
 -- the guide window. Never in combat (it waits for the fight to end), never over setup or the tour (it waits for them to finish),
 -- never while playing along (there is no guide window then).

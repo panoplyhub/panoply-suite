@@ -1,11 +1,11 @@
--- Panoply Suite zone level ranges (Step 2 item E, our decisions 9 and 26; docs/step2/ZONE-LEVELS-CHECK.md is the sheet to check them against the game).
+-- Panoply Suite zone level ranges.
 --
 -- The game's own client table has a level range column for every map, but it is 0 for all 54 Era rows, and ranges worked out from the
 -- creatures inside a zone box are useless (the boxes overlap their neighbours). So the ranges are written here by hand, and a range is
 -- SHOWN only after somebody has seen it in the game and set `checked` to true in its row. Until then the row's range is only a proposal:
 -- no zone exit, no toolbar chip and no tooltip says it. A city shows "City" instead of a range (that is a fact, not a level).
 --
--- Classic Era and WoW Forever each have their OWN range for a zone ("will be different probably for classic vs. forever"), each with its
+-- Classic Era and WoW Forever each have their OWN range for a zone, each with its
 -- own checked flag, and a client reads only its own: on Era the Forever numbers are never looked at, and on Forever the Era ones are not.
 -- A zone only one client has (Forever's new zones) has only that client's slot, so the other client has no row for it at all.
 --

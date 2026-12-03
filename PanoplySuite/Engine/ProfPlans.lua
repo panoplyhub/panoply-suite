@@ -1,4 +1,4 @@
--- Panoply Suite 0.9.5, phase 4B: a plan per profession (docs/specs/page-redesigns-v1.md section 2.2, queue item 2). Until 0.9.4 one
+-- A plan per profession. Before, one
 -- plan choice applied to every profession at once: Cheapest / Fastest (PanoplySuiteDB.profStrategy, account-wide) and From my skill /
 -- From scratch (PanoplySuiteCharDB.professions.mode, or the older PanoplySuiteDB.profPlanFrom). Now each profession has its own, in the
 -- NEW per-character key PanoplySuiteCharDB.profPlans[profession] = { strategy = "cheapest" | "fastest", from = "current" | "scratch" }.
@@ -101,15 +101,72 @@ function PP:SetChoice(name, value)
   return false
 end
 
--- 0.9.9.7: the skill a profession's plan works towards (1 to 300), kept with its plan as a NEW field,
+-- The skill a profession's plan works towards (1 to 300), kept with its plan as a NEW field,
 -- PanoplySuiteCharDB.profPlans[profession].goal; nil = no goal of its own. A plan sent from the companion app sets it
--- (Engine/Plans.lua). Kept only: the profession guide still plans to its own end until it reads this.
+-- (Engine/Plans.lua). The profession guide plans to it (Engine/ProfGuide.lua G:PlanFor), so a new goal works the plan out again.
 function PP:SetGoal(name, goal)
   if type(name) ~= "string" or name == "" then return false end
   if goal ~= nil and not (type(goal) == "number" and goal == math.floor(goal) and goal >= 1 and goal <= 300) then return false end
   if not self:Store(true) then return false end
-  self:Get(name).goal = goal
+  local e = self:Get(name)
+  local was = e.goal
+  e.goal = goal
+  if was ~= goal then changed() end
   return true
+end
+
+-- A profession's goal (1 to 300), or nil when it has none. Only reads: a profession with no plan gets none made.
+function PP:Goal(name)
+  local t = type(name) == "string" and self:Store(false)
+  local e = t and t[name]
+  local g = type(e) == "table" and e.goal
+  if type(g) == "number" and g == math.floor(g) and g >= 1 and g <= 300 then return g end
+  return nil
+end
+
+-- One trainer or vendor the player picked on a plan sent from the companion app, for the guide to point at first. NEW
+-- field PanoplySuiteCharDB.profPlans[profession].pin = { npc = id }; the guide clears it once the player gets there
+-- (Engine/ProfGuide.lua G:PinStep). A plan sent with no such stop clears it too.
+function PP:SetPin(name, npc)
+  if type(name) ~= "string" or name == "" then return false end
+  if npc ~= nil and not (type(npc) == "number" and npc == math.floor(npc) and npc >= 1 and npc <= 2147483647) then return false end
+  local t = self:Store(npc ~= nil)
+  if not t then return npc == nil end
+  local e = t[name]
+  if type(e) ~= "table" then
+    if npc == nil then return true end
+    e = self:Get(name)
+  end
+  local was = type(e.pin) == "table" and e.pin.npc or nil
+  e.pin = npc and { npc = npc } or nil
+  if was ~= npc then changed() end
+  return true
+end
+
+-- the pin a plan carries: its first step, when that is a place naming an NPC (Engine/Plans.lua keeps a place step's id)
+function PP:SetPinFromPlan(name, plan)
+  local st = type(plan) == "table" and type(plan.steps) == "table" and plan.steps[1]
+  local tg = type(st) == "table" and st.target
+  local npc = type(tg) == "table" and tg.kind == "place" and tg.id or nil
+  return self:SetPin(name, npc)
+end
+
+-- the guide reached the pinned NPC: the pin goes, quietly (the guide is building its queue when it calls this)
+function PP:ClearPin(name, npc)
+  local t = type(name) == "string" and self:Store(false)
+  local e = t and t[name]
+  if type(e) == "table" and type(e.pin) == "table" and e.pin.npc == npc then e.pin = nil return true end
+  return false
+end
+
+-- the pinned NPC of a profession, or nil. Only reads.
+function PP:Pin(name)
+  local t = type(name) == "string" and self:Store(false)
+  local e = t and t[name]
+  local p = type(e) == "table" and e.pin
+  local npc = type(p) == "table" and p.npc
+  if type(npc) == "number" and npc >= 1 and npc == math.floor(npc) then return npc end
+  return nil
 end
 
 -- every profession's strategy at once (the old global choice was set: the settings panel's "Recipe plans", /panoply prof cheapest |

@@ -990,7 +990,7 @@ PD["Tailoring"] = {
       recipeName = "Pattern: Colorful Kilt",
       source = "drop",
       fee = 800,
-      droppedBy = { "Torn Fin Oracle" },
+      droppedBy = {  },
     },
     {
       id = 3849,
@@ -1026,7 +1026,7 @@ PD["Tailoring"] = {
       recipeName = "Pattern: Stylish Blue Shirt",
       source = "drop",
       fee = 600,
-      droppedBy = { "Torn Fin Oracle" },
+      droppedBy = {  },
     },
     {
       id = 7893,
@@ -1044,7 +1044,7 @@ PD["Tailoring"] = {
       recipeName = "Pattern: Stylish Green Shirt",
       source = "drop",
       fee = 600,
-      droppedBy = { "Torn Fin Coastrunner" },
+      droppedBy = {  },
     },
     {
       id = 3839,

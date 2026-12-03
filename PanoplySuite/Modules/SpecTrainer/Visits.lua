@@ -1,12 +1,12 @@
--- Panoply Suite, Step 2 item C: the spell plan by trainer visit (docs/step2/ABC-SPEC.md C-02; our decision 4 in docs/step2/DECISIONS.md).
+-- The spell plan by trainer visit.
 -- From the plan you follow, work out which spells and ranks to buy at each trainer visit, what each visit costs, and what the whole plan
 -- costs. A trainer visit is a level where the class trainer has something new; everything you could already learn is one visit, "Now".
 -- Nothing here buys anything: buying is ST:Learn (TrainerPanel.lua), one click for one spell.
 --
--- Which ranks of a spell are skipped (Nov 4: "Plan's list only"): every rank is bought except what the FOLLOWED plan's own optional and
+-- Which ranks of a spell are skipped: every rank is bought except what the FOLLOWED plan's own optional and
 -- skip lists in Specs.lua (and the class's lists under them) say: a spell they name is Optional or Skipped at every rank, with their words.
 -- That is the default, ST.RANK_RULE = "plan-only": no other rule skips a rank.
--- The other reading of decision 4 stays in the code behind the same switch, ST.RANK_RULE = "catchup", and is not the default: after the
+-- The other reading stays in the code behind the same switch, ST.RANK_RULE = "catchup", and is not the default: after the
 -- lists, never skip a spell's first rank (Rank 1, or a spell that has no ranks), and skip a rank when the next rank arrives within
 -- SKIP_WITHIN levels of the level you would buy it at (the level of the visit: the level the rank arrives at, or your own level when you
 -- are behind). A skipped rank says why. The switch is read in ST:RankSkip and nowhere else; the page, the trainer panel, Home and the

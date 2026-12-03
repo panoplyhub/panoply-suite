@@ -1,4 +1,4 @@
--- Panoply Suite 0.9.5, phase 4A3: what the pages of today publish to the shared alerts registry (Core/Alerts.lua), and the one
+-- What the pages of today publish to the shared alerts registry (Core/Alerts.lua), and the one
 -- on / off setting of each kind, in the publishing page's settings ("Alerts" section). Spec 05 section 2 lists the publishers:
 --   Class        spells to buy, talent points waiting                     (Class & Spec's data; the Class page takes it over in 4H)
 --   Legacy       unspent Legacy points on this character                  (WoW Forever only)
@@ -6,15 +6,15 @@
 --   Auctions     the saved scan is older than 3 days
 --   Professions  a new rank is ready to learn ("Train now")
 --   Guide        the next step needs a group
--- Blueprint dropped (Professions) came with phase 4B. Phase 4I (Muster, spec 02 2.3) adds auctions sold or expired waiting in the mail
--- and cooldowns ready, and makes the mail warning's days a setting of Muster's (hallMailDays, 3 by default).
+-- Also: Blueprint dropped (Professions), and for Muster auctions sold or expired waiting in the mail
+-- and cooldowns ready. The mail warning's days are a setting of Muster's (hallMailDays, 3 by default).
 -- Every number comes from the same place the owning page reads it from; nothing is worked out a second way here.
 local ADDON, Panoply = ...
 local A, Cat, C = Panoply.Alerts, Panoply.Catalog, Panoply.Compat
 
 local DAY = 86400
 A.BAGS_FREE_MIN = 3        -- Muster: "bags full or under 3 free slots"
-A.MAIL_DAYS = 3            -- Muster: mail expiring within this many days (spec 02's default threshold)
+A.MAIL_DAYS = 3            -- Muster: mail expiring within this many days (the default threshold)
 A.SCAN_DAYS = 3            -- Auctions: "scan older than 3 days"
 
 local function plural(n, one, many) return n == 1 and one or (many or (one .. "s")) end
@@ -44,7 +44,7 @@ A:Kind("mailCOD", { page = "hall", severity = "act", label = "Cash on delivery m
   tip = "Tell me when a character has mail waiting that has to be paid for (COD).", words = "alert mail cod cash on delivery pay" })
 A:Kind("restedFull", { page = "hall", severity = "info", label = "Rested XP full",
   tip = "Tell me when another character's rested experience is full (estimated while it is offline).", words = "alert rested xp full experience" })
--- 0.9.5 phase 4I: the two kinds whose data Muster saves from this phase on
+-- The two kinds whose data Muster saves from this phase on
 A:Kind("auctionMail", { page = "hall", severity = "act", label = "Auctions waiting in the mail",
   tip = "Tell me when a character has gold from a sale, or an item that did not sell, waiting in its mailbox.",
   words = "alert auction sold expired mail waiting collect" })
@@ -55,7 +55,7 @@ A:Kind("auctionScan", { page = "auctions", severity = "act", label = "Old auctio
   tip = "Tell me when the saved auction scan is more than 3 days old.", words = "alert auction scan old prices stale" })
 A:Kind("trainNow", { page = "professions", severity = "act", label = "Profession rank ready to learn",
   tip = "Tell me when a profession trainer can teach me the next rank.", words = "alert profession train rank journeyman expert artisan" })
--- 0.9.5 phase 4B: a Blueprint in the bags for a camp object this character has not learned yet (WoW Forever only: Classic has no camp)
+-- A Blueprint in the bags for a camp object this character has not learned yet (WoW Forever only: Classic has no camp)
 if C.IsForever() then
   A:Kind("blueprintDropped", { page = "professions", severity = "act", label = "Blueprint to learn",
     tip = "Tell me when I carry a camp Blueprint for one of my professions that I have not learned yet.", words = "alert blueprint camp object learn drop" })
@@ -64,9 +64,13 @@ if C.IsForever() then
 end
 A:Kind("stepGroup", { page = "guide", severity = "act", label = "Next step needs a group",
   tip = "Tell me when the guide's next step is a quest for a group.", words = "alert group elite quest step party" })
+-- A plan sent from the companion app that waits for Switch
+A:Kind("planWaiting", { page = "plans", severity = "act", label = "A plan is waiting",
+  tip = "Tell me when a plan sent from the companion app waits for me to press Switch or Remove.", words = "alert plan waiting switch remove companion app sent" })
 
--- the "Alerts" section in each publishing page's settings: one tick per kind, in the order above
-do
+-- the "Alerts" section in each publishing page's settings: one tick per kind, in the order above. A page that registers after this file
+-- (Plans, UI/Plans.lua) calls it again once it is in the catalogue; a page that already has its section is left as it is.
+function A.AddSettingsSections()
   local items = Panoply.SettingsUI and Panoply.SettingsUI.items
   local pages, order = {}, {}
   for _, key in ipairs(A.kindOrder) do
@@ -98,11 +102,12 @@ do
   for _, key in ipairs(A.kindOrder) do keys[#keys + 1] = A.kinds[key].setting end
   if Panoply.Profiles and Panoply.Profiles.AddKeys then Panoply.Profiles:AddKeys(keys) end
 end
+A.AddSettingsSections()
 
 -------------------------------------------------------------------------------
 -- Openers: the pages whose target is a tab or a character
 -------------------------------------------------------------------------------
--- 0.9.5 phase 4H: talent points and spells to buy open the Class page's Talents and Spells tabs (Class & Spec is part of it now)
+-- Talent points and spells to buy open the Class page's Talents and Spells tabs (Class & Spec is part of it now)
 A:Opener("class", function(t)
   local CP = Panoply.ClassPages
   if CP and CP.Open then CP:Open(nil, t.tab or "overview") else Panoply.Menu:Open("class") end
@@ -120,7 +125,7 @@ A:Opener("hall", function(t)
   local Al, s = Panoply.Alts, t.state
   if Al and Al.active and type(s) == "table" and s.realm and s.name then Al:Open(s.realm, s.name, s.tab) else Panoply.Menu:Open("hall") end
 end)
--- the mail warning's days: Muster's setting (spec 02 2.4), 1 to 7
+-- the mail warning's days: Muster's setting, 1 to 7
 function A.MailDays()
   local d = tonumber(Panoply.db and Panoply.db.hallMailDays) or A.MAIL_DAYS
   return math.max(1, math.min(7, math.floor(d)))
@@ -138,7 +143,7 @@ A:Source("class", function()
   if points > 0 then
     local detail = "Open the Talents tab to see your next talent."
     local n = ST:Next()
-    -- (0.9.9.4: the sentence names the build it comes from: "Next talent: Lethal Shots, rank 2 of 5, from your Survival leveling build.";
+    -- (the sentence names the build it comes from: "Next talent: Lethal Shots, rank 2 of 5, from your Survival leveling build.";
     -- no talent is named before the level talents start)
     if n and n.tal and (C.XP() or 0) >= (ST.FIRST_LEVEL or 10) then
       local from = ST.BuildWords and ST:BuildWords() or nil
@@ -180,7 +185,7 @@ end)
 -------------------------------------------------------------------------------
 -- Muster: bags, mail and rested XP, for every saved character (Hearth Hall's saved data; this character's bags live)
 -------------------------------------------------------------------------------
--- when the next letter still in the mailbox runs out: the earliest time after `t` (0.9.5 phase 17: after the first letter ran out the
+-- when the next letter still in the mailbox runs out: the earliest time after `t` (after the first letter ran out the
 -- warning went quiet even when another one ran out soon; mail saved before 0.9.5 has only the first letter's time)
 function A.MailExpiry(rec, t)
   local m = type(rec) == "table" and type(rec.mail) == "table" and rec.mail
@@ -254,7 +259,7 @@ A:Source("muster", function()
           detail = guessed and "Estimated from the time it has been offline." or "As it was when you last played it." }
       end
     end
-    -- 0.9.5 phase 4I: auction house letters (as of the last mailbox visit)
+    -- Auction house letters (as of the last mailbox visit)
     local m = e.rec and type(e.rec.mail) == "table" and e.rec.mail
     local sold, expired = m and tonumber(m.ahSold) or 0, m and tonumber(m.ahExpired) or 0
     if sold + expired > 0 then
@@ -265,7 +270,7 @@ A:Source("muster", function()
         text = ("%d auction %s in the mail: %s"):format(sold + expired, plural(sold + expired, "letter"), e.me and "this character" or e.name),
         detail = table.concat(bits, ", ") .. ". As of the last mailbox visit." }
     end
-    -- 0.9.5 phase 4I: cooldowns that are ready again (as the game showed them when the character was last played)
+    -- Cooldowns that are ready again (as the game showed them when the character was last played)
     for _, cd in ipairs(e.rec and type(e.rec.cds) == "table" and e.rec.cds or {}) do
       if type(cd) == "table" and tonumber(cd.ready) and cd.ready <= t then
         local tgt = target("overview")
@@ -288,7 +293,7 @@ function A.ScanTime()
   if not P then return 0 end
   local last = 0
   local adb = _G.PanoplySuiteAuctionDB
-  local r = type(adb) == "table" and type(adb.realms) == "table" and adb.realms[P.Key()]
+  local r = type(adb) == "table" and type(adb.realms) == "table" and P.ReadRealm and P.ReadRealm() or nil
   if r then last = tonumber(r.lastScan) or 0 end
   local rec = Panoply.Auctions and Panoply.Auctions.Record
   if rec then last = rec.ScanTime(P.Key()) or last end
@@ -320,7 +325,7 @@ A:Source("professions", function()
     local skill, max = PR:CurrentSkill(name)
     if skill and max and max > 0 then
       local _, rk = PR:RankFor(PD[name], max)
-      -- 0.9.5 phase 4B: the same rank gate the Professions page shows (on WoW Forever its own skill and level per rank)
+      -- The same rank gate the Professions page shows (on WoW Forever its own skill and level per rank)
       local g = PUI and PUI.Gate and PUI:Gate(name, skill, max)
       local ready
       if g then ready = g.skillOK and g.levelOK else ready = rk and skill >= (rk.minSkill or 0) and level >= (rk.minLevel or 0) end
@@ -391,3 +396,27 @@ A:Source("guide", function()
   end
   return {}
 end)
+
+-------------------------------------------------------------------------------
+-- Plans: a plan sent from the companion app waits for Switch. Only "waiting" asks
+-- something of the player; an active, paused or held plan is already followed. Reads the saved plans only (Plans:Waiting).
+-------------------------------------------------------------------------------
+A:Source("plans", function()
+  local P = Panoply.Plans
+  if not (P and P.Waiting and pageHere("plans")) then return {} end
+  local list = P:Waiting()
+  local n = #list
+  if n == 0 then return {} end
+  local title = type(list[1].title) == "string" and list[1].title ~= "" and list[1].title or nil
+  local detail
+  if n == 1 then
+    detail = title and ("%s: press Switch to follow it, or Remove."):format(title) or "Press Switch to follow it, or Remove."
+  else
+    detail = "Press Switch on the one to follow, or Remove the others."
+  end
+  -- (the icon: the route drawing; the Plans page's own line icon is a left-list drawing that Home's lines do not have)
+  return { { id = "planWaiting", severity = "act", icon = "Leveling", characterKey = A:MyKey(),
+    text = n == 1 and "A plan is waiting" or ("%d plans are waiting"):format(n), detail = detail, target = { page = "plans" } } }
+end)
+-- a plan read, switched, removed or finished: the alert follows at once
+if Panoply.Listen then Panoply:Listen("PLANS_CHANGED", function() A:RefreshSoon() end) end

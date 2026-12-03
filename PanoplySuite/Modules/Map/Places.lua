@@ -6,11 +6,11 @@
 -- for instance "Priest Trainer" or "Innkeeper") and its service flags decide which kinds it is; its spots come from QuestData:NpcSpots like
 -- every other NPC spot in Panoply Suite. NOTHING here is a coordinate somebody typed in. A kind with no records stays empty:
 --   * Mailboxes, anvils, forges and camp sites (cooking fires) are game OBJECTS, and guild masters and rare creatures are not in the NPC
---     table's service flags: since 0.8.4 they come from PanoplySuite_QuestData/Maps/Extras.lua (the same world database, tools/
+--     table's service flags: they come from PanoplySuite_QuestData/Maps/Extras.lua (the same world database, tools/
 --     build_mapextras.py) through Extras.lua (X:AddPlaces). Without that data file the kinds stay empty, as before.
 --   * Class trainers: your own class's, or every class's ("Show all classes"). The class names come from the game's own class list, so a
 --     class Forever adds is found by its name with no change here.
--- Information only (hub rule 2 of CLAUDE.md): a click on a world map pin points the arrow at it (a waypoint). Nothing is targeted, cast, used
+-- Information only: a click on a world map pin points the arrow at it (a waypoint). Nothing is targeted, cast, used
 -- or walked for the player; there is no movement or automation code in this file.
 local ADDON, Panoply = ...
 local C, Skin, M = Panoply.Compat, Panoply.Skin, Panoply.Map
@@ -120,7 +120,7 @@ function P.Index()
       local okr, rec = pcall(own.Npc, id)
       if okr and type(rec) == "table" then
         local kinds = P.Classify(rec.subName, rec.npcFlags)
-        -- 0.9.6: a service NPC of the other side is remembered, so the Go to search does not offer it as a plain creature (Find.lua)
+        -- A service NPC of the other side is remembered, so the Go to search does not offer it as a plain creature (Find.lua)
         if #kinds > 0 and QD:NpcFriendly(id) == false then idx.otherSide[id] = true end
         if #kinds > 0 and QD:NpcFriendly(id) ~= false then
           local okS, spots = pcall(QD.NpcSpots, QD, id)
@@ -143,7 +143,7 @@ function P.Index()
       end
     end
   end
-  -- 0.8.4 map extras: mailboxes, anvils, forges, camp sites, guild masters and rare creatures (Extras.lua; nothing without its data file)
+  -- Map extras: mailboxes, anvils, forges, camp sites, guild masters and rare creatures (Extras.lua; nothing without its data file)
   local X = M.Extras
   if X and X.AddPlaces then
     X:AddPlaces(function(e)
@@ -191,7 +191,7 @@ function P.AnyOn()
 end
 
 -------------------------------------------------------------------------------
--- 0.9.5 phase 4K (spec 05b 1.4): the kinds other pages feed. Their places are not in the index (they change while playing): each kind
+-- The kinds other pages feed. Their places are not in the index (they change while playing): each kind
 -- has a provider that lists them now, kept for a few seconds. Where each one's places come from:
 --   placeBeastTame  the Hunter's pet plan (Modules/HunterPet: the To tame list of the main family, else the family the Pet tab shows),
 --                   each beast at its place nearest the player (where this account met it, else the NPC data: the world database)
@@ -536,6 +536,7 @@ function P:MinimapRefresh()
           used = used + 1
           local p = self.mmPins[used]
           if not p then p = self:NewPin(mm, true) self.mmPins[used] = p end
+          Panoply.Trail.OverMiniTrail(p, mm)   -- (over the farm trail's dots)
           self:StylePin(p, c.e, "mm", size)
           p:SetAlpha(Look.Alpha("place", "mm") * ca)
           p:ClearAllPoints()

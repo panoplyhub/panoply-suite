@@ -1,4 +1,4 @@
--- Panoply Suite travel settings (0.6.0 M6, SPEC section 21.9): the rows for Fastest way there, Trail and
+-- Panoply Suite travel settings: the rows for Fastest way there, Trail and
 -- Trip times, and the calibration readout (what Panoply Suite has measured for this character) with the
 -- road recorder's state. Since the one-window menu they live in Guide > gear (UI/Catalog.lua).
 -- Advice and display only.
@@ -38,7 +38,7 @@ SUI.travelRows = {
   { type = "button", label = "Forget my pace", tip = "Starts learning your pace again from now.", func = forget },
 }
 
--- 0.7.3.7 ("Fix every size slider"): the dots have a size and an opacity on each map (Map page > Look of the map)
+-- The dots have a size and an opacity on each map (Map page > Look of the map)
 for _, r in ipairs(Panoply.Look.Rows("trail")) do SUI.travelRows[#SUI.travelRows + 1] = r end
 
 -------------------------------------------------------------------------------

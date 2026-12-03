@@ -31,14 +31,37 @@ function U.Hash(s)
   return format("%08x", h)
 end
 
-function U.FormatMoney(copper)
-  copper = floor((copper or 0) + 0.5)
-  local g = floor(copper / 10000)
-  local s = floor((copper % 10000) / 100)
-  local c = copper % 100
-  if g > 0 then return format("%dg %ds %dc", g, s, c) end
-  if s > 0 then return format("%ds %dc", s, c) end
-  return format("%dc", c)
+-- One money formatter, with the thousands comma, for the whole add-on: THE money text.
+-- Every other money function (Compat C.FormatMoney, Prices P.MoneyText / Trade T.MoneyText, Alts MoneyFull / MoneyShort, the
+-- trainer's ST.Money, Home.Gold, Craft Value's ShortMoney, and the coin-icon versions Kit.Coins, Muster's H.Coins, Field Kit's
+-- Misc.Coins) is this one. "2,599g 99s 99c": a thousands comma in the gold, one space between the parts, a zero part left out
+-- ("50s", "1g 5c"), "0c" for nothing, "-" before a loss. mode: nil = every part; "nocopper" = no copper once there is a gold
+-- ("3g 20s"); "gold" = gold only once there is a gold, else every part; "coarse" = the biggest coin only ("12,840g", "45s").
+-- coin: a table { g =, s =, c = } of texture paths: each part is drawn as the number and that coin's icon instead of a letter.
+function U.GoldCommas(n)
+  local s = tostring(floor(n))
+  local out = s:reverse():gsub("(%d%d%d)", "%1,"):reverse()
+  return (out:gsub("^,", ""))
+end
+function U.FormatMoney(copper, mode, coin)
+  copper = floor((tonumber(copper) or 0) + 0.5)
+  if copper < 0 then return "-" .. U.FormatMoney(-copper, mode, coin) end
+  local g, s, c = floor(copper / 10000), floor(copper / 100) % 100, copper % 100
+  local out = {}
+  local function add(v, k)
+    local num = k == "g" and U.GoldCommas(v) or tostring(v)
+    out[#out + 1] = coin and (num .. "|T" .. coin[k] .. ":0:0:2:0|t") or (num .. k)
+  end
+  if mode == "coarse" then
+    if g > 0 then add(g, "g") elseif s > 0 then add(s, "s") else add(c, "c") end
+    return table.concat(out, " ")
+  end
+  if g > 0 then add(g, "g") end
+  if g > 0 and mode == "gold" then return table.concat(out, " ") end
+  if s > 0 then add(s, "s") end
+  if c > 0 and not (g > 0 and mode == "nocopper") then add(c, "c") end
+  if #out == 0 then add(0, "c") end
+  return table.concat(out, " ")
 end
 
 -------------------------------------------------------------------------------

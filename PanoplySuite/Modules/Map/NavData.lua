@@ -8,7 +8,7 @@
 -- this file works with or without them. Without them the kinds of place are the ones the Places menu already has (Map.lua
 -- M.PLACE_TYPES, from Places.lua's index, with each profession's trainers told apart by their title) and no item is found: every
 -- list is then empty, never an error. This is the ONLY file that names those functions; a change of their names is made here.
--- Information only (hub rule 2 of CLAUDE.md): this file lists and orders; nothing is targeted, cast, used or walked for the player.
+-- Information only: this file lists and orders; nothing is targeted, cast, used or walked for the player.
 local ADDON, Panoply = ...
 local C, M = Panoply.Compat, Panoply.Map
 local Nav = Panoply.Nav
@@ -27,6 +27,10 @@ ND.API = {
   sellers = { "VendorSellers", "VendorSellersOf", "ItemSellers" },
   kinds = { "PlaceKinds", "PlaceKindList" },
   places = { "PlacesOfKind", "PlacesByKind" },
+  -- The names Go to finds sold items and training ranks by, and where a training rank is learned
+  names = { "VendorItemNames" },
+  givers = { "TrainingRankGivers" },
+  leads = { "VendorSearchLead" },
 }
 
 local function source() return Panoply.QuestData end
@@ -124,7 +128,9 @@ end
 -------------------------------------------------------------------------------
 -- Items a vendor sells
 -------------------------------------------------------------------------------
--- { { itemId, name, quality, sellers = how many } ... } for a text, at most `limit`; empty without the data
+-- { { itemId, name, quality, sellers = how many, lead } ... } for a text, at most `limit`; empty without the data. A
+-- training rank taught by a quest (Artisan Fishing) is one of them too, as { rank = key, name, questName, npcName, sellers }; an
+-- entry with lead = true is a training book or rank the text asks for first ("fishing book", "artisan cooking")
 function ND:SearchItems(text, limit)
   local out = {}
   limit = limit or 20
@@ -133,12 +139,52 @@ function ND:SearchItems(text, limit)
     if type(r) == "table" then
       local id = num(r.itemId or r.id or r.item)
       local sellers = type(r.sellers) == "table" and #r.sellers or num(r.sellers)
-      if id and type(r.name) == "string" and r.name ~= "" then
-        out[#out + 1] = { itemId = id, name = r.name, quality = num(r.quality), sellers = sellers }
+      if type(r.name) == "string" and r.name ~= "" then
+        if id then
+          out[#out + 1] = { itemId = id, name = r.name, quality = num(r.quality), sellers = sellers, lead = r.lead and true or nil }
+        elseif type(r.rank) == "string" then
+          out[#out + 1] = { rank = r.rank, name = r.name, questName = r.questName, npcName = r.npcName, sellers = sellers, lead = r.lead and true or nil }
+        end
       end
     end
   end
   return out
+end
+
+-- every place a training rank is learned (its quest giver), for the player's side, as ND:Sellers' entries with the quest's name
+function ND:RankGivers(key)
+  local out = {}
+  for _, r in ipairs(call("givers", key) or {}) do
+    if type(r) == "table" and forMe(r) then
+      local id = num(r.npcId or r.npc)
+      local name = (type(r.name) == "string" and r.name ~= "") and r.name or npcName(id) or "Quest giver"
+      for _, s in ipairs(spotsOf(r)) do
+        out[#out + 1] = { npc = id, name = name, map = s.map, x = s.x, y = s.y, questName = type(r.questName) == "string" and r.questName or nil,
+          unchecked = ND.Unverified(s) }
+      end
+    end
+  end
+  return out
+end
+
+-- every name a sold item or a training rank is found by in Go to (Find.lua): { { itemId or rank, name, aliases, lead } ... }
+function ND:ItemNames()
+  local out = {}
+  for _, r in ipairs(call("names") or {}) do
+    if type(r) == "table" and type(r.name) == "string" and r.name ~= "" and (num(r.itemId) or type(r.rank) == "string") then
+      out[#out + 1] = { itemId = num(r.itemId), rank = type(r.rank) == "string" and r.rank or nil, name = r.name,
+        aliases = type(r.aliases) == "table" and r.aliases or {}, lead = r.lead and true or nil }
+    end
+  end
+  return out
+end
+
+-- does a text ask for a training book or rank before the trainers? (the data's own rule; never without the data)
+function ND.SearchLead(text)
+  local fn, QD = apiFn("leads")
+  if not fn then return false end
+  local ok, v = pcall(fn, QD, text)
+  return ok and v == true
 end
 
 -- every place an item is sold at, for the player's side: { { npc, name, map, x, y, price, stack, limited, count, unchecked } ... }
@@ -298,7 +344,10 @@ local function matchKind(k, q, tokens, norm)
   return nil
 end
 
--- { q = the text as searched, places = { kind records }, items = { item records } }; both lists best first
+-- { q = the text as searched, places = { kind records }, items = { item records }, itemsFirst }; both lists best first.
+-- When the text asks for a training book or rank ("fishing book", "expert fishing", "artisan cooking"), those items
+-- lead the items and itemsFirst = true: the book or the quest is the first match (Enter and "Nearest"), not a trainer who
+-- cannot teach that rank
 function ND:Search(text, nPlaces, nItems)
   local N = M.Navigate
   local norm = N and N.Normalise or function(s) return tostring(s or ""):lower() end
@@ -328,7 +377,12 @@ function ND:Search(text, nPlaces, nItems)
   for i = 1, min(#hits, nPlaces or 5) do res.places[i] = hits[i].k end
   if #bare >= ND.ITEM_MIN then
     local raw = tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", "")
-    res.items = self:SearchItems(raw, nItems or 5)
+    local items = self:SearchItems(raw, nItems or 5)
+    local lead, rest = {}, {}
+    for _, it in ipairs(items) do if it.lead then lead[#lead + 1] = it else rest[#rest + 1] = it end end
+    for _, it in ipairs(rest) do lead[#lead + 1] = it end
+    res.items = lead
+    res.itemsFirst = (lead[1] and lead[1].lead) and true or nil
   end
   return res
 end

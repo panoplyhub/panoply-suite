@@ -1,4 +1,4 @@
--- Panoply Suite, the hunter's pet (Nov 2026): the tame recorder's own saved log. Hunters only (it is fed by Recorder.lua, which starts
+-- Panoply Suite, the hunter's pet: the tame recorder's own saved log. Hunters only (it is fed by Recorder.lua, which starts
 -- for hunters only; any other class never calls it and nothing is created).
 -- What it writes down, from what the game itself reports at the time: when the hunter tames a beast, and when the pet that is out shows an
 -- ability rank it did not have a moment ago. Per entry: the beast's name, its creature id when the unit GUID gives one, its level, its

@@ -1,4 +1,4 @@
--- Panoply Suite 0.9.5, phase 4A: back and forward in the main window (docs/specs/page-redesigns-v1.md 1.4). Pages jump to other
+-- Back and forward in the main window. Pages jump to other
 -- pages and to their settings; this is the way back, the same on every page, like a browser's.
 --
 --   A step of history is: the page, the tab it shows (every Kit.Tabs of the page), the page's own state (the selected profession,

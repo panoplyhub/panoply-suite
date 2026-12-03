@@ -13,19 +13,19 @@
 --   * Favourites and Recents: places you saved and the last ones you went to. Home: one place you chose, or, until you choose one, the inn
 --     your hearthstone is bound to (when the route data knows it). All of these are saved with the character (Panoply.cdb: placesFav,
 --     placesHome, placesRecent) and are never touched by a settings reset.
---   * 0.8.4: WoW Forever's new zones, the named areas inside them and its new dungeons are destinations too (PanoplySuite_RouteData's
+--   * WoW Forever's new zones, the named areas inside them and its new dungeons are destinations too (PanoplySuite_RouteData's
 --     RD.places, from the client's own tables). A new dungeon has no charted door yet: it leads to the area that carries its name and
 --     says so. A trip you picked here is planned by the route engine even where there is no written guide (Engine/Route.lua
 --     HandPicked), and its turn-by-turn words ("Take the boat to...", "Take the flight at...") head this window's list and are said
 --     in chat as each part of the trip comes up (N:Trip, N:Announce; the words are Engine/Travel.lua's).
---   * 0.8.4: a search may be several words, and a place is found by its name, its kind and where it is, in any order: "goldshire inn",
+--   * A search may be several words, and a place is found by its name, its kind and where it is, in any order: "goldshire inn",
 --     "paladin trainer goldshire", "flight master stormwind", "mailbox elwynn". Every word must be the start of a word of the place's
 --     name or title, of its kind (M.PLACE_TYPES: dest, alias, label) or of its zone or town. The town is the named point of the route
 --     data the place stands at (N:Towns: inn and bind names, named road points, flight point names, Forever's named areas); no
 --     coordinate is typed in here. Mailboxes, anvils, forges and camp sites have no name of their own: they are listed once for each
 --     town or zone ("Mailbox - Goldshire, Elwynn Forest"). When the text names a kind of place, the places come first, the nearest
 --     first (Find.lua). Class trainers: the class the text names, else your own class unless "Show all classes" is on.
---   * 0.9.6 (Nov 16 2026: "Why can I not find the Goldshire Inn? Many spots are like this."): towns are destinations of their own
+--   * Towns are destinations of their own
 --     ("Goldshire - Town in Elwynn Forest"), and so are inns by their own names ("Lion's Pride Inn") and the named places a city guard
 --     points to ("Stormwind Bank", "The Great Forge", "Deeprun Tram"). They come from PanoplySuite_QuestData/Maps/Landmarks.lua
 --     (tools/build_landmarks.py: the client's own AreaPOI town labels, and VMaNGOS's guard points of interest and inn rest areas). The
@@ -35,7 +35,7 @@
 --   * The Places menu's search (Bar.lua) hands a pick over to this window (N:ShowPick, N:GoNearest): the nearest few of a kind of
 --     place ("Cooking trainer"), or the nearest sellers of an item with its price and whether the stock is limited. The list is
 --     ordered by travel (NavData.lua); choosing a row goes there like any other row (N:Go).
--- No automatic movement (hub rule 2 of CLAUDE.md): this file moves nothing, targets nothing, casts nothing. It adds waypoints; the arrow
+-- No automatic movement: this file moves nothing, targets nothing, casts nothing. It adds waypoints; the arrow
 -- shows the way and the player walks.
 local ADDON, Panoply = ...
 local C, Skin, M = Panoply.Compat, Panoply.Skin, Panoply.Map
@@ -49,7 +49,7 @@ N.MAX_RECENT = 8
 N.MAX_FAV = 50
 -- how well known a kind of place is: higher comes first among names that match the same way
 N.PROMINENCE = { city = 100, saved = 90, instance = 80, town = 75, zone = 70, area = 65, type = 60, flight = 50, npc = 30, place = 30,
-  landmark = 28, town_kindText = 20 }   -- saved: the player's own spots (Spots.lua); town, landmark: 0.9.6 (Maps/Landmarks.lua)
+  landmark = 28, town_kindText = 20 }   -- saved: the player's own spots (Spots.lua); town, landmark: Maps/Landmarks.lua
 -- the second line of a landmark's row, by its kind in the data ("Inn - Goldshire, Elwynn Forest")
 N.LANDMARK_LABEL = { placeInn = "Inn", placeBank = "Bank", placeAuction = "Auction house", placeMail = "Mailbox", flight = "Flight master",
   travel = "Tram and zeppelin", trainer = "Trainers", landmark = "Landmark" }
@@ -144,7 +144,7 @@ function N.Query(query)
       end
     end
   end
-  -- 0.9.6: every word of the text names a kind of place ("anvil", "mailbox")
+  -- Every word of the text names a kind of place ("anvil", "mailbox")
   info.onlyKind = info.typed and #info.tokens > 0 or nil
   for _, t in ipairs(info.tokens) do if not info.typeTok[t] then info.onlyKind = nil end end
   return info
@@ -183,7 +183,7 @@ end
 -- classes" is on); and always when the text is its own name
 function N.ClassOK(d, info)
   if not d.classWord then return true end
-  -- its own name: any match for a person; for a guard's landmark (0.9.6) the name has to start with the text, since "Ironforge
+  -- its own name: any match for a person; for a guard's landmark the name has to start with the text, since "Ironforge
   -- Rogue Trainer" holds the word "trainer" itself
   local own = N.MatchClass(d.name, info.q)
   if own and (d.kind ~= "landmark" or own == 0) then return true end
@@ -210,7 +210,7 @@ function N.Match(d, info)
       if c and (not best or c < best) then best = c end
     end
   end
-  -- 0.9.6: a text that names a kind of place ("inn") is not found in the middle of a word ("Skinning Trainer"): only a name that
+  -- A text that names a kind of place ("inn") is not found in the middle of a word ("Skinning Trainer"): only a name that
   -- starts with it, or has a word that does, or the word by word match below
   if best == 2 and info.typed then best = nil end
   if best then return best end
@@ -248,10 +248,10 @@ function N.RankHits(dests, query, limit)
     -- the player's own saved spot (Spots.lua) is never crowded out by the data's places: found by a word of its name, it ranks with
     -- the names that start with the text (found only by its zone, it stays with the other places of that zone)
     if class and d.kind == "saved" and class < 4 then class = 0 end
-    -- 0.9.6: the text names a town, a zone or an area by the start of its name ("goldshire"): Find.lua lists the places in it before
+    -- The text names a town, a zone or an area by the start of its name ("goldshire"): Find.lua lists the places in it before
     -- the quests that merely mention it
     if class == 0 and N.WHERE_KINDS[d.kind] then info.where = true end
-    -- 0.9.6: a text made only of a kind's words ("anvil", "camp") asks for that kind: a town whose name starts the same way
+    -- A text made only of a kind's words ("anvil", "camp") asks for that kind: a town whose name starts the same way
     -- (Anvilmar, Camp Narache) comes after the places of the kind
     local prom = d.prom or N.PROMINENCE[d.kind] or 0
     if class and info.onlyKind and d.kind == "town" then prom = N.PROMINENCE.town_kindText end
@@ -301,7 +301,7 @@ function N:ZoneIds()
   return out
 end
 
--- 0.8.4: the route data's named places (WoW Forever: new zones, the battleground, areas inside the new zones, new dungeons); nil on Era
+-- The route data's named places (WoW Forever: new zones, the battleground, areas inside the new zones, new dungeons); nil on Era
 function N:RoutePlaces()
   local R = Panoply.Route
   local RD = R and R.Data and R:Data()
@@ -323,7 +323,7 @@ function N:Towns()
     local n = mapName(id)
     if n then zoneNames[N.Normalise(n)] = true end
   end
-  -- 0.9.6: the game's own town labels (Maps/Landmarks.lua), kept on their map (x, y); they do not need the route data
+  -- The game's own town labels (Maps/Landmarks.lua), kept on their map (x, y); they do not need the route data
   for _, t in ipairs(L.towns) do
     if not zoneNames[N.Normalise(t.name)] then
       local l = byMap[t.map] or {}
@@ -414,7 +414,7 @@ function N:FlightName(npc)
   return self.flightNames[npc]
 end
 
--- 0.9.6: the names a town or landmark is found by from its first letter: as written, without the apostrophes ("lions pride" finds
+-- The names a town or landmark is found by from its first letter: as written, without the apostrophes ("lions pride" finds
 -- Lion's Pride Inn) and without a leading "The" ("crossroads" finds The Crossroads before a quest that starts with the word)
 function N.NameKeys(name)
   local keys = { name }
@@ -425,7 +425,7 @@ function N.NameKeys(name)
   return keys
 end
 
--- 0.9.6: the towns, WoW Forever's named spots and the landmarks of PanoplySuite_QuestData/Maps/Landmarks.lua, decoded once:
+-- The towns, WoW Forever's named spots and the landmarks of PanoplySuite_QuestData/Maps/Landmarks.lua, decoded once:
 -- { towns = { { name, map, x, y } }, spots = { ... }, marks = { { name, kind, map, x, y } } }. The towns and spots are the
 -- client's own tables of this game (Classic or WoW Forever); a landmark is a 1.12 server spot, re-expressed on this client's zone map
 -- like every NPC spot (QuestData's SpotsFrom: on WoW Forever, "not checked" in a re-drawn zone). Landmarks of the other side (its
@@ -492,7 +492,7 @@ function N:Destinations()
       end
     end
   end
-  -- 0.8.4: the places the route data names. A zone the list above already has (by map) is not added twice.
+  -- The places the route data names. A zone the list above already has (by map) is not added twice.
   local have = {}
   for _, e in ipairs(out) do if e.map and e.kind ~= "instance" then have[e.map] = true end end
   for _, p in ipairs(places or {}) do
@@ -511,7 +511,7 @@ function N:Destinations()
             y = known and y or nil, uncharted = true, where = known and where or nil })
     end
   end
-  -- 0.9.6: the towns (the game's own town labels), once each: not a zone or town already listed by that name on that map
+  -- The towns (the game's own town labels), once each: not a zone or town already listed by that name on that map
   local named = {}
   for _, e in ipairs(out) do if e.map then named[N.Normalise(e.name) .. ":" .. e.map] = true end end
   for _, t in ipairs(self:Landmarks().towns) do
@@ -523,7 +523,7 @@ function N:Destinations()
         ww = zone })
     end
   end
-  -- 0.9.6: inns by their own names, the named places a guard points to, WoW Forever's named spots; each with its kind and where it is
+  -- Inns by their own names, the named places a guard points to, WoW Forever's named spots; each with its kind and where it is
   local function landmark(e, kind)
     local zone = mapName(e.map)
     local town, near = self:TownOf(e.map, e.x, e.y)
@@ -598,13 +598,13 @@ function N:Destinations()
       end
     end
   end
-  -- Nov 2026: the player's own saved spots, found next to the places of the data (Spots.lua)
+  -- The player's own saved spots, found next to the places of the data (Spots.lua)
   if Sp and Sp.Dests then for _, sd in ipairs(Sp:Dests()) do add(sd) end end
   self.dests, self.destsKey = out, key
   return out
 end
 
--- the best matches for the text typed so far; Find.lua (0.8.4) adds quests, items, creatures and bosses to the places
+-- the best matches for the text typed so far; Find.lua adds quests, items, creatures and bosses to the places
 function N:Search(query, limit)
   local F = M.Find
   if F and F.Search then return F:Search(self:Destinations(), query, limit) end
@@ -764,15 +764,15 @@ local function retarget()
 end
 
 -- put a spot in the list: first = the next stop (the arrow follows it), else at the end
--- src (0.9.5 phase 4K): the Map page's group the stop goes in (Waypoints.lua W.GROUPS); none = a stop of the trip
+-- src: the Map page's group the stop goes in (Waypoints.lua W.GROUPS); none = a stop of the trip
 function N:Place(r, first, src)
   if waypointsOn() then
     local W = Panoply.Waypoints
     src = src or "trip"
     local wp = W:Add(r.map, r.x, r.y, r.label, true, src)
     if not wp then return false end
-    -- 0.8.4: a Go to stop: the route engine plans to it even in an area without a guide, also after a reload (Route:HandPicked).
-    -- 0.9.5 phase 4K: only a stop of the trip; a pin another page drops (pet tames, a dungeon door, a death, a profession spot) is a
+    -- A Go to stop: the route engine plans to it even in an area without a guide, also after a reload (Route:HandPicked).
+    -- Only a stop of the trip; a pin another page drops (pet tames, a dungeon door, a death, a profession spot) is a
     -- waypoint, and becomes a trip stop only through "Add to trip" (Waypoints.lua W:AddToTrip)
     if src == "trip" then wp.go = true end
     local n = #W:List()
@@ -841,7 +841,7 @@ function N:RemoveStop(i)
 end
 
 -------------------------------------------------------------------------------
--- 0.8.4: the trip you picked, turn by turn
+-- The trip you picked, turn by turn
 -------------------------------------------------------------------------------
 N.TRIP_WORKING = "Working out the way..."
 N.TRIP_STRAIGHT = "No route worked out for this one: the arrow points straight at it."
@@ -906,12 +906,37 @@ N.UNCHECKED = "Position not checked on WoW Forever"      -- the words of the pla
 
 local function clock() return (_G.GetTime and GetTime()) or 0 end
 
--- The list of a pick ({ item = id, label } or { kind = key, label }), worked out now:
+-- The list of a pick ({ item = id, label }, { kind = key, label }, or { rank = key, label }: a training rank taught by a
+-- quest, listed at its quest giver), worked out now:
 -- { dests = { the nearest N.PICK_ROWS as destinations, nearest first }, total = how many there are, detail = the words under its name }
 function N:PickList(pick)
   local ND = M.NavData
   local out = { dests = {}, total = 0 }
   if not (ND and type(pick) == "table") then return out end
+  if pick.rank then
+    local ranked = ND:Rank(ND:RankGivers(pick.rank))
+    out.total = #ranked
+    local quest, unchecked
+    for i = 1, min(#ranked, N.PICK_ROWS) do
+      local e = ranked[i]
+      local zone = mapName(e.map)
+      quest = quest or e.questName
+      if e.unchecked then unchecked = true end
+      local parts = {}
+      if e.questName then parts[#parts + 1] = "Quest: " .. e.questName end
+      if zone then parts[#parts + 1] = zone end
+      local eta = ND.Eta(e)
+      if eta then parts[#parts + 1] = eta end
+      out.dests[i] = { kind = "npc", name = e.name, map = e.map, x = e.x, y = e.y, unchecked = e.unchecked, npc = e.npc,
+        sub = "Teaches " .. pick.label .. (zone and (" - " .. zone) or ""),
+        line = table.concat(parts, " - "), secs = e.secs, yards = e.yards, far = e.far, exact = e.exact }
+    end
+    local words = {}
+    words[#words + 1] = quest and ("Learned from a quest: %s."):format(quest) or "Learned from a quest."
+    if unchecked then words[#words + 1] = N.UNCHECKED .. "." end
+    out.detail = table.concat(words, " ")
+    return out
+  end
   local ranked = ND:Rank(pick.item and ND:Sellers(pick.item) or ND:PlacesOfKind(pick.kind))
   out.total = #ranked
   -- one price for all of them is said once, under the item's name; different prices are said on each row
@@ -968,20 +993,22 @@ function N:PickModel(rows)
     pick.list, pick.at, pick.t = self:PickList(pick), at, now
   end
   local L = pick.list
-  rows[#rows + 1] = { head = pick.item and "ITEM" or "CLOSEST TO YOU" }
+  rows[#rows + 1] = { head = pick.item and "ITEM" or (pick.rank and "TRAINING" or "CLOSEST TO YOU") }
   rows[#rows + 1] = { step = { text = pick.label, detail = L.detail } }
   for _, d in ipairs(L.dests) do rows[#rows + 1] = { dest = d, role = "pick", sub = d.line } end
-  if #L.dests == 0 then rows[#rows + 1] = { note = pick.item and "No seller known for your side." or "None known for your side." } end
+  if #L.dests == 0 then
+    rows[#rows + 1] = { note = pick.item and "No seller known for your side." or (pick.rank and "No quest giver known for your side." or "None known for your side.") }
+  end
   rows[#rows + 1] = { action = "unpick", text = "Clear this list", tip = "Takes this list off the Go to window. Your stops stay as they are." }
 end
 
 -- open the window on a pick of the Places menu's search; nothing is set and nothing moves
 function N:ShowPick(pick)
-  if type(pick) ~= "table" or not (pick.item or pick.kind) then return nil end
+  if type(pick) ~= "table" or not (pick.item or pick.kind or pick.rank) then return nil end
   local f = self:Create()
   f:Show()
   if (f.input:GetText() or "") ~= "" then f.input:SetText("") end
-  self.pick = { item = pick.item, kind = pick.kind, label = tostring(pick.label or "") }
+  self.pick = { item = pick.item, kind = pick.kind, rank = pick.rank, label = tostring(pick.label or "") }
   self:Update()
   return self.pick
 end
@@ -1007,7 +1034,7 @@ function N:Model(query)
     for _, d in ipairs(self:Search(query)) do rows[#rows + 1] = { dest = d } end
     if #rows == 0 then
       rows[1] = { note = "Nothing matches \"" .. query .. "\"." }
-      -- Nov 2026: a place that is missing can be reported, or saved as a spot of your own
+      -- A place that is missing can be reported, or saved as a spot of your own
       if Panoply.ReportWindow then rows[#rows + 1] = { action = "report", text = "Report a missing place", query = query,
         tip = "Tell us which place is missing. The report window opens with what you typed filled in." } end
       if M.Spots then rows[#rows + 1] = { action = "save", text = "Save a spot of my own", query = query,
@@ -1017,7 +1044,7 @@ function N:Model(query)
   end
   -- a pick of the Places menu's search heads the list
   self:PickModel(rows)
-  -- 0.8.4: the trip in hand comes first, turn by turn
+  -- The trip in hand comes first, turn by turn
   local trip = self:Trip()
   if trip then
     rows[#rows + 1] = { head = "YOUR TRIP" }
@@ -1177,18 +1204,18 @@ function N:Create()
   f.stopNote:SetText("No stops. Search a place and choose it, or press + to add it as a stop.")
   f.home = Skin.Button(f, "Go home", 100, 24, function() N:GoHome() end, "Go home", "Go to your Home: the place you chose, or the inn your hearthstone is bound to.")
   f.home:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 16, N.BTN_Y)
-  -- 0.9.5 phase 4J (spec 02 section 1, theme pass): Clear stops is in the ⋯ menu and asks first (it was a button that cleared at once)
+  -- Theme pass: Clear stops is in the ⋯ menu and asks first (it was a button that cleared at once)
   f.clear = Panoply.Kit.More(f, function()
     return { { text = "Clear stops", tip = "Asks first, then removes every stop. The arrow has nowhere to go until you pick a place.",
       func = function() Panoply.Kit.Ask(f.clear, "Remove every stop?", "Yes, clear them",
         function() if Panoply.Waypoints then Panoply.Waypoints:Clear() retarget() N:Update() end end, "Keep them") end } }
   end, "Clear stops (asks first).", 24)
   f.clear:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -16, N.BTN_Y)
-  -- Nov 2026: save a spot of your own (Spots.lua): where you stand, or a zone, X and Y you type
+  -- Save a spot of your own (Spots.lua): where you stand, or a zone, X and Y you type
   f.saveSpot = Skin.Button(f, "Save a spot", 100, 24, function() if M.Spots then M.Spots:OpenForm({ here = true }) end end, "Save a spot",
     "Save a place of your own: where you stand now, or a zone, X and Y you type. Shift-right-click the world map saves the place you clicked.")
   f.saveSpot:SetPoint("BOTTOM", f, "BOTTOM", 0, N.BTN_Y)
-  -- Nov 2026: the window resizes in both directions and remembers its size: the search results take the height it gains or
+  -- The window resizes in both directions and remembers its size: the search results take the height it gains or
   -- loses (they scroll), the stops keep theirs, the buttons stay on the bottom edge
   Skin.Resizable(f, { key = "goto", minW = N.MIN_W, minH = N.MIN_H, onSize = function(w, h) N:Resized(w, h) end })
   f:HookScript("OnShow", function() N:Update() end)
@@ -1201,7 +1228,8 @@ function N:Create()
 end
 
 N.MIN_W, N.MIN_H = 360, 400
-N.PLACEHOLDER, N.PLACEHOLDER_SHORT = "Search: a town, a trainer, the auction house...", "Search a place"
+-- An item is found too (a training book, a recipe), not only a place
+N.PLACEHOLDER, N.PLACEHOLDER_SHORT = "Search: a town, a trainer, an item...", "Search a place or item"
 function N:Resized(w, h)
   local f = self.frame
   if not f then return end
@@ -1376,7 +1404,7 @@ end
 
 function N:Hide() if self.frame then self.frame:Hide() end end
 
--- 0.8.4: every new or changed route of a hand-picked trip: say its next part in chat, and keep the open window's list in step
+-- Every new or changed route of a hand-picked trip: say its next part in chat, and keep the open window's list in step
 Panoply:Listen("ROUTE_UPDATED", function()
   N:Announce()
   if N.frame and N.frame:IsShown() then N:Update() end

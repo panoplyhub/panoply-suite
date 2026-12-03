@@ -1,4 +1,4 @@
--- Panoply Suite 0.9.4 (next), step 19: macro-style conditions for the Rotation sequencer. An OPTION, OFF by default. DISPLAY ONLY.
+-- Macro-style conditions for the Rotation sequencer. An OPTION, OFF by default. DISPLAY ONLY.
 --
 -- With "Advanced macro conditions" OFF nothing in this file is read or evaluated: the sequencer works exactly as in steps 17 and 18
 -- (Sequencer.lua S:Steps takes its plain path), and a condition saved earlier stays in the saved data, ignored. With it ON a step of a
@@ -361,7 +361,7 @@ end
 -- The one answer the sequencer asks for a step (only with the option ON)
 -------------------------------------------------------------------------------
 -- Which spell does this step show now? A spell name, or nil: skip the step.
--- Nov 14 2026 (17-22 review, backlog 1): a step's condition text is read once, not on every look (up to ten a second in a fight). The read
+-- A step's condition text is read once, not on every look (up to ten a second in a fight). The read
 -- form is kept for the step table (weak keys: a step that is gone takes its entry with it) and used while the text is the same; an edit
 -- changes the text, and a change to the rotation drops every entry (R:Changed -> K:Forget).
 local parsedCache = setmetatable({}, { __mode = "k" })
@@ -376,7 +376,7 @@ local function parsedOf(st, text)
 end
 
 -------------------------------------------------------------------------------
--- Secret values (0.9.5 phase 4H, spec 03a section 2): WoW Forever may keep some combat information secret from add-ons. The probe
+-- Secret values: WoW Forever may keep some combat information secret from add-ons. The probe
 -- (Core/Probe.lua, /panoply probe; it reruns by itself on a new game build) records each input this file reads as readable or secret,
 -- in combat, for this client. A helper whose input is secret is greyed in the editor ("The game doesn't share this in combat") and
 -- skipped in a fight: the step is then shown in its fixed place in the order, as if the helper were not there. A macro line whose
@@ -422,7 +422,7 @@ function K:Evaluate(st)
     p = parsedOf(st, text)
     if not p then return nil end
     for _, item in ipairs(p.helpers) do
-      -- a helper this client keeps secret in combat is skipped there: the step keeps its fixed place (spec 03a section 2)
+      -- a helper this client keeps secret in combat is skipped there: the step keeps its fixed place
       if not (fight and self:InputSecret(K.INPUT[item.kind])) and not self:Test(item) then return nil end
     end
   end

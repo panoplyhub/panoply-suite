@@ -1,7 +1,7 @@
--- Panoply Suite 0.9.7: levelling with a partner (sync, the hold card and the help-your-partner step). Own code; it calls the engine's
+-- Levelling with a partner (sync, the hold card and the help-your-partner step). Own code; it calls the engine's
 -- public party calls, it does not copy them.
 --
--- Nov 18 2026: "Partner levelling is REQUIRED for launch: sync, the class-quest hold card, and the help-your-partner step.
+-- "Partner levelling is REQUIRED for launch: sync, the class-quest hold card, and the help-your-partner step.
 -- PanoplyGuide's party sync may share guide, step, level, XP %, class, race and version. Switch OFF PanoplyGuide's guild/whisper version hello
 -- (update.probe false) and keep transit sharing off (nav.shareTransit false)."
 --
@@ -37,7 +37,7 @@ local C = Panoply.Compat
 PP.POPUP = Panoply.PanoplyGuideVoice and Panoply.PanoplyGuideVoice.SYNC_POPUP or nil
 PP.PINS = { "update.probe", "nav.shareTransit" }    -- the engine's settings held off, whatever the switch says
 PP.QUIET = { "helloAt", "replyAt" }                 -- the engine's two guild times (when it last said hello, when it last answered one)
-PP.FAR = 4102444800                                 -- Jan 1 2100: "it said hello a moment ago", for good
+PP.FAR = 4102444800                                 -- 2100: "it said hello a moment ago", for good
 -- what this file calls of the engine's party table; a release without one of them leaves partner levelling off
 PP.NEEDS = { "Members", "MyPos", "StepAt", "SharedSteps", "UnitInfo", "StepWait", "HoldsQuest", "GoOn", "RequestSync", "AcceptSync",
              "DeclineSync", "SyncOffer" }
@@ -442,10 +442,15 @@ local function plain(s)
 end
 
 -- The partner's question "sync to my step?": what saying yes would do, in the engine's own words for the player's language.
+-- Leveling together stays personal: while From my quests or Off is chosen
+-- (Engine/UserRoute.lua), no sync is asked for or taken on; the guide that is shared is the written one
+PP.PERSONAL = "Syncing works with the leveling guide. From my quests and Off stay your own."
+local function personal() return Panoply:GuideMode() ~= "leveling" end
+
 function PP:SyncCard()
   local r = self.request
   local t = party()
-  if not (r and t) then return nil end
+  if not (r and t) or personal() then return nil end
   local card = { kind = "sync", who = r.name, partner = r.name, title = ("%s asks you to sync to their guide."):format(r.name), lines = {},
                  buttons = { { label = "Accept", tip = "Your guide goes to their guide and step. Your character is not moved.", action = "Accept", primary = true },
                              { label = "Decline", tip = "Your guide stays where it is.", action = "Decline" } } }
@@ -491,6 +496,7 @@ end
 function PP:RequestSync()
   local t = self:Enabled() and party()
   if not t then return false end
+  if personal() then Panoply:Print(self.PERSONAL) return false end
   if call(t.RequestSync) == true then return true end
   -- nobody in the party has been heard (the engine's own line for that names the engine and is not said: Engine/PanoplyGuideVoice.lua)
   if self:InParty() and type(t.Roster) == "function" and #(call(t.Roster) or {}) == 0 then Panoply:Print(self.NOBODY) end
@@ -502,6 +508,7 @@ function PP:Accept()
   local t = self:Enabled() and party()
   local r = self.request
   if not (t and r) then return false end
+  if personal() then Panoply:Print(self.PERSONAL) return false end
   if C.InCombat() then
     self.acceptQueued = true
     changed()

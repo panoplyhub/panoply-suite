@@ -1,12 +1,12 @@
--- Auctions: the record (Step 2 item F, docs/step2/DEF-SPEC.md section F, decisions 12, 13 and 14 in docs/step2/DECISIONS.md).
+-- Auctions: the record.
 -- What Panoply Suite keeps about the auction house, on this computer only, as it happens:
---   * the LAST SCAN of each realm + faction, as ONE SUMMARY PER ITEM (0.9.5 phase 4E, docs/specs/page-redesigns-v1.md 7.2): the
+--   * the LAST SCAN of each realm + faction, as ONE SUMMARY PER ITEM: the
 --     lowest buyout each, the market price (the median of the each-prices, weighted by quantity), the total quantity, the number of
 --     listings, and a short trend (the lowest and market prices of up to 13 earlier scan days within 14 days). Every item of the scan
 --     is kept: there is no cap on items or auctions any more. The single auctions are kept only for items on a shopping list
 --     (at most R.WATCH_ITEMS items, the R.WATCH_ROWS cheapest auctions of each);
 --   * for each character: what it listed, bought and sold, and what did not sell (expired or cancelled).
--- Saved data, inside PanoplySuiteAuctionDB (account wide: any character can look at any record, decision 14):
+-- Saved data, inside PanoplySuiteAuctionDB (account wide: any character can look at any record):
 --   agg[realm-faction] = { v = 1, t, kind, full, n (auctions read), items (how many items), pages, of, summary, migrated,
 --                          rows = { [itemKey] = "low,market,qty,listings,class;ago,low,market;..." },
 --                          watch = { [itemKey] = "stack,buyout,bid,seller,left;..." }, sellers = { "name", ... } }
@@ -14,18 +14,18 @@
 --       saved); "ago" = whole days before this scan (1 to 13), one point a day, the newest scan of a day standing for it.
 --   snaps[realm-faction]  the OLD per-auction scans (0.7.4 to 0.9.4). Read once into agg (R.Migrate) and kept, untouched, until a new
 --                         scan of the same realm + faction replaces it (as 0.9.4 itself would have); nothing new is written there.
---   house[realm-faction] = { v = 1, t, realm, group, faction, full, connected, rows = "itemId,lowest,qty;..." }   (0.9.9.2) a small
+--   house[realm-faction] = { v = 1, t, realm, group, faction, full, connected, rows = "itemId,lowest,qty;..." } a small
 --                         sample (at most R.HOUSE_ROWS items, the ones with the most listings) of each finished scan that was saved, so Panoply
 --                         Hub, which can see the game's save files but not which auction house you stood at, can work out which of Blizzard's
---                         auction houses is yours. Read only use of the scan; at most R.HOUSE_KEEP realm-factions. 0.9.9.5: Hub matches
+--                         auction houses is yours. Read only use of the scan; at most R.HOUSE_KEEP realm-factions. Hub matches
 --                         by faction and the realm is a label: with no realm name from the game (WoW Forever since 1.60.1) the key is
 --                         "-Faction" and realm is "", and the fingerprint is saved all the same.
---   vendorDeals[realm-faction]  (0.9.9.7) the auctions below the vendor price of the last scan, for the Vendor tab after a reload
+--   vendorDeals[realm-faction] the auctions below the vendor price of the last scan, for the Vendor tab after a reload
 --                         (written and read by Auctions.lua; forgotten with the scans). realmless: Prices.lua.
 --   rec[realmGroup][character] = { f = faction, seen = time, mail = { "subject|minute" ... },
 --                                  listed / sold / bought / unsold = { "csv row", ... } }
 -- Rows are text, not tables: a Lua table per item costs several times more in the saved file and in memory.
--- Caps (decision 12): one scan per realm + faction, at most 3 realm-factions; 300 sold + 200 bought + 300 did not sell + 100
+-- Caps: one scan per realm + faction, at most 3 realm-factions; 300 sold + 200 bought + 300 did not sell + 100
 -- still-listed rows per character, 20 characters; 8 MB in all for everything Panoply Suite saves for the auction house (the price
 -- history of Prices.lua counts too). Over 8 MB only data that can be made again or is
 -- stale goes, in this order: scans not refreshed for 14 days, other realm-factions' scans (never your own faction's, never the auction house
@@ -65,7 +65,7 @@ local function floor(v) return math.floor(v + 0.0000001) end
 -------------------------------------------------------------------------------
 -- Where things are saved
 -------------------------------------------------------------------------------
--- the saved scans (one summary per item, 0.9.5); the old per-auction scans of the same save are read into them once
+-- the saved scans (one summary per item); the old per-auction scans of the same save are read into them once
 function R.Snaps()
   local db = P.DB()
   if type(db.agg) ~= "table" then db.agg = {} end
@@ -81,7 +81,21 @@ function R.Chars()
   if type(db.rec) ~= "table" then db.rec = {} end
   return db.rec
 end
-function R.Snap(key) return R.Snaps()[key or P.Key()] end
+-- a ruleset key with no scan of its own yet reads the scan saved under the old key (nothing is copied)
+function R.Snap(key)
+  local snaps = R.Snaps()
+  key = key or P.Key()
+  local s = snaps[key]
+  if s == nil then
+    -- Then the older keys of the same ruleset ("@hardcore", Blizzard's member names), then the plain old key (P.ReadKeys)
+    local keys = P.ReadKeys(snaps, key)
+    for i = 2, #keys do
+      s = snaps[keys[i]]
+      if s ~= nil then break end
+    end
+  end
+  return s
+end
 
 -- The key of the scan to look at when nobody chose one. P.Key() follows the auction house you are standing at (a neutral house has
 -- its own key only while it is open), so a Neutral scan saved at Booty Bay would be unreachable once the window closed. This is the
@@ -116,14 +130,16 @@ function R.SnapKey(realm, faction)
 end
 local function realmOfKey(key) return tostring(key or ""):match("^(.*)%-[^%-]*$") or tostring(key or "") end
 function R.RealmOfSnapKey(key) return realmOfKey(key) end
-function R.FactionOfSnapKey(key) return tostring(key or ""):match("%-([^%-]*)$") or "" end
+-- the faction of a key, without its ruleset part ("-Alliance@pvp" -> "Alliance"); the ruleset part ("pvp", "" for none)
+function R.FactionOfSnapKey(key) local _, f = P.SplitKey(key) return f end
+function R.RulesetOfSnapKey(key) return P.KeyRuleset(key) end   -- an old "@hardcore" key reads as "hc"
 
 -- when the saved scan of a realm + faction was taken (0 = none). Home and the Auctions page show this one number, so they agree
 -- with the browser. A save from before the record has only the time of the last full scan.
 function R.ScanTime(key)
   local s = R.Snap(key)
   if s and tonumber(s.t) then return s.t end
-  local r = P.DB().realms[key or P.Key()]
+  local r = P.ReadRealm(key)
   return r and tonumber(r.lastScan) or 0
 end
 
@@ -311,7 +327,9 @@ function Snap:Add(itemKey, stack, buyout, bid, owner, left)
   end
   local list = self.items[itemKey]
   if not list then list = {} self.items[itemKey] = list end
-  list[#list + 1] = ("%d,%d,%d,%d,%d"):format(math.max(1, whole(stack)), whole(buyout), whole(bid), idx, whole(left))
+  -- P.Dec, not "%d": a buyout above 2,147,483,647 copper is saved like any other
+  local dec = P.Dec
+  list[#list + 1] = dec(math.max(1, whole(stack))) .. "," .. dec(whole(buyout)) .. "," .. dec(whole(bid)) .. "," .. dec(idx) .. "," .. dec(whole(left))
   self.n = self.n + 1
 end
 
@@ -356,7 +374,8 @@ local function b36(n)
 end
 R.B36 = b36
 local function encodeItem(low, market, qty, listings, class, trend)
-  local out = { ("%d,%d,%d,%d,%d"):format(low, market, qty, listings, class) }
+  local dec = P.Dec
+  local out = { dec(low) .. "," .. dec(market) .. "," .. dec(qty) .. "," .. dec(listings) .. "," .. dec(class) }
   for _, e in ipairs(trend or {}) do
     out[#out + 1] = b36(e[1]) .. "," .. b36(e[2]) .. "," .. (e[3] == e[2] and "" or b36(e[3]))
   end
@@ -503,6 +522,131 @@ function R.Listings(snap, key)
   return out
 end
 
+-------------------------------------------------------------------------------
+-- 0.9.9.8 Sell search (Dec 1 2026): two stores of single auctions for the Sell card, apart from each other, from the scan
+-- summary (rows) and from the shopping-list watch.
+--  * R.scanBag (memory only, never saved): when a FULL scan is saved (Auctions.lua FinishPost), the single auctions with a buyout of
+--    the items in your bags at that moment, cheapest first, so the Sell card shows them ("From the scan, N minutes ago") until a live
+--    search of the item answers. The next full scan replaces them all; a live search's answer drops that item's (R.DropBagRows); a
+--    reload forgets them. { t, items = { [itemID] = { rows = { { stack, buyout, unit, band, mine } }, bidOnly } } }
+--  * PanoplySuiteAuctionDB.searched[realm-faction][priceKey] = "t;stack,buyout,bid,seller,left;..." the auctions an item's live Sell
+--    search returned (Trade.lua saveLive): ONLY items you searched (selected on the Sell list), the R.SEARCH_ROWS cheapest of each, at
+--    most R.SEARCH_ITEMS items a realm-faction (the oldest search goes first), none older than R.SEARCH_DAYS days (R.PruneSearched:
+--    when one is saved, and in R.Normalize). Each row is the watch row's text: stack, buyout (the whole auction), bid (0: a live search's
+--    rows are not read for bids), seller (1 = yours, 0 = somebody else's: a live search names no sellers), left (R.Band: 1 Short ..
+--    4 Very long, 0 not given). It counts in the 8 MB budget like every other key (R.Sizes "other").
+-------------------------------------------------------------------------------
+R.SEARCH_DAYS, R.SEARCH_ROWS, R.SEARCH_ITEMS = 7, 100, 200
+R.scanBag = nil
+local function cheapest(a, b)
+  if a.unit ~= b.unit then return a.unit < b.unit end
+  if a.mine ~= b.mine then return not a.mine end
+  return (a.stack or 0) > (b.stack or 0)
+end
+-- the bag items' single auctions of a finished full scan (rec: the scan's Snap; ids: { [itemID] = true }; me: your name)
+function R.KeepBagRows(rec, t, ids, me)
+  if type(rec) ~= "table" or type(rec.items) ~= "table" or type(ids) ~= "table" then R.scanBag = nil return nil end
+  local items = {}
+  local sellers = rec.sellers or {}
+  for key, list in pairs(rec.items) do
+    local id = P.KeyID(key)
+    if id and ids[id] then
+      local e = items[id]
+      if not e then e = { rows = {}, bidOnly = 0 } items[id] = e end
+      for _, row in ipairs(list) do
+        local st, bo, _, sel, left = row:match("^(%d+),(%d+),(%d+),(%d+),(%d+)$")
+        st, bo = math.max(1, tonumber(st) or 1), tonumber(bo) or 0
+        if bo > 0 then
+          local owner = sellers[tonumber(sel) or 0]
+          e.rows[#e.rows + 1] = { stack = st, buyout = bo, unit = bo / st, band = tonumber(left) or 0, mine = (me ~= nil and owner ~= nil and owner == me) or false }
+        else e.bidOnly = e.bidOnly + 1 end
+      end
+    end
+  end
+  for _, e in pairs(items) do table.sort(e.rows, cheapest) end
+  R.scanBag = { t = t, items = items }
+  return R.scanBag
+end
+-- the scan's single auctions of one bag item: { t, rows, bidOnly } or nil
+function R.BagRows(id)
+  local b = R.scanBag
+  local e = b and b.items and b.items[id]
+  if not e then return nil end
+  return { t = b.t, rows = e.rows, bidOnly = e.bidOnly }
+end
+function R.DropBagRows(id) local b = R.scanBag if b and b.items then b.items[id] = nil end end
+
+local function searchedRealm(create)
+  local db = P.DB()
+  if type(db.searched) ~= "table" then
+    if not create then return nil end
+    db.searched = {}
+  end
+  local k = P.Key()
+  local r = db.searched[k]
+  if type(r) ~= "table" then
+    if not create then return nil end
+    r = {}
+    db.searched[k] = r
+  end
+  return r
+end
+-- Drop searched auctions older than R.SEARCH_DAYS days, and over R.SEARCH_ITEMS items a realm-faction the oldest. Returns how many went.
+function R.PruneSearched(t)
+  local db = P.DB()
+  if type(db.searched) ~= "table" then db.searched = nil return 0 end
+  t = t or now()
+  local cutoff, n = t - R.SEARCH_DAYS * 86400, 0
+  for realm, r in pairs(db.searched) do
+    if type(r) ~= "table" then db.searched[realm] = nil
+    else
+      local keep = {}
+      for key, s in pairs(r) do
+        local ts = type(s) == "string" and tonumber(s:match("^(%d+);")) or nil
+        if not ts or ts < cutoff then r[key] = nil n = n + 1 else keep[#keep + 1] = { key, ts } end
+      end
+      if #keep > R.SEARCH_ITEMS then
+        table.sort(keep, function(a, b) if a[2] ~= b[2] then return a[2] > b[2] end return tostring(a[1]) < tostring(b[1]) end)
+        for i = R.SEARCH_ITEMS + 1, #keep do r[keep[i][1]] = nil n = n + 1 end
+      end
+      if next(r) == nil then db.searched[realm] = nil end
+    end
+  end
+  if next(db.searched) == nil then db.searched = nil end
+  return n
+end
+-- Save one live search's auctions (rows = { { stack, buyout, band, mine } } cheapest first) under the item's price key, at time t.
+function R.SaveSearched(key, rows, t)
+  if key == nil or type(rows) ~= "table" then return false end
+  t = whole(t or now())
+  local dec = P.Dec
+  local out = {}
+  for i = 1, math.min(#rows, R.SEARCH_ROWS) do
+    local x = rows[i]
+    local band = whole(x.band)
+    if band > 4 then band = 0 end
+    out[#out + 1] = dec(math.max(1, whole(x.stack))) .. "," .. dec(whole(x.buyout)) .. ",0," .. (x.mine and "1" or "0") .. "," .. dec(band) .. ";"
+  end
+  searchedRealm(true)[key] = dec(t) .. ";" .. table.concat(out)
+  R.PruneSearched(t)
+  return true
+end
+-- One item's saved search: { t, rows = { { stack, buyout, unit, band, mine } } }, or nil (none, or older than R.SEARCH_DAYS days)
+function R.Searched(key, t)
+  local r = searchedRealm(false)
+  local s = r and r[key]
+  if type(s) ~= "string" then return nil end
+  local ts, rest = s:match("^(%d+);(.*)$")
+  ts = tonumber(ts)
+  if not ts or (t or now()) - ts > R.SEARCH_DAYS * 86400 then return nil end
+  local rows = {}
+  for st, bo, _, sel, left in rest:gmatch("(%d+),(%d+),(%d+),(%d+),(%d+);") do
+    st, bo = math.max(1, tonumber(st)), tonumber(bo)
+    rows[#rows + 1] = { stack = st, buyout = bo, unit = bo / st, band = tonumber(left) or 0, mine = sel == "1" }
+  end
+  return { t = ts, rows = rows }
+end
+
 -- The rows of an OLD per-auction scan (0.7.4 to 0.9.4) as an array of { key, stack, buyout, bid, seller (name or nil), left, each }.
 -- Only the migration reads these.
 function R.RawRows(snap)
@@ -522,7 +666,7 @@ function R.RawRows(snap)
   return rows
 end
 
--- 0.9.5: the old per-auction scans of this save are read into item summaries, once. The old scan stays as it is until a new scan of
+-- The old per-auction scans of this save are read into item summaries, once. The old scan stays as it is until a new scan of
 -- its realm + faction replaces it. A scan that cannot be read is left alone (and not summarised). Returns how many were read.
 function R.Migrate(db)
   db = db or P.DB()
@@ -547,7 +691,7 @@ function R.Migrate(db)
 end
 
 -- Rule 13: store a scan. Returns true when it was saved, or false and why ("kept": a full scan younger than 24 hours stays).
--- The old per-auction scan of the same realm + faction (0.9.4) goes now: this scan replaces it.
+-- The old per-auction scan of the same realm + faction goes now: this scan replaces it.
 function R.Store(snap, key)
   key = key or P.Key()
   local snaps = R.Snaps()
@@ -577,7 +721,7 @@ function R.TrimScans(keep)
   return dropped
 end
 
--- 0.9.9.2: the house fingerprint of a scan that was just saved (see the header: house[realm-faction]). Plain items only, one price
+-- The house fingerprint of a scan that was just saved (see the header: house[realm-faction]). Plain items only, one price
 -- and one quantity each; the items with the most listings first (their lowest price and quantity say most about WHICH house it is), then
 -- the larger quantity, then the lower item id, so the same scan always gives the same sample.
 R.HOUSE_ROWS = 300
@@ -614,11 +758,13 @@ function R.HouseFingerprint(snap, key)
     return a[1] < b[1]
   end)
   local out = {}
-  for i = 1, math.min(#list, R.HOUSE_ROWS) do out[i] = ("%d,%d,%d"):format(list[i][1], list[i][2], list[i][3]) end
-  -- 0.9.9.5: the realm is only a label for Panoply Hub, which matches by faction: with no realm name from the game (WoW Forever
+  for i = 1, math.min(#list, R.HOUSE_ROWS) do out[i] = P.Dec(list[i][1]) .. "," .. P.Dec(list[i][2]) .. "," .. P.Dec(list[i][3]) end
+  -- The realm is only a label for Panoply Hub, which matches by faction: with no realm name from the game (WoW Forever
   -- since 1.60.1) it is "" and the fingerprint is saved all the same, under the scan's own key
+  -- Ruleset = the key's ruleset part (only when it has one; Hub reads it, hp/house_key.hpp)
+  local tag = R.RulesetOfSnapKey(key)
   return { v = 1, t = snap.t, realm = P.RealmLabel(), group = P.RealmGroup(), faction = R.FactionOfSnapKey(key),
-    full = snap.full and true or false, connected = connectedRealms(), rows = table.concat(out, ";") }
+    ruleset = tag ~= "" and tag or nil, full = snap.full and true or false, connected = connectedRealms(), rows = table.concat(out, ";") }
 end
 -- the fingerprint goes with its scan (a dropped or trimmed scan leaves none behind)
 function R.DropFingerprint(key)
@@ -644,7 +790,7 @@ end
 function R.FinishScan(scan, full, t)
   if not scan or not scan.rec then return nil end
   local ok, res, why = pcall(function()
-    -- a browse saves only the lowest price of each item: it is never a full scan, whatever the game says about its list (decision 13)
+    -- a browse saves only the lowest price of each item: it is never a full scan, whatever the game says about its list
     local key = P.Key()
     local snap = scan.rec:Build(t, full and scan.kind ~= "browse", { pages = scan.pagesRead, of = scan.pages, summary = scan.kind == "browse" }, R.Snap(key))
     if snap.items == 0 then return false, "empty" end
@@ -795,6 +941,7 @@ end
 -- apply every cap to what is saved (a save from another version, or hand-edited)
 function R.Normalize()
   R.Repair()
+  R.PruneSearched()
   R.TrimScans()
   R.TrimChars()
   for _, chars in pairs(R.Chars()) do
@@ -866,13 +1013,20 @@ end
 local function changed(kind) Panoply:Fire("AUCTION_RECORD_CHANGED", kind) end
 
 -- you posted an auction. info = { id, name, stack, buyout, bid, hours, deposit, t, count (how many of these auctions) }
+-- Info.hours is the length TIER (12 / 24 / 48) or the game's duration index (1 / 2 / 3); the row saves the REAL
+-- hours on this client (Trade.lua T.RealHours; WoW Forever's are a setting until in-game check 1). Rows saved before this keep their
+-- tier code and are read with T.RowHours.
 function R.NoteListed(info)
   local c = R.Me()
   if not c or not info or not info.id then return false end
   local nh = hashFor(info.id, info.name)
+  local T = Auc.Trade
+  local real = T.RealHours(info.hours or 24)
+  T.MarkRealHours()
+  local t = info.t or now()
   for _ = 1, math.max(1, math.min(R.CAPS.listed, floor(info.count or 1))) do
-    push(c, "listed", { t = info.t or now(), id = info.id, stack = info.stack or 1, buyout = info.buyout, bid = info.bid or info.buyout,
-      hours = info.hours or 24, deposit = info.deposit, nh = nh })
+    push(c, "listed", { t = t, id = info.id, stack = info.stack or 1, buyout = info.buyout, bid = info.bid or info.buyout,
+      hours = real, deposit = info.deposit, nh = nh })
   end
   changed("listed")
   return true
@@ -1112,7 +1266,7 @@ function R.ForgetScans()
   for k in pairs(R.OldSnaps() or {}) do if not seen[k] then n = n + 1 end end
   P.DB().agg = {}
   P.DB().house = nil
-  -- 0.9.9.7: the vendor deals kept from the last scan go with the scans they came from (Auctions.lua, vendorDeals)
+  -- The vendor deals kept from the last scan go with the scans they came from (Auctions.lua, vendorDeals)
   P.DB().vendorDeals = nil
   Auc.savedDeals = nil
   if P.DB().snaps ~= nil then P.DB().snaps = {} end
@@ -1139,7 +1293,7 @@ function R.ForgetHistory(all)
 end
 
 -------------------------------------------------------------------------------
--- The budget (decision 12): 8 MB of saved auction data in all. Over it, only what can be made again or is stale goes.
+-- The budget: 8 MB of saved auction data in all. Over it, only what can be made again or is stale goes.
 -------------------------------------------------------------------------------
 -- The order, and nothing else is ever deleted:
 --   a  scans not refreshed for 14 days (oldest first)
@@ -1531,7 +1685,8 @@ end
 -------------------------------------------------------------------------------
 -- Panoply Suite's own tabs say what they did through events (Trade.lua); the game's own auction window is watched by hooks (below).
 -- A hook does nothing during a Panoply Suite click (Auc.click is set): Trade.lua records those once, with what it knows.
-local function hours(duration) return ({ [1] = 12, [2] = 24, [3] = 48 })[duration] or 24 end
+-- the game's duration index (1 / 2 / 3) as handed on to R.NoteListed, which saves the real hours
+local function hours(duration) return (duration == 1 or duration == 2 or duration == 3) and duration or 2 end
 
 Auc:Listen("AUCTION_TRADE_POSTED", function(item, stack, unit, hrs, stacks)
   if not item then return end

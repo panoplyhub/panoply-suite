@@ -1,4 +1,4 @@
--- Inventory store (SPEC 19.3): what every character on this account carries and keeps in the
+-- Inventory store: what every character on this account carries and keeps in the
 -- bank, saved per realm and character, for offline viewing, tooltip counts and the profession
 -- window's "can make from bags + bank". Only reads bag APIs; never moves anything.
 local ADDON, Panoply = ...
@@ -11,9 +11,18 @@ function Store:Enabled()
   return M and (M:IsOn("bags") or M:IsOn("profwindow") or M:IsOn("alts")) or false
 end
 
+-- The realm key Inventory and Muster both file the character under. WoW Forever (1.60.1) names no realm (""): then the
+-- name the game gave earlier this session, else "" (the key the inventory has used since). nil only when the game gave no answer.
+function Store.RealmKey(p)
+  local r = p and p.realm
+  if type(r) == "string" and r ~= "" then Store.knownRealm = r return r end
+  if r == "" then return Store.knownRealm or "" end
+  return Store.knownRealm
+end
+
 function Store:Me()
   local p = C.PlayerInfo()
-  return p.realm or "Realm", p.name or "Me", p
+  return Store.RealmKey(p) or "Realm", p.name or "Me", p
 end
 
 function Store:Realm(realm)
@@ -30,7 +39,7 @@ function Store:Char(name, realm)
   name = name or me
   if not r[name] then r[name] = { bags = {}, bank = {} } end
   local c = r[name]
-  if name == me then c.class, c.faction = p.classFile, p.faction end
+  if name == me then c.class, c.faction = p.classFile, p.faction c.guid = (C.PlayerGUID and C.PlayerGUID()) or c.guid end
   return c
 end
 
@@ -45,17 +54,18 @@ end
 
 local function readContainer(bag)
   local t = { size = C.NumSlots(bag) }
-  local fam = C.BagFamily and C.BagFamily(bag) or 0   -- 0.8.1: a specialty bag (quiver, herb, soul...) is shown apart
+  local fam = C.BagFamily and C.BagFamily(bag) or 0   -- A specialty bag (quiver, herb, soul...) is shown apart
   if fam and fam ~= 0 then t.family = fam end
   for slot = 1, t.size do
     local i = C.SlotInfo(bag, slot)
-    if i and i.itemID then t[slot] = { i.itemID, i.count or 1, i.quality, i.link } end
+    -- A 5th place, true for a bound item (it cannot be sold at the auction house); nothing for any other
+    if i and i.itemID then t[slot] = { i.itemID, i.count or 1, i.quality, i.link, i.bound == true or nil } end
   end
   return t
 end
 Store.ReadContainer = readContainer
 
--- 0.9.5 phase 4A4 (spec 06 section 0.3): what the bags hold, as one string. BAG_UPDATE also comes for cooldowns, durability and the
+-- What the bags hold, as one string. BAG_UPDATE also comes for cooldowns, durability and the
 -- like; the bags are saved again then, but INVENTORY_CHANGED (Muster, the bag window, the profession window, Home) only goes out when
 -- an item, a count, a bag or the gold really changed.
 function Store.BagSig(c)
@@ -93,8 +103,13 @@ end
 function Store:SaveBank()
   if not self:Enabled() or not self.atBank then return end
   local c = self:Char()
-  c.bank = {}
-  for _, bag in ipairs(C.BankIDs()) do c.bank[bag] = readContainer(bag) end
+  local bank, slots = {}, 0
+  for _, bag in ipairs(C.BankIDs()) do bank[bag] = readContainer(bag) slots = slots + (bank[bag].size or 0) end
+  -- A bank the game shows with no slots at all (it is closing, or not loaded yet) never replaces the bank saved before
+  if slots == 0 then
+    for _, t in pairs(c.bank or {}) do if type(t) == "table" and (tonumber(t.size) or 0) > 0 then return end end
+  end
+  c.bank = bank
   c.bankSeen = time and time() or 0
   self.cache = nil
   Panoply:Fire("INVENTORY_CHANGED", "bank")
@@ -180,7 +195,7 @@ Panoply:On("PLAYER_MONEY", function()
   if not Store:Enabled() then return end
   local money = C.MoneyKnown()   -- hidden (WoW Forever): the last good amount stays
   local c = Store:Char()
-  if not money or money == c.money then return end   -- 0.9.5 phase 4A4: only a real change of gold is told
+  if not money or money == c.money then return end   -- only a real change of gold is told
   c.money = money
   Store.lastBagSig = nil
   Panoply:Fire("INVENTORY_CHANGED", "money")

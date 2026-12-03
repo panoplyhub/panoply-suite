@@ -1,8 +1,8 @@
--- Bag categories (0.9.9.7, "ability to make certain bags only for certain things like profession items, armor, consumables,
--- ammo ... see the outline of each bag, different highlight colors"). What each bag, bank bag and guild bank tab is for, the color
+-- Bag categories.
+-- What each bag, bank bag and guild bank tab is for, the color
 -- that goes with it, and the mover that puts items into the bag set for their kind.
 --   Settings (account)   PanoplySuiteDB.bagSettings: outlines, slotColors, autoPlace, bankWindow, guildBankWindow, gameFrames,
---                        preset ("standard" | "contrast"), colors (only the ones the player changed), custom (the player's categories)
+--                        layout ("blocks" | "combined"), preset ("standard" | "contrast"), colors (only the ones the player changed), custom (the player's categories)
 --   Assignments (char)   PanoplySuiteCharDB.bagCategories: bags / bank / guild = { [container or tab] = category key }
 -- The game's own rules come first: a quiver or an ammo pouch, a soul bag, a herb, enchanting, engineering, mining, gem or
 -- leatherworking bag only takes its own items, so such a bag is only offered the categories it can hold, and nothing is ever
@@ -61,6 +61,9 @@ Cats.PALETTE = {
   { "Brown", { 0.72, 0.52, 0.36 } }, { "Grey", { 0.62, 0.60, 0.58 } }, { "White", { 0.94, 0.94, 0.94 } },
 }
 
+-- How the bag and bank windows draw the bags (bagSettings.layout, one setting for both windows; the guild bank has none)
+Cats.LAYOUTS = { blocks = true, combined = true }
+
 -------------------------------------------------------------------------------
 -- Saved data
 -------------------------------------------------------------------------------
@@ -82,6 +85,7 @@ function Cats.Settings()
   if type(s.colors) ~= "table" then s.colors = {} end
   if type(s.custom) ~= "table" then s.custom = {} end
   if not Cats.PRESETS[s.preset] then s.preset = "standard" end
+  if not Cats.LAYOUTS[s.layout] then s.layout = "blocks" end
   return s
 end
 
@@ -125,6 +129,19 @@ function Cats.Set(key, value)
   local G = Panoply.GuildBank
   if G and G.ApplyFrames and (key == "gameFrames" or key == "guildBankWindow") then G:ApplyFrames() end
   changed(key, value)
+  return true
+end
+
+-- A toggle between the blocks and one big bag where each bag's slots are highlighted: "blocks" (each bag as its own
+-- block, the first view) or "combined" (one grid). A string, so it is never sent through Cats.Set, which only writes on / off.
+-- outlines keeps its meaning: the captioned boxes of the block view.
+function Cats.Layout() return Cats.Settings().layout == "combined" and "combined" or "blocks" end
+function Cats.SetLayout(value)
+  if not Cats.LAYOUTS[value] then return false end
+  local s = Cats.Settings()
+  if s.layout == value then return true end
+  s.layout = value
+  changed("layout", value)
   return true
 end
 

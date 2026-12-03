@@ -1,5 +1,5 @@
--- Panoply Suite 0.9.5 phase 4H: the Class page's Pet tab for Hunters (docs/specs/page-redesigns-03-class.md section 8). One pet view
--- instead of the four sections of 0.9.1 (Families, Planner, To tame, Training points); the facts and the plan are Modules/HunterPet/Core.lua
+-- The Class page's Pet tab for Hunters. One pet view
+-- instead of four sections (Families, Planner, To tame, Training points); the facts and the plan are Modules/HunterPet/Core.lua
 -- as before, and nothing saved is renamed (PanoplySuiteCharDB.hunterPet, PanoplySuiteDB.hunterPetBeasts).
 --
 --   Pet strip        the pet's name, its family's icon and name, level, loyalty, happiness (the game's face, in its colour), training
@@ -33,7 +33,7 @@ P.onlyNow = false
 P.familiesOpen = false
 
 -------------------------------------------------------------------------------
--- Icon slots (spec 03 section 11)
+-- Icon slots
 -------------------------------------------------------------------------------
 local I = "Interface\\Icons\\"
 P.FAMILY_ICON = { Bat = "Ability_Hunter_Pet_Bat", Bear = "Ability_Hunter_Pet_Bear", ["Bird of Prey"] = "Ability_Hunter_Pet_Owl",
@@ -411,7 +411,7 @@ local function drawLearn(p, holder, x, y, w, fam)
     p.learnRows[#p.learnRows + 1] = { row = r, chip = chip, go = go, map = map, learned = learned, line = line }
     y = rowY - max(20, nh + 2) - sh - SP.s
   end
-  -- the tames this account has recorded (PetLog.lua): the switch, how many, and the newest few (kept from the 0.9.1 To tame section)
+  -- the tames this account has recorded (PetLog.lua): the switch, how many, and the newest few (kept from the old To tame section)
   local PL = P.PetLog
   if PL and not P.sel then
     y = y - SP.s
@@ -554,7 +554,7 @@ function P:OpenWaypoints()
   end
 end
 
--- Map: the beast's waypoint is set (as Point me there), then the Map page opens (spec 03 section 10)
+-- Map: the beast's waypoint is set (as Point me there), then the Map page opens
 function P:OpenMapFor(entry)
   self:Mark(entry, false)
   return self:OpenWaypoints()
@@ -577,7 +577,7 @@ CP.TABS.pet = {
     local fam = P:View()
     if P.sel and not P:Ability(fam, P.sel.key) then P.sel = nil end
     local y = -drawStrip(p, holder, w, fam)
-    -- 0.9.9.4: the talent build this Hunter follows and its spec, on the shared build card (Modules/SpecTrainer/BuildCard.lua)
+    -- The talent build this Hunter follows and its spec, on the shared build card (Modules/SpecTrainer/BuildCard.lua)
     p.petBuildCard = nil
     local ST = Panoply.SpecTrainer
     local build = ST and Panoply.Modules:IsOn("spectrainer") and ST:FollowedBuild() or nil

@@ -1,6 +1,6 @@
--- Panoply Suite: the Profiles page of the one window (SPEC section 29, our order of Nov 3 2026). Rebuilt in 0.9.5 phase 4F
--- (docs/specs/page-redesigns-v1.md section 6) with the shared visual system (UI/KitParts.lua). The list and the choices are
--- Engine/Profiles.lua's; what a profile covers and how it is saved and applied: Engine/Profiles.lua and SPEC 29.1 to 29.3.
+-- Panoply Suite: the Profiles page of the one window. Built
+-- with the shared visual system (UI/KitParts.lua). The list and the choices are
+-- Engine/Profiles.lua's; what a profile covers and how it is saved and applied: Engine/Profiles.lua.
 --
 --   The top strip (pinned)  the class crest, the character's name in its class colour, the realm, "uses" and a profile dropdown.
 --                           Changing it applies at once, shows a banner "Talon now uses Forever." and an Undo button beside it.

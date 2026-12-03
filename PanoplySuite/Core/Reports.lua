@@ -1,4 +1,4 @@
--- Panoply Suite reports (SPEC-REPORTS.md): what a report holds and how it is saved.
+-- Panoply Suite reports: what a report holds and how it is saved.
 -- Original code for Panoply Suite. No third-party code.
 --
 -- R:Build(opts) gathers the context for one report: Panoply Suite and game versions, the character's
@@ -6,10 +6,10 @@
 -- log, the route legs, a few settings, the breadcrumb and recent Panoply Suite problems.
 -- R:Lines(report) turns it into the plain lines the "What we'll send" panel shows, so the player
 -- reads exactly what is kept. R:Submit(report) stores it for Panoply Hub, which sends it when it runs.
--- 0.9.4 (ticket pipeline, step 11): a saved report never carries the character's name, realm, race or class (R:Build scrubs
+-- Ticket pipeline: a saved report never carries the character's name, realm, race or class (R:Build scrubs
 -- every string in it); "feedback" is a third kind; R:ReloadNow reloads the UI outside combat only; the companion app's ticket
 -- file (PanoplySuite_Plans/Tickets.lua, global PanoplySuiteTickets) is read as untrusted data and turned into one-time notices.
--- 0.9.9.7: a ticket may carry "reply", the latest reply written to the player; R.CleanReply makes it plain text before it is shown.
+-- A ticket may carry "reply", the latest reply written to the player; R.CleanReply makes it plain text before it is shown.
 local ADDON, Panoply = ...
 local R = Panoply.Reports or {}
 Panoply.Reports = R
@@ -93,7 +93,7 @@ local function routeInfo()
 end
 
 -- Everything a report carries. opts: { kind = "step" | "general" | "feedback", step =, index =, reason =, note = }
--- (0.9.4: opts.includeName is ignored: a report never carries the character's name or realm)
+-- (opts.includeName is ignored: a report never carries the character's name or realm)
 function R:Build(opts)
   opts = opts or {}
   local C, S, E, P = Panoply.Compat, Panoply.State or {}, Panoply.Engine, Panoply.Planner
@@ -113,7 +113,7 @@ function R:Build(opts)
   end
   rep.game = { flavor = C and C.Flavor and C.Flavor() or nil, version = v, build = b and tostring(b), toc = toc,
                locale = _G.GetLocale and try(_G.GetLocale) or nil }
-  -- the character: level and faction only. 0.9.4: never the name, realm, race or class (the consent notice says so)
+  -- the character: level and faction only. Never the name, realm, race or class (the consent notice says so)
   local pi = C and C.PlayerInfo and try(C.PlayerInfo) or {}
   rep.player = { level = S.level or (_G.UnitLevel and try(_G.UnitLevel, "player")), faction = pi.faction }
   -- where
@@ -128,7 +128,7 @@ function R:Build(opts)
     if not step and rep.kind == "step" then step, index = E:Current(), E.index end
     rep.step = stepInfo(step, index)
   end
-  -- 0.7.4: the player's own level times against the simulator (Engine/LevelStats.lua: whole minutes per band of
+  -- The player's own level times against the simulator (Engine/LevelStats.lua: whole minutes per band of
   -- levels, no zone names). It sits inside "plan" because Panoply Hub and the report server keep only the
   -- fields they list, and "plan" is kept whole; a field of its own needs both to be updated first.
   local ls = Panoply.LevelStats and Panoply.LevelStats.ReportSummary and try(Panoply.LevelStats.ReportSummary, Panoply.LevelStats)
@@ -136,7 +136,7 @@ function R:Build(opts)
     rep.plan = rep.plan or {}
     rep.plan.levelStats = ls
   end
-  -- 0.7.5: how much the Forever quest recorder has saved (Engine/QuestRecorder.lua): counts only, no names or positions.
+  -- How much the Forever quest recorder has saved (Engine/QuestRecorder.lua): counts only, no names or positions.
   -- Inside "plan" for the same reason as levelStats above.
   local qr = Panoply.QuestRecorder and Panoply.QuestRecorder.ReportSummary and try(Panoply.QuestRecorder.ReportSummary, Panoply.QuestRecorder)
   if qr then
@@ -173,14 +173,14 @@ function R:Build(opts)
       rep.errors[i] = { sig = list[i].sig, kind = list[i].kind, count = list[i].count, msg = R.Cut(list[i].msg, 160) }
     end
   end
-  -- 0.9.4: every string in the report (and every key) is scrubbed of the character's name and realm, emails and BattleTags:
+  -- Every string in the report (and every key) is scrubbed of the character's name and realm, emails and BattleTags:
   -- a plan title, a zone, a quest or objective text, a route place, an error message or anything else that could carry one
   return self:ScrubAll(rep)
 end
 
 -- Strings that come from Panoply Suite's OWN data (plan, step and quest titles, goal wording, route place names). A character name
 -- or a realm cannot be in them; a realm that is also a game word (Whitemane, Mankrik, Herod, Arugal...) can, and replacing it
--- there would turn "Whitemane's Embrace" into "<character>'s Embrace" (0.9.4 review K4). Choice: these fields skip ONLY the name
+-- there would turn "Whitemane's Embrace" into "<character>'s Embrace". Choice: these fields skip ONLY the name
 -- and realm step; emails, BattleTags and other add-ons' paths are still removed from them. Everything else (the note, error text,
 -- breadcrumb, zone and subzone, settings text, any key) is free text and is scrubbed whole-word, in any capitalisation.
 -- Paths name string keys only ("step.goals.text": list positions are skipped).
@@ -222,7 +222,7 @@ end
 R.MAX_CREDIT = 40
 function R.CleanCredit(s)
   if type(s) ~= "string" then return nil end
-  -- 0.9.4 (review K7): the game's escape codes go first (colour |cAARRGGBB ... |r, textures |T...|t, links |H...|h...|h, |n), then
+  -- The game's escape codes go first (colour |cAARRGGBB ... |r, textures |T...|t, links |H...|h...|h, |n), then
   -- any lone "|", then control characters; only then trim and cut. What is typed can never draw or link anything.
   s = s:gsub("|T.-|t", ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|H.-|h", ""):gsub("|[hrRnN]", ""):gsub("|", "")
   s = s:gsub("%c", ""):gsub("^%s+", ""):gsub("%s+$", "")
@@ -252,14 +252,14 @@ function R:Submit(rep)
   rep.bytes = R.Size(rep)
   local list = self.db.reports
   list[#list + 1] = rep
-  self.db.queuedNotice = true   -- 0.9.4: "Report queued" is shown once at the next load (UI/Report.lua)
+  self.db.queuedNotice = true   -- "Report queued" is shown once at the next load (UI/Report.lua)
   self:Enforce()
   self:Crumb("REPORT_SAVED", rep.kind)
   if Panoply.Fire then Panoply:Fire("REPORTS_CHANGED", "report") end
   return rep
 end
 
--- 0.9.5 phase 4A4 (06b section 2, "Keep it on this computer"): a kept report goes into its own NEW list, PanoplySuiteReportsDB.localReports,
+-- "Keep it on this computer": a kept report goes into its own NEW list, PanoplySuiteReportsDB.localReports,
 -- not db.reports, so no Panoply Hub (today's reads only db.reports) can ever send it, even after sharing is turned on later.
 function R:SubmitLocal(rep)
   if not self.db then self:InitDB() end
@@ -308,12 +308,12 @@ if Panoply.On then
 end
 
 -------------------------------------------------------------------------------
--- Tickets (0.9.4): the companion app cannot write saved variables while the game runs, so it writes
+-- Tickets: the companion app cannot write saved variables while the game runs, so it writes
 -- Interface/AddOns/PanoplySuite_Plans/Tickets.lua, which sets ONE global when it loads:
 --   PanoplySuiteTickets = { format = 1, stamp = "...", tickets = { ["<report id>"] = { ticket = "PS-0042", n = 42,
 --                           status = "new", fixedIn = "0.9.5", reply = "..." }, ... } }
 -- It is untrusted data: anything that does not fit is ignored silently (never an error, never shown). The global may be absent.
--- reply (0.9.9.7, optional; the format is still 1) is the latest reply written to the player for that ticket.
+-- reply (optional; the format is still 1) is the latest reply written to the player for that ticket.
 -------------------------------------------------------------------------------
 R.TICKET_STATUS = { new = true, triaged = true, in_fix = true, fix_ready = true, fixed = true, wont_fix = true, duplicate = true }
 R.MAX_TICKETS, R.MAX_TICKET_ID, R.MAX_TICKET_TEXT, R.MAX_FIXED_IN = 500, 120, 16, 20
@@ -410,10 +410,10 @@ end
 -- ticket number is known for a report), "PS-0042 was fixed in 0.9.5. Thank you." (the first time its status is fixed and the
 -- version is known). What was shown is remembered on the report (ticket, ticketN, ticketStatus, fixedIn, toldReceived, toldFixed)
 -- and as db.queuedNotice (removed when shown). Calling it again returns nothing new.
--- 0.9.9.7: "Reply to report PS-0042: ..." the first time a reply is seen, and once more for each later reply that reads differently.
+-- "Reply to report PS-0042: ..." the first time a reply is seen, and once more for each later reply that reads differently.
 -- Which reply was shown is remembered in a NEW key on the report, toldReply (R.ReplyKey: a length and a checksum, never the text).
 -- At most R.MAX_REPLY_NOTICES replies go into one card; the others are shown at the next login.
--- 0.9.4 (review K10): R:OwedNotices() changes nothing; it returns the lines and a commit function. The card calls commit only after it
+-- R:OwedNotices() changes nothing; it returns the lines and a commit function. The card calls commit only after it
 -- has been drawn, so an error while drawing does not lose a notice for good. R:TakeNotices() is the two together.
 function R:OwedNotices()
   local db = self.db

@@ -1,5 +1,5 @@
--- Panoply Suite 0.8.4 class pages: the Rogue. Panoply Suite's own words; the game facts are Blizzard's.
--- "f" paragraphs are WoW Forever facts from logs/research/forever-class-pages-research.md (Blizzard's Rogue article S11, the
+-- Class pages: the Rogue. Panoply Suite's own words; the game facts are Blizzard's.
+-- "f" paragraphs are WoW Forever facts (Blizzard's Rogue article S11, the
 -- launch notes S14, the class comparison C4, weapon trainers S22), read 8 Nov 2026 and NOT checked in the live game.
 -- Corrections that must stay: Sap does not break Stealth; Venom is a passive set off by Shank, not a finisher you press.
 -- The research found no clean record of Forever-only Rogue class quests, so none is named.

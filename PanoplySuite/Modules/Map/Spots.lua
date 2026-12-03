@@ -1,4 +1,4 @@
--- Map module, SAVED SPOTS (Nov 2026): places the player saves for themselves, kept for every character on the account.
+-- Map module, SAVED SPOTS: places the player saves for themselves, kept for every character on the account.
 --   * Three ways to save one: Shift-right-click the world map (a plain right-click is the game's own "zoom out" and stays the game's;
 --     Ctrl-right-click is a waypoint), "Where I stand" (the character's own position), or typing a zone, X, Y and a name. All three
 --     end in the same small form (S:OpenForm), so a spot always gets a name the player chose.

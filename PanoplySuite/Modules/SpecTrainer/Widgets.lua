@@ -49,7 +49,7 @@ function U.Header(f, x, y, w, title, sub)
   return math.min(sy, y - 32) - Skin.SP.m
 end
 
--- A small box that says what the plan means for a spell (Step 2 C-03): "buy" is ticked (the plan says to buy it), "learned" is ticked
+-- A small box that says what the plan means for a spell: "buy" is ticked (the plan says to buy it), "learned" is ticked
 -- in green, "later" and "opt" are empty, "skip" has a dash. Returns the frame; it is TICK wide and tall.
 U.TICK = 18
 function U.Tick(parent, x, y, state)

@@ -1,4 +1,4 @@
--- Quest tracker (SPEC 23.4): quest item buttons. Secure action buttons (type "item"); one click
+-- Quest tracker: quest item buttons. Secure action buttons (type "item"); one click
 -- is one use, by the game's own template. Panoply Suite only ever sets WHICH item a button uses,
 -- and only out of combat: in combat nothing secure is created, moved, shown, hidden or changed.
 -- Changes wait for PLAYER_REGEN_ENABLED; meanwhile the row's own (plain) item slot shows a dimmed
@@ -7,7 +7,7 @@ local ADDON, Panoply = ...
 local C, QT = Panoply.Compat, Panoply.QuestTracker
 local I = { pool = {}, created = 0 }
 QT.Items = I
-I.NEAREST = "HearthpathQuestItemNearest"
+I.NEAREST = "PanoplyQuestItemNearest"
 I.TICK = 3
 _G["BINDING_NAME_CLICK " .. I.NEAREST .. ":LeftButton"] = "Use nearest quest item"
 

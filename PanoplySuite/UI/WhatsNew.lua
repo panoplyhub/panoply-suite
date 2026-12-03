@@ -1,9 +1,9 @@
--- Panoply Suite, Step 2 item B: the "What's new" note (docs/step2/ABC-SPEC.md B-09).
+-- The "What's new" note.
 -- After an update, once, a small window says what changed in plain words, and each line has a button that opens the page it is about.
 -- "Got it" closes it; Help > What's new shows it again. The version the account has seen is saved (PanoplySuiteDB.whatsNewSeen); a
 -- brand-new account starts on the current version already seen, so it is told nothing about changes it never had.
 --
--- (0.7.4.1 is a short note: no guide yet in new areas, and the talent planner. 0.8.0: the rename to Panoply Suite, the written leveling guides and the GPL licence: four lines.)
+
 -- WHOEVER MAKES A RELEASE adds a note to WN.NOTES for Panoply.version (the version it describes): one short line per changed part, at most
 -- WN.MAX (8) lines, each { the sentence, the page it is about, the button's words, gear = true to open that page's gear, windowSize =
 -- true for the line that says what the Window size was }. The 0.7.4 note's order (8 lines, the most a note may have): setup (A), Home
@@ -13,7 +13,7 @@
 -- notes, newest first; when they are more, the Window size line is never the one dropped (WN:Lines).
 -- tests/ease_tests.lua fails when Panoply.version has no note of its own, when a note has more than WN.MAX lines, and when a line names a page
 -- this build does not have. A release with nothing to tell adds a note with no lines.
--- 0.9.5 phase 4L (docs/specs/page-redesigns-06-help.md section 7): the title shows the installed version (read from the TOC); a version
+-- The title shows the installed version (read from the TOC); a version
 -- selector at the top lists the versions, current first; the lines are grouped by page, each group with the page's icon and its current
 -- name; a line gets a "Show me" button only when it points at a page or a spot on it (general = true: no button). Show me goes through
 -- the window's back and forward history (UI/History.lua), like any jump from one page to another.
@@ -24,35 +24,38 @@ Panoply.WhatsNew = WN
 local SP, TH = Skin.SP, Skin.TextHeight
 
 WN.NOTES = {
-  { version = "0.7.3.6", lines = {} },       -- released: nothing to add
-  { version = "0.9.9.7", lines = {} },       -- Nov 28 2026: the guide window's Clean up section; a reply to your report shows in the game; Hub: Settings page with Privacy, anonymous install count, profession plans, every character's items; nothing to add (any text is approved first)
-  { version = "0.9.9.6", lines = {} },       -- Nov 26 2026: Hub remembers your auction house, shows only your factions' prices and the items' own icons; installers say /panoply; nothing to add (any text is approved first)
-  -- Nov 25 2026: Hub prices by faction; guide engine renamed; /ps dropped. The line is our approved text ("Use that line")
+  { version = "0.7.3.6", lines = {} },
+  { version = "0.9.9.8", lines = {
+    { "The old Hearthpath add-on folder is no longer used. The installer removes it; if you update by hand, you can delete it from your AddOns folder.", "help", "Open Help", general = true },
+  } },
+  { version = "0.9.9.7", lines = {} },
+  { version = "0.9.9.6", lines = {} },
+
   { version = "0.9.9.5", lines = {
     { "/ps is gone: type /panoply to open Panoply Suite (another guide add-on uses /ps).", "home", "Show me", general = true },
   } },
-  { version = "0.9.9.4", lines = {} },       -- Nov 23 2026: WoW Forever talent trees from Blizzard's data; public builds in every place; profession icons; nothing to add (any text is approved first)
-  { version = "0.9.9.3", lines = {} },       -- Nov 22 2026: Hub: carried-over Horde house removed; old 0.9.9.1 pick no longer used; nothing to add (any text is approved first)
-  { version = "0.9.9.2", lines = {} },       -- Nov 22 2026: your auction house is found automatically; nothing to add (any text is approved first)
-  { version = "0.9.9.1", lines = {} },       -- Nov 21 2026: PanoplyGuide 0.4.2.1 (walking arrow fixed, guide fixes); nothing to add (any text is approved first)
-  { version = "0.9.9", lines = {} },         -- Nov 21 2026: PanoplyGuide 0.4.2 (the guide engine); nothing to add (any text is approved first)
-  { version = "0.9.8", lines = {} },         -- Nov 21 2026: some game data was taken out; nothing to add (we approves any text first)
-  -- 0.9.7 (Nov 18 2026, WoW Forever only): Classic out of the product, the levelling styles replaced by one Group quests setting,
-  -- partner levelling with the class-quest hold, the guide picker. Shown from the build whose version is 0.9.7 (a note newer than
-  -- the build is never shown). Each line stays only if its part is in the build; we approves new text before it ships.
+  { version = "0.9.9.4", lines = {} },
+  { version = "0.9.9.3", lines = {} },
+  { version = "0.9.9.2", lines = {} },
+  { version = "0.9.9.1", lines = {} },
+  { version = "0.9.9", lines = {} },
+  { version = "0.9.8", lines = {} },
+
+
+  -- A note newer than the build is never shown. Each line stays only if its part is in the build.
   { version = "0.9.7", lines = {
     { "Panoply Suite is now for WoW Forever only.", "home", "Show me", general = true },
     { "Levelling styles are gone. One Group quests setting decides: Ask me each time, Always include them, or Leave them out.", "guide", "Show me", gear = true },
     { "Level together: see each other's progress, wait for each other at turn-ins, and sync to the same step. The guide holds while one of you does a class quest.", "partner", "Show me" },
     { "Pick your guide on the Guide page, or let Panoply Suite pick for you. Your progress is kept.", "guide", "Show me" },
   } },
-  -- a hotfix (ticket PS-0011 again, the first quest giver after setup), and Nov 18 2026 (easier report access): how to report
+
   { version = "0.9.6.2", lines = {
     { "Found a problem or have an idea? Right-click the guide, or Ctrl-click the minimap button and pick Report a problem / Feedback. Or type /panoply report or /panoply idea.", "help", "Show me" },
   } },
-  { version = "0.9.6.1", lines = {} },       -- a hotfix (ticket PS-0011, quest givers and the automatic accept): nothing to add
-  -- 0.9.6 (phases A-I and J-P). The wording was a placeholder until 0.9.7 (lane M2 wrote these lines; we approves new text before it
-  -- ships). The loot line names where the drops come from: a community copy of Classic's 1.12 loot tables, never the game's own.
+  { version = "0.9.6.1", lines = {} },
+
+  -- The loot line names where the drops come from: a community copy of Classic's 1.12 loot tables, never the game's own.
   { version = "0.9.6", lines = {
     { "Point at the minimap button to see what each click does. You can switch Panoply Suite off there, on Home, or on the welcome page.", "home", "Show me" },
     { "A new character gets a short welcome page before setup.", "home", "Show me", general = true },
@@ -62,8 +65,8 @@ WN.NOTES = {
     { "The Professions page opens even before you have a profession, with a picker to choose your first ones. You can craft on the page.", "professions", "Show me" },
     { "Profession trainers, vendors and auctioneers are the ones of your own side.", "professions", "Show me" },
   } },
-  -- 0.9.5 (spec 06 section 7): the version that ships specs 01 to 06: the renames, the merged Class page, back and forward, the nav
-  -- sections and alerts, and the new Help. Written in phase 4L; we approves new text before it ships.
+
+
   { version = "0.9.5", lines = {
     { "New page names: Muster (was Hearth Hall) and Field Kit (was Miscellaneous).", "hall", "Show me" },
     { "The Class page is one page now: your plan, talents, spells to buy, how to play, gear and your pet.", "class", "Show me" },
@@ -73,14 +76,14 @@ WN.NOTES = {
     { "Help is new: search it, read tips for every page, find any command, and report a problem in one place.", "help", "Show me" },
     { "Setup asks how much you have played, so the Class page is written for you.", "class", "Show me", general = true },
   } },
-  -- 0.9.2 (Nov 13 2026): the guides on PanoplyGuide 0.3.7.2 and guide fixes. No new text was written for it (new text needs our OK
-  -- first), so the note has no lines and shows nothing
+
+  -- No text was written for this version: the note has no lines and shows nothing
   { version = "0.9.2", lines = {} },
-  -- 0.9.3 (Nov 14 2026): the next list after 0.9.2 (talent sync, menus, saved map spots, bag window, window sizes) and PanoplyGuide's
-  -- engine on WoW Forever. No new text was written for it (new text needs our OK first), so the note has no lines and shows nothing
+
+  -- No text was written for this version: the note has no lines and shows nothing
   { version = "0.9.3", lines = {} },
-  -- 0.9.4 (Nov 14 2026): the next list after 0.9.3 (profession data, hunter pets, class pages, shield logo, About, menu icons). No new text was
-  -- written for it (new text needs our OK first), so the note has no lines and shows nothing
+
+  -- No text was written for this version: the note has no lines and shows nothing
   { version = "0.9.4", lines = {} },
   { version = "0.9.1", lines = {
     -- the planner off (PanoplyGuide's written guides are the only route), the guide's place kept across login, Level together in step
@@ -90,25 +93,25 @@ WN.NOTES = {
     -- long lists the same way everywhere
     { "Every scroll bar can be dragged.", "guide", "Open Guide" , general = true },
     { "Long lists are closed sections, with a search box, a Jump to list, and Expand all / Collapse all.", "class", "Open Class" , general = true },
-    -- the hunter's pet as the Pet tab of the Hunter Class Guide (no third menu level; 11 Nov 2026: "Should be in the class page")
+    -- the hunter's pet as the Pet tab of the Hunter Class Guide (no third menu level)
     { "The hunter's pet is the Pet tab of the Hunter Class Guide. Families, Planner, To tame and Training points are closed sections in it.", "class", "Open the Pet tab", classTopic = { "HUNTER", "pet" } },
     { "To tame is grouped by zone.", "class", "Open the Pet tab", classTopic = { "HUNTER", "pet" } },
-    -- Nov 12 2026: the minimap crest's clicks
+    -- The minimap crest's clicks
     { "Minimap crest: left-click shows or hides the guide, right-click opens Panoply Suite, Ctrl-click opens the quick switches.", "help", "Open Help" },
   } },
   { version = "0.9.0", lines = {
     { "The map's Go to search now finds places by what they are and where they are, in any word order: try goldshire inn.", "map", "Open Map" },
-    -- Nov 11 2026 ("turn planner off."): the planner no longer fills in, and the Leveling route row is gone, so these two lines say so
+    -- The planner no longer fills in, and the Leveling route row is gone, so these two lines say so
     { "The written leveling guides are now the route on both games. Missing a quest? Type /panoply report.", "guide", "Open Guide" },
     { "A fresh character, including an Undead start, now gets the written guide for its own race.", "guide", "Open Guide" },
     { "Walk into a dungeon and the guide lists the bosses and your quests for it. Your leveling route is waiting when you leave.", "guide", "Open Guide" },
     { "The planner is off. Where the written guide has no step for you, the guide window says so.", "guide", "Open Guide" },
   } },
-  { version = "0.8.3", lines = {} },       -- a layout fix (the profession window's Report button): nothing to add
-  { version = "0.8.4", lines = {} },       -- What's New copy was not written for this release: nothing to tell yet
+  { version = "0.8.3", lines = {} },
+  { version = "0.8.4", lines = {} },
   { version = "0.8.2", lines = {
     -- AddOns.txt migration (installer) and the new-Forever-zone guide fixes (Engine/Guides.lua)
-    { "The installer now turns Panoply Suite on where Hearthpath was on, so the guide window and minimap button come back after the rename.", "help", "Open Help" , general = true },
+    { "The installer now turns Panoply Suite on where it was on under its earlier name, so the guide window and minimap button come back after the rename.", "help", "Open Help" , general = true },
     { "In a new Forever start such as Zephras Isle, the written guide no longer shows a coming-soon note or a leftover arrow to another zone.", "guide", "Open Guide" },
   } },
   { version = "0.8.1", lines = {
@@ -120,8 +123,8 @@ WN.NOTES = {
     { "/ps replan picks the written guide up where this character is, never back at the start zone.", "guide", "Open Guide" },
   } },
   { version = "0.8.0", lines = {
-    -- the rename: Hearthpath is now Panoply Suite (Core/Migrate.lua copies the old saved data across once)
-    { "Hearthpath is now called Panoply Suite. Type /panoply to open it, or /ps for short (/ps noguide, /ps help).", "home", "Open Home" },
+    -- the rename to Panoply Suite
+    { "The add-on is now called Panoply Suite. Type /panoply to open it, or /ps for short (/ps noguide, /ps help).", "home", "Open Home" },
     { "Your settings and recorded guides came across on their own. Nothing was wiped.", "help", "Open Help" , general = true },
     -- the written leveling guides (Engine/Guides.lua, Data/Guides/: converted from PanoplyGuide's own guides)
     { "WoW Forever: written leveling guides from every race's start to 60. A Skyborne gets the Zephras Isle guide by itself; /ps route guides follows them all the way.", "guide", "Open Guide" },
@@ -243,7 +246,7 @@ function WN:Lines(force)
   return out
 end
 
--- the page (or its gear) a line is about; classTopic = { class, topic }: that tab of a Class Guide page (0.9.1, the Hunter's Pet)
+-- the page (or its gear) a line is about; classTopic = { class, topic }: that tab of a Class Guide page (the Hunter's Pet)
 function WN.Go(line)
   local Menu = Panoply.Menu
   local CP = Panoply.ClassPages
@@ -290,7 +293,7 @@ function WN:Create()
   f:ClearAllPoints(); f:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
   f:SetFrameStrata("DIALOG")
   f.cards, f.groups = {}, {}
-  -- the version selector (spec 06 section 7): the installed version first, then the older notes
+  -- the version selector: the installed version first, then the older notes
   f.pick = Panoply.Kit.Dropdown(f, { width = 200, label = "Version ", tip = "Version", tipBody = "Read what changed in another version.",
     items = function()
       local it = {}
@@ -323,7 +326,7 @@ function WN:Create()
   f.ok = Skin.Button(f, "Got it", 100, 30, function() WN:Close() end, "Got it", "Close this note. It does not come back until the next update.")
   f.ok.panoplyAccent = true
   self.frame = f
-  -- Nov 2026: resizable in both directions, the size remembered. Until the player drags it the window is as tall as its
+  -- Resizable in both directions, the size remembered. Until the player drags it the window is as tall as its
   -- lines (as before); after that it keeps the height they chose and the lines scroll.
   Skin.Resizable(f, { key = "whatsNew", minW = WN.MIN_W, minH = WN.MIN_H, onSize = function() if WN.lastSnap then WN:Layout(WN.lastSnap) end end })
   return f
@@ -374,7 +377,7 @@ function WN:Layout(snap)
           if c then
             c.line = l
             c.text:SetText(l.text)
-            -- Show me only where the line points at a page or a spot on it (spec 06 section 7)
+            -- Show me only where the line points at a page or a spot on it
             local btn = not l.general
             local bw = 0
             if btn then
@@ -435,6 +438,9 @@ function WN:Layout(snap)
   if not f:IsShown() then
     local up = math.max(0, math.min(40, (screenH - y) / 2 - 10))
     f:ClearAllPoints(); f:SetPoint("CENTER", UIParent, "CENTER", 0, up)
+  elseif Panoply.Windows and Panoply.Windows.KeepOn then
+    -- already on screen and now taller (another version picked in the selector): held wholly on the screen where it is
+    Panoply.Windows:KeepOn(f)
   end
 end
 

@@ -1,4 +1,4 @@
--- Panoply Suite: Forever Legacy, the model (0.8.4; rebuilt for 0.9.5 phase 4C, docs/specs/page-redesigns-v1.md section 3).
+-- Panoply Suite: Forever Legacy, the model.
 -- What the account has done (the 65 challenges as rows), this character's perk plan, its spent points, and the account rewards.
 -- The page is Modules/Legacy/Page.lua; the facts are Modules/Legacy/Data.lua.
 --
@@ -15,7 +15,7 @@
 --            whose faction name is not known, a dungeon only WoW Forever has).
 -- A live source (L:SetSource) can say more: see "A live source" below.
 --
--- Saved data (PanoplySuiteDB.foreverLegacy; v = 1; 0.8.4's keys are kept and still read, nothing is renamed):
+-- Saved data (PanoplySuiteDB.foreverLegacy; 0.8.4's keys are kept and still read, nothing is renamed):
 --   earned = { [category] = n }   0.8.4: the player's own count of a category (the old - 1 / + 1). Still read: a category counts at
 --                                  least that many, so nothing counted before is lost.
 --   done = { [id] = true }         ticked by hand: 0.8.4's named challenges, and since 0.9.5 a manual row's id ("pvp.foh.4")
@@ -23,10 +23,10 @@
 --   chars = { [realm] = { [name] = record } }, the record:
 --     spent = { [tree] = n }, want = { [perk id] = true }, classFile, t      0.8.4 (kept; `spent` is still read until a plan is marked
 --                                                                            spent; `want` is kept, not shown)
---     NEW in 0.9.5: plan = { [perk id] = rank }, planSpent = true (this plan is what the character spent in the game),
+--     plan = { [perk id] = rank }, planSpent = true (this plan is what the character spent in the game),
 --       cache = { at, level, classFile, hc (Hardcore), profs = { [name] = skill }, pvprank, reps = { [faction] = standing },
 --                 kills = { [instance key] = { [boss] = time } }, explore = 0..100, valth = steps done }
---   NEW in 0.9.5: seen = { [row id] = true } (completions already announced), seenReward = { [key] = true }, rewardIds = { [key] = id }
+--   seen = { [row id] = true } (completions already announced), seenReward = { [key] = true }, rewardIds = { [key] = id }
 --     (the ids the game's collections gave for the rewards, found by name)
 --
 -- A live source, set with L:SetSource(src). Every function is optional:
@@ -264,7 +264,7 @@ function L:Collect()
   if ex then k.explore = higher(k.explore, ex) end
   local vs = self:ReadValthalak()
   if vs then k.valth = higher(k.valth, vs) end
-  -- 0.9.9.4: the talent build this character follows, so the Legacy page can name each character's build (a new cache key, "build";
+  -- The talent build this character follows, so the Legacy page can name each character's build (a new cache key, "build";
   -- nil when it follows none or plans by hand). Read only: nothing about the plan changes.
   local ST = Panoply.SpecTrainer
   if ST and ST.FollowedBuild then
@@ -626,7 +626,7 @@ function L:RowState(r, chars)
   return tick()
 end
 
--- 0.9.5 phase 17 (spec 02 2.3, Muster's Overview): the challenges one character has earned by itself, worked out from that character
+-- Muster's Overview: the challenges one character has earned by itself, worked out from that character
 -- alone. Rows ticked by hand and rows not open yet belong to the account, not a character, so they are left out. Returns the rows, in
 -- the page's order (empty when Legacy does not know the character).
 function L:EarnedBy(realm, name)
@@ -927,12 +927,12 @@ function L:RankText(p, r)
   return (per.fmt or "%d"):format(v)
 end
 function L:PerkIcon(p)
-  local t = p.id and Panoply.Icons:Spell(p.id)   -- 0.9.7 hotfix: the one shared lookup (Core/CompatModules.lua)
+  local t = p.id and Panoply.Icons:Spell(p.id)   -- the one shared lookup (Core/CompatModules.lua)
   if t then return t end
   return "Interface\\Icons\\INV_Misc_QuestionMark"
 end
 
--- 0.9.5 phase 4G (spec 01 section 8): the perks that change the Professions page's Camp tab and Next card (Field Guide, Reagent Economy,
+-- The perks that change the Professions page's Camp tab and Next card (Field Guide, Reagent Economy,
 -- Dedicated Study), when this character has them in the game or in its plan: { { perk, name, rank, state = "owned" | "planned", text } }
 function L:CampPerks()
   local out = {}

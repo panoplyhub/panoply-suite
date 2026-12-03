@@ -1,7 +1,7 @@
--- The Bags page of the main window (0.9.9.7, "we need to have a page in the main menu for bag customization to do all these
--- things. settings button on the bag itself takes you directly there."). Everything about the bag, bank and guild bank windows
+-- The Bags page of the main window.
+-- Everything about the bag, bank and guild bank windows
 -- in one place, in plain words:
---   Windows and looks        outlines, slot colors, auto-place, Panoply Suite's bank and guild bank windows, the game's own windows
+--   Windows and looks        the layout (blocks or one bag), outlines, slot colors, auto-place, Panoply Suite's bank and guild bank windows, the game's own windows
 --   Your bags                what each bag is for (only what the bag can hold is offered)
 --   Your bank                the same for the bank and its bags, once a banker was visited
 --   Guild bank tabs          the same for the guild bank's tabs, once it was opened
@@ -9,7 +9,7 @@
 --                            colors (Standard, High contrast), and categories of the player's own
 --   Start over               everything back as it first was
 -- Each part is a section of the shared kit (Kit.Section): its header opens and closes it, and Reset view puts them back.
--- The page adds itself to the catalogue (as the Field Kit page does), at the end of Account, after Auctions. Its data and rules are in
+-- The page registers itself in the catalogue (as the Field Kit page does); Cat.ORDER puts it next to Muster in Account. Its data and rules are in
 -- Modules/Bags/Categories.lua; this file only draws them. The gear on the bag, bank and guild bank windows opens it.
 local ADDON, Panoply = ...
 local Menu, Skin, C, Cat, Kit = Panoply.Menu, Panoply.Skin, Panoply.Compat, Panoply.Catalog, Panoply.Kit
@@ -21,11 +21,12 @@ Panoply.BagsPage = Page
 
 Page.KEY = Cats.PAGE
 Page.SWATCH = 18          -- a color in a category's row
-Page.NAME_W = 150         -- a category's name
+Page.NAME_W = 176         -- a category's name ("Armor and weapons" at 1.3x text; 150 cut it with "...")
 Page.DROP_W = 210         -- the "what is it for" choice of a bag
 
 -------------------------------------------------------------------------------
--- The catalogue: the page (no gear: every setting is on the page itself)
+-- The catalogue: the page (what each bag is for, the colors and the windows are on the page itself; the gear holds the bag window
+-- and the item quality borders, moved here from Muster with the same saved keys)
 -------------------------------------------------------------------------------
 -- The page's line icon in the left list and its header. Every menu page has a line icon of its own from Media/Icons/J
 -- (Skin.J_MENU). No bag drawing ships in that set yet, so the page wears the Sort drawing (tidying bags), which no other page
@@ -36,25 +37,42 @@ local page = { key = Page.KEY, nav = "account", label = "Bags", icon = Page.ICON
   oldNames = "bag bags bank guild bank categories category colors colours outline outlines inventory sort tidy",
   text = "What each bag is for, the colors and outlines, and the bank and guild bank windows.",
   help = "What each bag is for, the colors and outlines, and which bank and guild bank windows are used.",
-  sections = {}, controls = {} }
+  front = { common = { "bagReplaceDefault", "bagTooltipCounts", "glowStrength" } },
+  sections = {
+    -- the two sections Muster's gear had; rows and keys are the same ones, so every player's values carry over
+    { key = "bags", title = "Bag window", module = "bags", rows = { { "bagReplaceDefault", "Open these instead of the game's bags" }, { "bagDragDrop", "Drag and drop items" },
+        { "bagTooltipCounts", "Item counts in tooltips" },
+        { type = "button", id = "action:openBags", label = "Open my bags", tip = "All your bags in one window (the B key does the same).",
+          func = function() if Panoply.Bags then Panoply.Bags:Toggle("bags") end end } },
+      advanced = { { "bagColumns", "Bag columns" }, { "bankColumns", "Bank columns" } } },
+    { key = "borders", title = "Item quality borders", module = "glow", rows = {
+        { "glowStrength", "Border strength" }, { "glowPoor", "Grey items too" }, { "glowDefaultFrames", "In the game's own windows too" },
+        { "glowBadges", "Quest ! and junk coin badges" } } },
+  }, controls = {} }
 Page.page = page
-do
-  local at, have = #Cat.PAGES + 1, false
-  for i, p in ipairs(Cat.PAGES) do
-    if p.key == page.key then have = true end
-    if p.key == "hall" or p.key == "auctions" then at = i + 1 end
-  end
-  if not have then
-    table.insert(Cat.PAGES, at, page)
-    Cat[page.key] = page
-    Cat.reg = nil
+-- Upgrade Hints (Modules/ClassGear/Hints.lua, loaded before this file) put its section beside the item quality borders in Muster's
+-- gear. It is a bag feature: its arrow is drawn on bag and bank item buttons through the borders (Modules/Glow), and on quest
+-- reward choices, with a line in the item's tooltip. So it follows the borders here, with the same section, rows and saved keys
+-- (gearHints, gearHintTips); a build with no Bags page keeps it in Muster.
+if Cat.hall and Cat.hall.sections then
+  for i, s in ipairs(Cat.hall.sections) do
+    if s.key == "gearhints" then
+      table.remove(Cat.hall.sections, i)
+      local at = #page.sections + 1
+      for j, ps in ipairs(page.sections) do if ps.key == "borders" then at = j + 1 end end
+      table.insert(page.sections, at, s)
+      Cat.reg = nil
+      break
+    end
   end
 end
+-- its place (next to Muster in Account) is in Cat.ORDER; it is added once
+Cat:RegisterPage(page)
 
 -- the on / off settings, in the order the page shows them: { key, label, tip }
 Page.CHECKS = {
   { "outlines", "Draw a line around each bag",
-    "Each bag's slots are shown as a block of their own, with a line around it in the color of what the bag is for, and the bag's name above it." },
+    "In the block view, each bag's slots are shown as a block of their own, with a line around it in the color of what the bag is for, and the bag's name above it. One bag has no blocks, so this changes nothing there." },
   { "slotColors", "Color the slots of a bag that is set for something",
     "The slots of a bag you set for a kind of item wear that kind's color. Bags set to Any stay plain." },
   { "autoPlace", "Put new items into their bag for me",
@@ -79,6 +97,14 @@ Page.WORDS = {
   guildBankWindow = "guild bank window custom panoply game default frame tabs",
   gameFrames = "game default own windows frames bags bank guild bank switch back original blizzard",
 }
+-- How the bag and bank windows show the bags (bagSettings.layout), the first thing in Windows and looks; the same choice as the
+-- toggle on the windows' toolbar
+Page.LAYOUTS = { { "blocks", "Each bag as its own block" }, { "combined", "One bag, each highlighted" } }
+Page.LAYOUT_LABEL = "How the bag and bank windows show your bags"
+Page.LAYOUT_TIP = "Each bag as its own block, or every bag's slots in one grid with a colored line around each bag's slots. Both use the same settings. The toggle on the bag and bank windows does the same."
+Page.WORDS.layout = "bag bags combined one bag single layout toggle view highlight block blocks grid big bag"
+page.controls[#page.controls + 1] = { key = Page.CONTROL .. "layout", label = Page.LAYOUT_LABEL, tip = Page.LAYOUT_TIP }
+if Cat.WORDS[Page.CONTROL .. "layout"] == nil then Cat.WORDS[Page.CONTROL .. "layout"] = Page.WORDS.layout end
 for _, def in ipairs(Page.CHECKS) do
   page.controls[#page.controls + 1] = { key = Page.CONTROL .. def[1], label = def[2], tip = def[3] }
   if Cat.WORDS[Page.CONTROL .. def[1]] == nil then Cat.WORDS[Page.CONTROL .. def[1]] = Page.WORDS[def[1]] end
@@ -236,6 +262,9 @@ Menu:RegisterTab("BagsPage", function(p)
   local B = {}
   for id, sec in pairs(p.secs) do B[id] = sec.body end
   -- Windows and looks
+  p.layout = Skin.Segmented(B.windows, { values = Page.LAYOUTS, label = Page.LAYOUT_LABEL, tip = Page.LAYOUT_TIP,
+    get = function() return Cats.Layout() end, set = function(v) Cats.SetLayout(v) end })
+  p.layout.panoplyKey, p.layout.panoplySetting = Page.CONTROL .. "layout", "layout"
   for i, def in ipairs(Page.CHECKS) do
     local key = def[1]
     local b = Skin.Check(B.windows, def[2], { get = function() return Cats.Get(key) and true or false end, set = function(v) Cats.Set(key, v) end },
@@ -292,6 +321,7 @@ Menu:RegisterTab("BagsPage", function(p)
   function p:Layout() return Page:Layout(self) end
 end, function(p)
   for _, b in ipairs(p.checks) do b:Refresh() end
+  if p.layout then p.layout:Refresh() end
 end, { scroll = true })
 
 -- the rows of one kind of bag in the section body f, drawn from y down; returns the new y
@@ -328,11 +358,14 @@ function Page.PARTS.windows(p, f, x, W)
   local s = Cats.Settings()
   local G = Panoply.GuildBank
   local guildOK = G and G.Supported() or false
+  p.layout:ClearAllPoints(); p.layout:SetPoint("TOPLEFT", f, "TOPLEFT", x, -y)
+  y = y + p.layout:Layout(W) + SP.m
+  p.layout:Refresh()
   for _, b in ipairs(p.checks) do
     local key = b.panoplySetting
     if key == "guildBankWindow" and not guildOK then
-      b:Hide(); b.label:Hide()
-      y = y + place(p.noGuild, f, x, y, W) + SP.s
+      -- 0.9.9.8 approvals: the switch waits, unexplained here; the Guild bank tabs part below says why (once, not twice on one page)
+      b:Hide(); b.label:Hide(); p.noGuild:Hide()
     else
       b:Show(); b.label:Show()
       b:ClearAllPoints(); b:SetPoint("TOPLEFT", f, "TOPLEFT", x, -y)
@@ -460,7 +493,24 @@ function Page.PARTS.reset(p, f, x, W)
   return y + p.reset:GetHeight()
 end
 
+-- 0.9.9.8 release (no line half shown at the edge): where each row of the page starts, so the scroll area stops on
+-- one at the top and covers a row the bottom edge would cut (Skin.ScrollArea, area.panoplyStops)
+function Page.Stops(p, area)
+  local objs = {}
+  local function add(o) if o then objs[#objs + 1] = o end end
+  for _, def in ipairs(Page.SECTIONS) do local sec = p.secs[def[1]] add(sec and sec.card) end
+  add(p.layout)
+  for _, b in ipairs(p.checks or {}) do add(b) end
+  for _, pool in pairs(p.rows or {}) do for _, r in ipairs(pool) do add(r.frame) end end
+  for _, r in ipairs(p.cats or {}) do add(r.frame) end
+  for _, b in ipairs(p.presets or {}) do add(b) end
+  for _, o in ipairs({ p.bagsIntro, p.tidy, p.bankNote, p.guildNote, p.catsIntro, p.addLabel, p.addName, p.resetNote, p.reset }) do add(o) end
+  return Skin.ScrollStops(area, objs)
+end
+
 function Page:Layout(p)
+  local area = p.panoplyArea
+  if area and not area.panoplyStops then area.panoplyStops = function(a) return Page.Stops(p, a) end end
   local W = max(300, (p.width or 600) - 4 - 14)       -- clear of the scroll bar
   local pad = 12
   local y = 0

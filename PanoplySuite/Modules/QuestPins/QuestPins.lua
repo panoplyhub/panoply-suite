@@ -1,4 +1,4 @@
--- Quest icons module (SPEC section 22): quest givers (!), turn-ins (?) and objective dots for
+-- Quest icons module: quest givers (!), turn-ins (?) and objective dots for
 -- quests in your log, on the world map and the minimap, from Panoply Suite's own quest database.
 -- Information only: a click sets a waypoint, nothing is accepted or turned in for you.
 -- Original code for Panoply Suite. It needs no other add-on and looks for none.
@@ -12,7 +12,7 @@ local QP = Panoply.Modules:Register({
     qpWorldMap = true, qpMinimap = true, qpObjectives = true, qpLowLevel = false, qpLevelsAbove = 2,
     qpRepeatable = false, qpGroup = false,
     qpTooltips = true, qpDropStart = false, qpParty = true,
-    -- 0.7.3.7 ("Fix every size slider"): quest givers, hand-ins and objectives each have a size and an opacity
+    -- Quest givers, hand-ins and objectives each have a size and an opacity
     -- on the world map and on the minimap (Panoply.Look); 100% is how big and how solid they have always been drawn
     qpGiverWmSize = 1, qpGiverWmAlpha = 1, qpGiverMmSize = 1, qpGiverMmAlpha = 1,
     qpTurninWmSize = 1, qpTurninWmAlpha = 1, qpTurninMmSize = 1, qpTurninMmAlpha = 1,
@@ -21,7 +21,7 @@ local QP = Panoply.Modules:Register({
 })
 Panoply.QuestPins = QP
 
--- 0.6.2 pin art (tools/make_pins_v062.py): dark disc, dark outline ring, bright rim and glyph, no glow.
+-- Pin art (tools/make_pins_v062.py): dark disc, dark outline ring, bright rim and glyph, no glow.
 local PINS = "Interface\\AddOns\\PanoplySuite\\Media\\Pins\\"
 QP.TEX = {
   give = PINS .. "QuestGiver", low = PINS .. "QuestGiver", soon = PINS .. "QuestGiverGrey",
@@ -30,12 +30,12 @@ QP.TEX = {
 }
 -- Base sizes in pixels at 100% (already a little above the usual 16 px map icons). Each kind of pin has its own size
 -- and opacity per map (Panoply.Look): the number is the only thing that scales it, nothing is multiplied.
--- 0.7.3.7: the world map's base is what 0.7.3.6 drew at its default: 20 px x 1.15 = 23 px (givers, hand-ins), 14 x 1.15 = 16.1 px (objectives).
--- 0.6.1 (minimap icons too large): minimap givers/turn-ins 10 px, objective dots 6 px, drawn with the
--- light Mini* art (slim brass ring, see-through middle, small glyph); the world map keeps its 0.6.0 sizes.
--- 0.6.2 (tan '!' and '?' disappear into the terrain): the art is now a solid dark disc in a dark
+-- The world map's base is what 0.7.3.6 drew at its default: 20 px x 1.15 = 23 px (givers, hand-ins), 14 x 1.15 = 16.1 px (objectives).
+-- Minimap icons too large: minimap givers/turn-ins 10 px, objective dots 6 px, drawn with the
+-- light Mini* art (slim brass ring, see-through middle, small glyph); the world map keeps its sizes.
+-- Tan '!' and '?' disappear into the terrain: the art is now a solid dark disc in a dark
 -- outline ring with a bright rim and glyph; the minimap icons grow a little (12 / 8 px) so the glyph
--- reads, still well under 0.6.0's size. Low-level givers fade to 0.85 at most (0.6.1: 0.6).
+-- reads, still well under the old size. Low-level givers fade to 0.85 at most.
 QP.SIZE = { wm = { icon = 23, dot = 16.1 }, mm = { icon = 12, dot = 8 } }
 QP.LOW_ALPHA = 0.85
 QP.MM_CAP = 12                -- at most this many quest icons on the minimap (current-step targets first, then closest)
@@ -56,7 +56,7 @@ QP.TEX_MM = {
   turnin = PINS .. "MiniTurnin", incomplete = PINS .. "MiniTurninGrey", obj = PINS .. "MiniObjective",
 }
 
--- Step 2 D (Look of the map): "Blizzard default" draws a pin with the game's own quest icon (Skin.BUILTIN, probed: a client that does not
+-- Look of the map: "Blizzard default" draws a pin with the game's own quest icon (Skin.BUILTIN, probed: a client that does not
 -- have the texture draws Panoply Suite's pin instead, and does not offer the choice for that thing). The game's icon is shown as it is, not
 -- tinted; the grey states (a quest that opens soon, a low-level one) keep their greyness by greying the game's icon.
 -- UNVERIFIED in the real game: which of these textures exist on Era 1.15 and on Forever, and that GetFileIDFromPath exists there to say so
@@ -90,7 +90,7 @@ function QP:Invalidate(why)
 end
 QP.mapPins = {}
 
--- Nothing hides the icons but their own switches (0.9.7 hotfix: no other add-on is looked for).
+-- Nothing hides the icons but their own switches (no other add-on is looked for).
 function QP:Suppressed() return false end
 
 -- Player facts the eligibility rules need, read once per generation.
@@ -111,7 +111,7 @@ function QP:Ctx()
 end
 
 -------------------------------------------------------------------------------
--- Eligibility (the route planner's rules, SPEC 22.2). Returns "give" | "low" | "soon" | nil, why.
+-- Eligibility (the route planner's rules). Returns "give" | "low" | "soon" | nil, why.
 -------------------------------------------------------------------------------
 local function done(ctx, id) return ctx.completed[id] == true end
 
@@ -261,7 +261,7 @@ function QP:Step()
   return true
 end
 
--- One frame's turn from the job frame. The 0.6.0 router has priority: while it is planning (or
+-- One frame's turn from the job frame. The router has priority: while it is planning (or
 -- already ran a slice this frame) the index waits, so the two never stack in one frame.
 QP.waitedFrames = 0
 function QP:FrameStep()
@@ -557,9 +557,9 @@ function QP:WorldMapRefresh()
         self.wmLayer = CreateFrame("Frame", nil, canvas)
         self.wmLayer:SetAllPoints(canvas)
       end
-      -- 0.6.1: above Blizzard's explored-area art (an absolute pin level of about 2001), not canvas + 25
+      -- Above Blizzard's explored-area art (an absolute pin level of about 2001), not canvas + 25
       C.LiftOnWorldMap(self.wmLayer, "pins")
-      if C.FloorMapAlpha then C.FloorMapAlpha(self.wmLayer) C.HookMapAlpha() end   -- 0.6.2: never fade away
+      if C.FloorMapAlpha then C.FloorMapAlpha(self.wmLayer) C.HookMapAlpha() end   -- never fade away
       local W, H = canvas:GetWidth() or 1000, canvas:GetHeight() or 667
       local scale = math.max(0.2, (canvas.GetScale and canvas:GetScale()) or 1)
       local targets = self:Targets()
@@ -598,7 +598,7 @@ function QP:MinimapProject(px, py, x, y, w, h, radius, half, rot, facing)
   return sx / radius * r, sy / radius * r, d
 end
 
--- 0.6.1: lighter minimap. Small icons, objective dots merged within MM_MERGE_PX, at most MM_CAP
+-- Lighter minimap. Small icons, objective dots merged within MM_MERGE_PX, at most MM_CAP
 -- icons (current-step targets first, then the closest), and anything within Panoply.MM_CENTER_PX of the
 -- centre fades out so the player arrow is never covered.
 function QP:MinimapRefresh()
@@ -643,7 +643,7 @@ function QP:MinimapRefresh()
         end
       end
       for _, c in ipairs(keep) do
-        -- 0.7.3.7: a big icon (the size sliders go to 300%) is pulled in by its own half size (and its ring, for the current step's
+        -- A big icon (the size sliders go to 300%) is pulled in by its own half size (and its ring, for the current step's
         -- target) so the whole of it stays inside the round minimap; the trail does the same with its dots
         local size = self:PinSize(c.p, "mm", targets)
         c.size = size
@@ -657,6 +657,7 @@ function QP:MinimapRefresh()
           used = used + 1
           local f = self.mmPins[used]
           if not f then f = self:NewPin(mm) self.mmPins[used] = f end
+          Panoply.Trail.OverMiniTrail(f, mm)   -- (over the farm trail's dots)
           self:SetPin(f, c.p, c.size, "mm")
           f:SetAlpha(self:PinAlpha(c.p, "mm") * a)
           if a < 1 then self.mmFaded = self.mmFaded + 1 end
@@ -921,7 +922,7 @@ QP.options = {
   { type = "check", key = "qpDropStart", label = "Also show items that start quests", tip = "Mentions when a mob drops an item that starts a quest you can do.", parent = "qpTooltips", indent = true },
   { type = "check", key = "qpParty", label = "Show party progress", tip = "Shows how far your party members are on the same quest, when they use Panoply Suite too." },
 }
--- 0.7.3.7: Quest givers, Hand-ins and Objectives each have Size and Opacity for the world map and the minimap
+-- Quest givers, Hand-ins and Objectives each have Size and Opacity for the world map and the minimap
 -- (the rows are the same on every thing: Panoply.Look.Rows; the Map page's gear shows them under "World map" / "Minimap")
 for _, thing in ipairs({ "giver", "turnin", "objective" }) do
   for _, r in ipairs(Panoply.Look.Rows(thing)) do QP.options[#QP.options + 1] = r end

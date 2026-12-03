@@ -1,4 +1,4 @@
--- Guild bank window (0.9.9.7, "i want a custom screen for guild bank ... same bag color differences there too"). Panoply
+-- Guild bank window. Panoply
 -- Suite's own window over the guild bank: the tabs as a strip, one tab's 98 slots with the same outline and category colors as
 -- the bags, search, the guild's gold, and a gear that opens the Bags page.
 --

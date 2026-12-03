@@ -1,4 +1,4 @@
--- Panoply Suite 0.9.5 phase 4H: the one plan of the Class page (docs/specs/page-redesigns-03-class.md sections 2.2, 2.3, 3.1 and 4).
+-- The one plan of the Class page (3.1 and 4).
 --
 -- One plan control, in the Class page's header, drives the talent tree, the spells to buy, the gear weights and the rotation text.
 -- There is no save step:
@@ -125,7 +125,7 @@ function ST:PlanItems()
   return out
 end
 
--- 0.9.9.4: the plan drop-down's rows, so a player can tell the builds apart: the suggested builds grouped by spec (header = the spec),
+-- The plan drop-down's rows, so a player can tell the builds apart: the suggested builds grouped by spec (header = the spec),
 -- each with a second line of its kind and source ("Level 10-60 order · From a public guide" or "Level-60 layout only · ..."),
 -- then "Plan by hand" (value ST.BY_HAND: a new empty plan of your own) and your own plans. Each: { group, text, sub, tip, value }.
 ST.BY_HAND = "__byhand"
@@ -191,7 +191,7 @@ end
 -- The plan the talent tree edits: always the plan the page shows (a working copy of it, ST.edit, so a click that the talent rules refuse
 -- changes nothing). Called by the Talents tab before it draws.
 function ST:EditActive()
-  -- (0.9.9.4: Show on tree shows a build without following it: BuildCard.lua ST:ShowOnTree)
+  -- (Show on tree shows a build without following it: BuildCard.lua ST:ShowOnTree)
   local p = (self.PreviewPlan and self:PreviewPlan()) or self:ActivePlan()
   local e = self.edit
   if not p then

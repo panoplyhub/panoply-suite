@@ -1,4 +1,4 @@
--- Panoply Suite Compat, part 2 (0.5.0 modules): add-ons, bags and bank, items, money, merchant,
+-- Panoply Suite Compat, part 2 (modules): add-ons, bags and bank, items, money, merchant,
 -- tooltips, world map, minimap, spells and trade skill details. Same rule as Compat.lua: every
 -- API is found by existence checks at call time, never by version numbers, and every call is
 -- wrapped so a missing or changed API means "unknown", not an error.
@@ -13,7 +13,7 @@ C.pc = pc
 -------------------------------------------------------------------------------
 -- Add-ons
 -------------------------------------------------------------------------------
--- 0.6.1: shift-click link into the chat box. ChatFrameUtil.InsertLink is the current name on
+-- Shift-click link into the chat box. ChatFrameUtil.InsertLink is the current name on
 -- Forever 1.60.1 and Era 1.15.9; ChatEdit_InsertLink is only a deprecated alias on Forever.
 function C.InsertChatLink(link)
   if type(link) ~= "string" then return false end
@@ -37,7 +37,7 @@ end
 -------------------------------------------------------------------------------
 function C.AltDown() return _G.IsAltKeyDown and IsAltKeyDown() and true or false end
 function C.CtrlDown() return _G.IsControlKeyDown and IsControlKeyDown() and true or false end
--- After 0.8.4: the money the game shows right now, nil while it is hidden (a secret value on WoW Forever) or cannot be asked.
+-- The money the game shows right now, nil while it is hidden (a secret value on WoW Forever) or cannot be asked.
 -- Code that SAVES the amount uses this one, so a hidden value never replaces a saved good one with 0. C.Money() always answers a
 -- number: the last amount this session could read, 0 only when it never could.
 function C.MoneyKnown()
@@ -48,13 +48,8 @@ function C.MoneyKnown()
 end
 function C.Money() return C.MoneyKnown() or C.lastMoney or 0 end
 
-function C.FormatMoney(c)
-  c = math.floor(math.abs(c or 0))
-  local g, s, k = math.floor(c / 10000), math.floor(c / 100) % 100, c % 100
-  if g > 0 then return ("%dg %ds %dc"):format(g, s, k) end
-  if s > 0 then return ("%ds %dc"):format(s, k) end
-  return ("%dc"):format(k)
-end
+-- The one money text (Core/Util.lua U.FormatMoney) for the amount (never a sign: callers add their own)
+function C.FormatMoney(c) return Panoply.Util.FormatMoney(math.floor(math.abs(c or 0))) end
 
 -------------------------------------------------------------------------------
 -- Items
@@ -77,10 +72,10 @@ function C.ItemInfo(item)
 end
 
 -------------------------------------------------------------------------------
--- 0.9.7 in-game hotfix (WoW Forever: red "?" icons on plain items). The ONE place that finds an item's or a spell's picture.
+-- WoW Forever: red "?" icons on plain items. The ONE place that finds an item's or a spell's picture.
 -- Two things went wrong before. (1) Each screen asked the game once, when it drew: an item the game had not loaded yet got the "?"
 -- and most screens never looked again. (2) The game can answer with its OWN "?" picture (file 134400) for an item it has not loaded
--- (UNVERIFIED in the real client, the reading that fits what we saw); that is a real value, so it was taken as the item's picture
+-- (UNVERIFIED in the real client, the reading that fits what was seen); that is a real value, so it was taken as the item's picture
 -- and kept. Here the game's "?" counts as "not known yet", every call the client has is tried, the item is asked for, and a
 -- picture drawn through Icons:Apply is painted again when the game sends the item (GET_ITEM_INFO_RECEIVED, ITEM_DATA_LOAD_RESULT).
 -- The "?" stays only when every call still fails after the game has answered.
@@ -227,6 +222,63 @@ function C.QualityColor(q)
   if t and t.r then return { t.r, t.g, t.b } end
   return C.QUALITY[q] or C.QUALITY[1]
 end
+
+-- Quality-coloured item name with no hyperlink, for FontStrings in windows (those do not turn |Hitem into a name).
+function C.ItemNameText(item)
+  if item == nil or item == "" then return "" end
+  local info = type(item) == "table" and nil or C.ItemInfo(item)
+  local name = (info and info.name) or nil
+  if not name and type(item) == "number" and Panoply.ProfData and Panoply.ProfData.ItemName then name = Panoply.ProfData.ItemName(item) end
+  if not name or name == "" then name = type(item) == "string" and item or ("item " .. tostring(item)) end
+  local c = C.QualityColor(info and info.quality)
+  return ("|cff%02x%02x%02x%s|r"):format(math.floor((c[1] or 1) * 255 + 0.5), math.floor((c[2] or 1) * 255 + 0.5), math.floor((c[3] or 1) * 255 + 0.5), name)
+end
+
+-- A quality-coloured, clickable item link for chat; falls back to ItemNameText if the game has no link yet.
+function C.ItemLink(item)
+  if item == nil or item == "" then return "" end
+  local info = C.ItemInfo(item)
+  if info and type(info.link) == "string" and info.link:find("|H", 1, true) then return info.link end
+  return C.ItemNameText(item)
+end
+
+-- "|Tpath:16:16|t" for an item's picture in a font string (chat, a tip, a one-line warning); "" when none is known yet.
+function C.ItemIconMarkup(item, size)
+  size = size or 16
+  local tex = C.ItemIcon(item)
+  if type(tex) == "number" and tex > 0 then return ("|T%d:%d:%d|t"):format(tex, size, size) end
+  if type(tex) == "string" and tex ~= "" then return ("|T%s:%d:%d|t"):format(tex, size, size) end
+  return ""
+end
+
+-- One line of items: icon, count, name, joined with commas.
+-- opts.links = true (chat only): clickable |Hitem links. Windows and tips pass nothing, so the name is quality-coloured
+-- without a hyperlink; FontStrings do not turn |Hitem into a name and would show the codes.
+-- list: { { id= or itemID=, n= or count= or need=, name= }, ... } or a list of ids.
+function C.ItemListText(list, opts)
+  opts = opts or {}
+  local parts = {}
+  for _, it in ipairs(list or {}) do
+    local id, n, name
+    if type(it) == "table" then
+      id, n, name = it.id or it.itemID, it.n or it.count or it.need or it.missing, it.name
+    else
+      id = it
+    end
+    local icon = id and C.ItemIconMarkup(id, 14) or ""
+    local label
+    if opts.links and id then
+      label = C.ItemLink(id)
+    elseif id then
+      label = C.ItemNameText(id)
+    else
+      label = name or tostring(it)
+    end
+    parts[#parts + 1] = (icon ~= "" and (icon .. " ") or "") .. (n and (n .. " ") or "") .. label
+  end
+  return table.concat(parts, ", ")
+end
+
 -- Container quality as a real value: the legacy API answers -1 (and C_Container nil) while the
 -- item is not cached yet.
 local function quality(v) v = R(v) if type(v) ~= "number" or v < 0 then return nil end return v end
@@ -248,7 +300,7 @@ function C.BankIDs()
   return out
 end
 
--- 0.9.5 phase 16 ("bank bag can't buy bag slots", Forever parity). What the game's own bank window offers to buy, read the way
+-- Forever parity. What the game's own bank window offers to buy, read the way
 -- this client offers it. The two clients differ (tests/clientapi): Classic Era buys bank BAG SLOTS (GetNumBankSlots, GetBankSlotCost,
 -- PurchaseSlot, PLAYERBANKBAGSLOTS_CHANGED); WoW Forever 1.60.1 has none of those and buys bank TABS instead (C_Bank,
 -- Enum.BankType.Character, BANK_TABS_CHANGED). Returns nil when neither exists, else
@@ -328,7 +380,7 @@ function C.SlotInfo(bag, slot)
            icon = R(r[2]), locked = R(r[4]), noValue = R(r[10]) }
 end
 
--- 0.5.4 safety rule: an item is a quest item ONLY when the game's own quest-info API says so.
+-- Safety rule: an item is a quest item ONLY when the game's own quest-info API says so.
 -- Returns isQuest, questID, startsQuest (questID present and not yet active - the game's "bang").
 -- No API in this client -> false (we never guess from item class or our own data).
 function C.SlotQuest(bag, slot)
@@ -344,7 +396,7 @@ function C.SlotQuest(bag, slot)
   return q, questID, (q and questID ~= nil and not active) and true or false
 end
 
--- 0.6.0: never while a spell waits for its target (see C.SpellTargeting): then this call would
+-- Never while a spell waits for its target (see C.SpellTargeting): then this call would
 -- be the protected "use the spell on this item" action and the game blocks the add-on.
 function C.UseSlot(bag, slot)
   local f = G("C_Container.UseContainerItem") or _G.UseContainerItem
@@ -356,21 +408,21 @@ function C.PickupSlot(bag, slot)
   if not f or C.SpellTargeting() then return false end
   return (pcall(f, bag, slot))
 end
--- 0.8.1: the bag slot (inventory slot) a container sits in, or nil (the backpack and the bank's main slots have none)
+-- The bag slot (inventory slot) a container sits in, or nil (the backpack and the bank's main slots have none)
 function C.BagInvSlot(bag)
   if not bag or bag <= 0 then return nil end
   local CC = _G.C_Container
   local inv = CC and CC.ContainerIDToInventoryID and C.pc(CC.ContainerIDToInventoryID, bag) or C.pc(_G.ContainerIDToInventoryID, bag)
   return R(inv)
 end
--- 0.8.1: pick an equipped bag up onto the cursor (the game's own call, as its bag bar does); never while a spell targets
+-- Pick an equipped bag up onto the cursor (the game's own call, as its bag bar does); never while a spell targets
 function C.PickupBag(bag)
   local inv = C.BagInvSlot(bag)
   local f = _G.PickupBagFromSlot or (_G.C_Container and _G.C_Container.PickupBagFromSlot)
   if not (inv and f) or C.SpellTargeting() then return false end
   return (pcall(f, inv))
 end
--- 0.8.1: free slots and the bag family (0 = a normal bag; a bit set = quiver 1, ammo pouch 2, soul bag 4, leatherworking 8,
+-- Free slots and the bag family (0 = a normal bag; a bit set = quiver 1, ammo pouch 2, soul bag 4, leatherworking 8,
 -- herb 32, enchanting 64, engineering 128, keyring 256, gems 512, mining 1024), as the game reports them
 function C.BagFree(bag)
   local f = G("C_Container.GetContainerNumFreeSlots") or _G.GetContainerNumFreeSlots
@@ -384,7 +436,7 @@ function C.BagFamily(bag)
   local _, family = C.BagFree(bag)
   return family or 0
 end
--- 0.8.1: split a stack through the game's own call (the client keeps the count, charges and locks)
+-- Split a stack through the game's own call (the client keeps the count, charges and locks)
 function C.SplitSlot(bag, slot, count)
   local f = G("C_Container.SplitContainerItem") or _G.SplitContainerItem
   if not f or C.SpellTargeting() or not (count and count > 0) then return false end
@@ -395,7 +447,7 @@ function C.SplitModifier()
   if _G.IsModifiedClick then local ok, v = pcall(IsModifiedClick, "SPLITSTACK") if ok then return v and true or false end end
   return C.ShiftDown()
 end
--- 0.5.9: put the item on the cursor into a bag (0 = backpack, 1-4 bags, -1 bank, 5-10 bank bags).
+-- Put the item on the cursor into a bag (0 = backpack, 1-4 bags, -1 bank, 5-10 bank bags).
 function C.PutInBag(bag)
   if bag == 0 and _G.PutItemInBackpack then return (pcall(PutItemInBackpack)) end
   if bag and bag > 0 then
@@ -411,7 +463,7 @@ function C.PutInBag(bag)
   return false
 end
 function C.CursorHasItem() return _G.CursorHasItem and CursorHasItem() and true or false end
--- 0.6.0: a spell (an enchant, a sharpening stone, ...) is waiting for the player to click its
+-- A spell (an enchant, a sharpening stone, ...) is waiting for the player to click its
 -- target. While it is, picking up or using a bag item IS the targeting action, which only the
 -- game's own click may do: Panoply Suite code never touches bag items then.
 function C.SpellTargeting()
@@ -495,12 +547,12 @@ function C.WorldMapID()
   if not (w and w.GetMapID) then return nil end
   return R(pc(w.GetMapID, w))
 end
--- 0.6.1 world-map fix. Blizzard's map canvas (Blizzard_MapCanvas, Era 1.15.9 and Forever 1.60.1)
+-- World-map fix. Blizzard's map canvas (Blizzard_MapCanvas, Era 1.15.9 and Forever 1.60.1)
 -- gives its pins ABSOLUTE frame levels from a pin frame-level manager that starts at 2000; the
 -- explored-area art is one full-canvas pin at PIN_FRAME_LEVEL_MAP_EXPLORATION (about 2001). A layer
 -- at "canvas level + 20" is therefore drawn UNDER the explored map art and cannot be seen. This
 -- returns a level read from the map's own manager (read only, nothing is added or changed there):
---   "trail" 0.6.2: an explicit HIGH pin level (the super-tracked quest's): above the map art, fog,
+--   "trail": an explicit HIGH pin level (the super-tracked quest's): above the map art, fog,
 --           highlights, towns, flight points, vignettes and quest blobs; under the group members
 --           and the player arrow;
 --   "pins"  our own pins, just above the trail (bonus objective level), still under the player;
@@ -511,7 +563,7 @@ C.MAP_LEVEL_TYPES = {
   trail = { "PIN_FRAME_LEVEL_SUPER_TRACKED_QUEST", "PIN_FRAME_LEVEL_ACTIVE_QUEST", "PIN_FRAME_LEVEL_DIG_SITE", "PIN_FRAME_LEVEL_AREA_POI" },
   pins = { "PIN_FRAME_LEVEL_BONUS_OBJECTIVE", "PIN_FRAME_LEVEL_VEHICLE_BELOW_GROUP_MEMBER", "PIN_FRAME_LEVEL_ENCOUNTER", "PIN_FRAME_LEVEL_AREA_POI" },
 }
--- 0.6.2: a floor under the world map's fade. The small Era map fades with the worldMapOpacity
+-- A floor under the world map's fade. The small Era map fades with the worldMapOpacity
 -- setting, and other add-ons can fade WorldMapFrame further;
 -- our trail and pins follow the map's alpha down to MAP_ALPHA_FLOOR and stop there, so they never
 -- vanish while the map is still on screen. Only our own layers change (SetIgnoreParentAlpha on a frame
@@ -598,7 +650,7 @@ function C.WorldMapCursor()
   return R(x), R(y)
 end
 function C.MinimapZoom() local m = _G.Minimap return m and m.GetZoom and R(pc(m.GetZoom, m)) or 0 end
--- 0.6.1: Forever hides the rotation setting during encounters (a secret value): read it through
+-- Forever hides the rotation setting during encounters (a secret value): read it through
 -- Readable first, so a secret means "not rotating" instead of an error on compare.
 function C.MinimapRotates()
   if not _G.GetCVar then return false end
@@ -613,7 +665,7 @@ function C.MinimapRadius()
   return (t[(C.MinimapZoom() or 0) + 1] or t[1]) / 2
 end
 
--- 0.6.0: which of the game's gathering trackers is on (Find Minerals / Find Herbs).
+-- Which of the game's gathering trackers is on (Find Minerals / Find Herbs).
 -- Returns { ore = bool, herb = bool }, or nil when the client gives no way to read it.
 -- Tried in order: C_Minimap.GetNumTrackingTypes + C_Minimap.GetTrackingInfo (table or multiple
 -- returns), the global GetNumTrackingTypes + GetTrackingInfo, then GetTrackingTexture (Era's
@@ -662,7 +714,7 @@ function C.GatherTracking()
 end
 
 -------------------------------------------------------------------------------
--- 0.6.0: current skill and maximum for the profession window. Reads the open trade skill
+-- Current skill and maximum for the profession window. Reads the open trade skill
 -- (GetTradeSkillLine), the craft window (GetCraftDisplaySkillLine, Enchanting on Era) or, when
 -- neither is open, the skill list (GetSkillLineInfo). Returns { name, rank, max, mod, src } or nil.
 -- mod = a temporary bonus (racial, item or buff) when the client gives one, else 0.
@@ -693,7 +745,7 @@ function C.ProfSkillLine(prof, craft)
   local order = craft and { { _G.GetCraftDisplaySkillLine, "craft" }, { _G.GetTradeSkillLine, "trade" } }
     or { { _G.GetTradeSkillLine, "trade" }, { _G.GetCraftDisplaySkillLine, "craft" } }
   for _, o in ipairs(order) do local r = try(o[1], o[2]) if r then return r end end
-  -- 0.6.1: Forever 1.60.1 has no GetNumSkillLines/GetSkillLineInfo globals, only C_SkillInfo
+  -- Forever 1.60.1 has no GetNumSkillLines/GetSkillLineInfo globals, only C_SkillInfo
   -- (SkillLineAttributes table: name, isHeader, rank, tempPoints, modifier, maxRank)
   local cn, ci = G("C_SkillInfo.GetNumSkillLines"), G("C_SkillInfo.GetSkillLineInfo")
   if prof and cn and ci then
@@ -744,11 +796,11 @@ local function craftDetails()
   local cat
   for i = 1, pc(GetNumCrafts) or 0 do
     local name, _, kind, avail = pc(GetCraftInfo, i)
-    if name and kind == "header" then cat = name end   -- 0.6.0: the game's own category rows, when it has them
+    if name and kind == "header" then cat = name end   -- the game's own category rows, when it has them
     if name and kind ~= "header" then
       local row = { index = i, name = name, difficulty = kind, numAvailable = avail or 0, reagents = {}, craft = true, category = cat }
       row.icon = pc(_G.GetCraftIcon, i)
-      row.link = pc(_G.GetCraftItemLink, i)   -- 0.5.9.2: kept for the tooltip (an enchant/spell link)
+      row.link = pc(_G.GetCraftItemLink, i)   -- kept for the tooltip (an enchant/spell link)
       for j = 1, pc(_G.GetCraftNumReagents, i) or 0 do
         local rn, rt, need, have = pc(_G.GetCraftReagentInfo, i, j)
         local rl = pc(_G.GetCraftReagentItemLink, i, j)
@@ -759,7 +811,7 @@ local function craftDetails()
   end
   return out, "Craft"
 end
--- 0.7.1 (Tailoring "All" missed Trade Goods): the Era game only lists what its own window shows.
+-- Tailoring "All" missed Trade Goods: the Era game only lists what its own window shows.
 -- A header it has collapsed (its "All" collapse button, or a group closed by hand) still lists
 -- as a row but its recipes do not, and its own subclass / slot dropdowns, search text and
 -- "Have materials" box leave rows out too. Everything Panoply Suite derived from that list ("All",
@@ -832,7 +884,7 @@ local function craftableMax(recipeID, infoAvailable, rowAvailable)
   end
   return n or 0
 end
--- preferCraft (0.5.9): the enchanting window (CRAFT_SHOW) is the open one, read it first.
+-- preferCraft: the enchanting window (CRAFT_SHOW) is the open one, read it first.
 function C.TradeSkillDetails(preferCraft, keepFilters)
   if preferCraft and _G.GetNumCrafts and _G.GetCraftInfo and (pc(GetNumCrafts) or 0) > 0 then wholeCraftList(keepFilters) return craftDetails() end
   local out = {}
@@ -847,7 +899,7 @@ function C.TradeSkillDetails(preferCraft, keepFilters)
           local row = { index = i, recipeID = rid, name = R(r.name), difficulty = DIFF[R(r.relativeDifficulty)] or R(r.difficulty),
                         numAvailable = craftableMax(rid, r.numAvailable), icon = R(r.icon), reagents = {},
                         noRepeat = (R(r.isEnchantingRecipe) or R(r.isSalvageRecipe)) and true or nil }
-          -- 0.6.0: the recipe's category (the game's own list headers: Armor, Weapons, Materials ...)
+          -- The recipe's category (the game's own list headers: Armor, Weapons, Materials ...)
           local cid = R(r.categoryID)
           if cid and catInfo then
             local ci = pc(catInfo, cid)
@@ -856,7 +908,7 @@ function C.TradeSkillDetails(preferCraft, keepFilters)
           local s = schem and pc(schem, rid, false)
           if type(s) == "table" then
             row.itemID = R(s.outputItemID)
-            -- 0.9.7 in-game hotfix (WoW Forever: every material of a recipe shown twice). The game's list of material slots was
+            -- WoW Forever: every material of a recipe shown twice. The game's list of material slots was
             -- taken as it came. Now a material is listed ONCE per recipe however many slots name it (the larger count is kept: no
             -- recipe in our own WoW Forever recipe facts needs one material in two slots), and a slot the game marks as not a plain
             -- material (optional, finishing: Enum.CraftingReagentType, where the client has it) or as not required is left out.
@@ -891,7 +943,7 @@ function C.TradeSkillDetails(preferCraft, keepFilters)
     local cat
     for i = 1, pc(GetNumTradeSkills) or 0 do
       local name, kind, avail = pc(GetTradeSkillInfo, i)
-      if name and kind == "header" then cat = name end   -- 0.6.0: header rows (Armor, Weapons, Materials ...) = categories
+      if name and kind == "header" then cat = name end   -- header rows (Armor, Weapons, Materials ...) = categories
       if name and kind ~= "header" and kind ~= "subheader" then
         local row = { index = i, name = name, difficulty = kind, numAvailable = avail or 0, reagents = {}, category = cat }
         row.link = pc(_G.GetTradeSkillItemLink, i); row.itemID = C.ItemIDFromLink(row.link)
@@ -916,7 +968,7 @@ function C.SelectRecipe(row, kind)
     local f = G("C_TradeSkillUI.OpenRecipe") or G("C_TradeSkillUI.SetRecipeItemNameFilter")
     if G("C_TradeSkillUI.OpenRecipe") then return (pcall(C_TradeSkillUI.OpenRecipe, row.recipeID)) end
     return false
-  -- 0.6.0 (taint fix): only the game's C functions. Calling Blizzard's own Lua
+  -- Taint fix: only the game's C functions. Calling Blizzard's own Lua
   -- (CraftFrame_SetSelection / TradeSkillFrame_SetSelection) from add-on code wrote add-on
   -- ("tainted") values into the game's profession window state.
   elseif kind == "Craft" then
@@ -926,7 +978,7 @@ function C.SelectRecipe(row, kind)
   end
   return false
 end
--- 0.8.1: the game's list can move under us (a group opened or closed, a skill-up, a new recipe), so a
+-- The game's list can move under us (a group opened or closed, a skill-up, a new recipe), so a
 -- row's index is only a hint: find the recipe by name in the game's own list again before using it.
 local function liveIndex(row, kind)
   if kind == "Craft" and _G.GetCraftInfo then
@@ -939,8 +991,8 @@ local function liveIndex(row, kind)
   return row.index
 end
 C.LiveRecipeIndex = liveIndex
--- 0.8.1 ("Make All does not work", "no way to make a certain number"): can this recipe be made more than once
--- in one go, and how many do the materials allow right now? Returns { canRepeat, max, why }.
+
+-- Can this recipe be made more than once in one go, and how many do the materials allow right now? Returns { canRepeat, max, why }.
 --   Craft (Era enchanting): DoCraft(index) takes no count, one enchant per click, and each one asks for its own
 --   item: not repeatable. TradeSkill: DoTradeSkill(index, count); the count the game itself shows (numAvailable)
 --   is read live, and a recipe with a cooldown (transmutes, Mooncloth) makes one per cooldown. C_TradeSkillUI
@@ -967,10 +1019,10 @@ function C.RecipeRepeat(row, kind)
   end
   return { canRepeat = true, max = max }
 end
--- Returns true, or false and why (0.7.3.1: the caller tells the player; it used to fail without a word).
--- 0.8.1: the recipe is found again by name; the count is held to what the materials allow (and to 1 where the game
+-- Returns true, or false and why (the caller tells the player; it used to fail without a word).
+-- The recipe is found again by name; the count is held to what the materials allow (and to 1 where the game
 -- cannot repeat); enchanting (DoCraft) has no count at all.
--- 0.8.2: when the live count is hidden (max is 0) but the recipe can repeat, keep the caller's number instead of
+-- When the live count is hidden (max is 0) but the recipe can repeat, keep the caller's number instead of
 -- forcing 1. That is what made the qty box look like it worked while Make still crafted one.
 function C.MakeRecipe(row, kind, n)
   n = math.max(1, math.floor(tonumber(n) or 1))
@@ -990,7 +1042,7 @@ function C.MakeRecipe(row, kind, n)
   if not ok then return false, tostring(err) end
   return true, nil, n
 end
--- 0.5.9: end the open profession session (Craft = the enchanting window in Era).
+-- End the open profession session (Craft = the enchanting window in Era).
 function C.CloseProfession(kind)
   if kind == "Craft" and _G.CloseCraft then return (pcall(CloseCraft)) end
   local f = G("C_TradeSkillUI.CloseTradeSkill") or _G.CloseTradeSkill
@@ -1015,7 +1067,7 @@ function C.SetResizeBounds(f, minW, minH, maxW, maxH)
 end
 
 -------------------------------------------------------------------------------
--- 0.5.7: dropping quests and destroying their quest items (Replan clean-up). Feature-detected;
+-- Dropping quests and destroying their quest items (Replan clean-up). Feature-detected;
 -- only ever called from a Confirm click, out of combat.
 -------------------------------------------------------------------------------
 -- Abandon one quest. Forever: C_QuestLog.SetSelectedQuest/SetAbandonQuest/AbandonQuest;
@@ -1054,7 +1106,7 @@ function C.DeleteSlot(bag, slot, itemID)
 end
 
 -------------------------------------------------------------------------------
--- 0.5.7: death and the corpse run.
+-- Death and the corpse run.
 -------------------------------------------------------------------------------
 function C.IsGhost()
   local f = _G.UnitIsGhost

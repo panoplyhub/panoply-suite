@@ -1,4 +1,4 @@
--- Craft value helper, the item tooltip lines (0.9.9.7). On an item a known recipe makes, per item:
+-- Craft value helper, the item tooltip lines. On an item a known recipe makes, per item:
 --   If crafted (Tailoring)
 --   Materials (scan)                              1s 94c
 --   Best: Sell at auction, after 5% cut   profit 7s 56c
