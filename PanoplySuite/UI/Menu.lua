@@ -709,9 +709,52 @@ function Menu:SelectPage(key)
   return p
 end
 
+-- In a fight the main window is not on screen (0.9.9.8.1: left open it stayed over the fight, and with a page that
+-- carries secure buttons it could not be closed until the fight ended). The game tells PLAYER_REGEN_DISABLED just before its combat
+-- lockdown starts, so there the window may still be hidden, secure buttons or not. It comes back on the same page when the fight
+-- ends, and a request to open it during a fight waits for the end of the fight. ONE switch: Menu.HIDE_IN_COMBAT.
+Menu.HIDE_IN_COMBAT = true
+Menu.COMBAT_LINE = "Panoply Suite opens when combat ends."
+-- true when the window may be put on screen now. In a fight it may not: the request is remembered (key = the page asked for, nil =
+-- the page it was on) and one plain line says so.
+function Menu:MayShow(key)
+  if not (Menu.HIDE_IN_COMBAT and Panoply.Kit.InCombat()) then return true end
+  self.combatHidden, self.combatAsked = true, true
+  if key then self.combatKey = key end
+  Panoply:Print(Menu.COMBAT_LINE)
+  return false
+end
+function Menu:OnCombat(inCombat)
+  local f = self.frame
+  if inCombat then
+    if not (Menu.HIDE_IN_COMBAT and f and f:IsShown()) then return end
+    -- The lockdown is on already. It never is when the game tells the start of a fight (the window cannot be opened in one:
+    -- Menu:MayShow), so this is a window that was left open with the switch off, or a test that sets the lockdown first: with secure
+    -- buttons on its page the game would block Hide, so the window stays and behaves as before 0.9.9.8.1 (Menu:Hide waits).
+    if Panoply.Kit.InCombat() then return end
+    self.combatHidden = true
+    if self.box and self.box.ClearFocus then self.box:ClearFocus() end   -- the keyboard goes back to the game
+    f:Hide()
+    return
+  end
+  if not self.combatHidden then return end
+  local asked, key = self.combatAsked, self.combatKey
+  self.combatHidden, self.combatAsked, self.combatKey = nil, nil, nil
+  if asked then self:Open(key) return end
+  -- hidden by the fight: it comes back as it was, on the same page, drawn again (what it shows may have changed in the fight)
+  if f and not f:IsShown() then
+    f:Show()
+    Panoply.Windows:KeepOn(f)
+    self:RefreshCurrent()
+  end
+end
+Panoply:On("PLAYER_REGEN_DISABLED", function() Menu:OnCombat(true) end)
+Panoply:On("PLAYER_REGEN_ENABLED", function() Menu:OnCombat(false) end)
+
 function Menu:Open(key)
   self:Create()
   if not self.frame:IsShown() then
+    if not self:MayShow(key) then return nil end
     -- The page the window is opened on was not reached by a jump from another page (no return chip in its header)
     if Panoply.History then Panoply.History:Via("open") end
     -- The nav dots are worked out now, before the list is drawn (the alerts also follow the game's events, Core/Alerts.lua)
@@ -742,6 +785,7 @@ Menu.MOVED_GEAR = { bags = "bags", borders = "bags", gearhints = "bags" }
 function Menu:OpenGear(pageKey, sectionKey, rowKey, advanced)
   self:Create()
   if not self.frame:IsShown() then
+    if not self:MayShow(pageKey) then return end     -- in a fight: the page opens when it ends (its gear is one click from there)
     if Panoply.History then Panoply.History:Via("open") end
     self.frame:Show()
   end
@@ -774,6 +818,7 @@ end
 -- /panoply settings [word]: the window, with the All settings box ready (and the word typed)
 function Menu:Search(text)
   self:Open(self.current)
+  if not self.frame:IsShown() then return end        -- in a fight the window waits for its end (Menu:MayShow said so)
   self:SetBoxText(text or "")
   if self.box.SetFocus then self.box:SetFocus() end
   self:ShowResults(text or "")

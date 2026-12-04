@@ -434,13 +434,17 @@ local function makeRow(f, i)
   -- Include bank: "2 more in bank" (off) or "1 bags + 2 bank" (on), left of the count
   r.bank = Skin.Text(r, 9, Skin.colors.inkSoft); r.bank:SetPoint("RIGHT", r.count, "LEFT", -4, 0); r.bank:Hide()
   r:SetScript("OnClick", function() if r.row then PW:Select(r.row) end end)
+  -- 0.9.9.8.1, the hover rule: a recipe's row shows the GAME's own tooltip of what it makes (PW:ShowTip: the open list's item,
+  -- else its link; an enchant its spell), which also carries the whole name of a row whose name is cut. A row with no recipe
+  -- (a heading) keeps the plain name.
   r:SetScript("OnEnter", function()
     r.bg:SetAlpha(0.7)
+    if r.row and not r.row.header and PW:ShowTip(r, r.row) then return end
     if r.name.panoplyCut and GameTooltip then
       GameTooltip:SetOwner(r, "ANCHOR_RIGHT"); GameTooltip:SetText(r.name.panoplyFullText or ""); GameTooltip:Show()
     end
   end)
-  r:SetScript("OnLeave", function() r.bg:SetAlpha(0.35); if r.name.panoplyCut and GameTooltip then GameTooltip:Hide() end end)
+  r:SetScript("OnLeave", function() r.bg:SetAlpha(0.35); PW:HideTip(r); if r.name.panoplyCut and GameTooltip then GameTooltip:Hide() end end)
   f.list[i] = r
   return r
 end
@@ -853,7 +857,7 @@ PW:On("GET_ITEM_INFO_RECEIVED", function(_, id, ok)
   if not (PW.frame and PW.frame:IsShown()) then return end
   PW:Refresh(true)   -- the real name, colour and icon
   local tip, o = _G.GameTooltip, PW.tipOwner
-  if ok ~= false and o and o:IsShown() and tip and (not tip.IsOwned or tip:IsOwned(o)) then PW:ShowTip(o, PW:SelectedRow(), PW.tipReagent) end
+  if ok ~= false and o and o:IsShown() and tip and (not tip.IsOwned or tip:IsOwned(o)) then PW:ShowTip(o, PW.tipRow or PW:SelectedRow(), PW.tipReagent) end
 end)
 
 -- Are the materials short for one craft? Enchanting (the craft window) decides as the game's own

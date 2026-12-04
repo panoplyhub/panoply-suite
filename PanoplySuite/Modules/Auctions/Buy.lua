@@ -193,7 +193,8 @@ function B.UpgradeData()
   end
   d.t = tonumber(snap.t) or 0
   local ctx = G and G.GetContext and G:GetContext()
-  if not (ctx and ctx.stats) then d.state = "noclass" return d end
+  if not (ctx and ctx.stats) then d.state, d.off = "noclass", ctx and ctx.weightsOff or nil return d end   -- 0.9.9.8.1: d.off = the gear engine's words for why
+  d.source = ctx.weightsLine   -- 0.9.9.8.1: where the numbers come from
   local me = C.PlayerInfo and C.PlayerInfo() or {}
   local plan = (ctx.planName or ""):gsub("%s*%(default%)$", "")
   local cls = me.class or (ctx.class and ctx.class:sub(1, 1) .. ctx.class:sub(2):lower()) or "character"
@@ -445,6 +446,9 @@ local function build(body, W, H)
   up.weighed = U.Text(card, 10, -32, math.floor(IW * 0.5), 11, "inkSoft")
   up.gold = U.Text(card, 0, 0, math.floor(IW * 0.5) - 10, 11, "inkSoft", nil, "RIGHT")
   up.gold:ClearAllPoints(); up.gold:SetPoint("TOPRIGHT", card, "TOPRIGHT", -10, -32)
+  -- 0.9.9.8.1: where the numbers come from (the gear engine's source line), in the same place while the gold line is not shown
+  up.source = U.Text(card, 0, 0, math.floor(IW * 0.5) - 10, 11, "inkSoft", nil, "RIGHT")
+  up.source:ClearAllPoints(); up.source:SetPoint("TOPRIGHT", card, "TOPRIGHT", -10, -32)
   -- while the gear engine still works: a bar and a percentage, where the gold line is
   up.barText = U.Text(card, 0, 0, 44, 11, "inkSoft", nil, "RIGHT")
   up.barText:ClearAllPoints(); up.barText:SetPoint("TOPRIGHT", card, "TOPRIGHT", -10, -32)
@@ -544,15 +548,19 @@ local function refreshUpgrades(ui)
   up.head:SetWidth(hw)
   Host.FitName(up.head, d.head, hw, 14)
   up.head:Show()
-  showAll({ up.weighed, up.gold, up.bar, up.barText, up.afford, up.afford.label, up.soon, up.soon.label, up.sort }, false)
+  showAll({ up.weighed, up.gold, up.source, up.bar, up.barText, up.afford, up.afford.label, up.soon, up.soon.label, up.sort }, false)
   for _, h in pairs(up.heads) do h:Hide() end
   if d.state ~= "ok" then
     up.list.sf:Hide()
-    ui.empty:SetText(d.state == "noscan" and B.WORDS.noScan or (d.state == "otherscan" and B.WORDS.otherScan) or B.WORDS.noClass)
+    ui.empty:SetText(d.state == "noscan" and B.WORDS.noScan or (d.state == "otherscan" and B.WORDS.otherScan) or d.off or B.WORDS.noClass)
     ui.empty:Show()
     return
   end
-  if d.weighedFor then Auc.Panel.Put(up.weighed, d.weighedFor) up.weighed:Show() end
+  -- 0.9.9.8.1: where the numbers come from (the gear engine's source line) is always on this row: at the right while that
+  -- place is free, else at the left in place of "Weighed for ..." (the heading above already names the plan)
+  local rightTaken = d.working or d.gold
+  local left = (rightTaken and d.source) or d.weighedFor
+  if left then Auc.Panel.Put(up.weighed, left) up.weighed:Show() end
   if d.working then
     up.bar:SetProgress(d.progress or 0)
     up.bar:Show()
@@ -561,6 +569,9 @@ local function refreshUpgrades(ui)
   elseif d.gold then
     Auc.Panel.Put(up.gold, ("Your characters here have %s"):format(money(d.gold)))
     up.gold:Show()
+  elseif d.source then
+    Auc.Panel.Put(up.source, d.source)
+    up.source:Show()
   end
   showAll({ up.afford, up.afford.label, up.soon, up.soon.label, up.sort }, true)
   up.afford:Refresh(); up.soon:Refresh()
@@ -635,7 +646,7 @@ function B.Refresh()
     refreshUpgrades(ui)
     return
   end
-  showAll({ up.head, up.chip, up.weighed, up.gold, up.bar, up.barText, up.afford, up.afford.label, up.soon, up.soon.label, up.sort, up.list.sf }, false)
+  showAll({ up.head, up.chip, up.weighed, up.gold, up.source, up.bar, up.barText, up.afford, up.afford.label, up.soon, up.soon.label, up.sort, up.list.sf }, false)
   for _, h in pairs(up.heads) do h:Hide() end
   if modern then ui.qty:Show() ui.qtyL:Show() else ui.qty:Hide() ui.qtyL:Hide() end
   local list = rows or {}

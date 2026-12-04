@@ -106,6 +106,7 @@ end
 local function releaseAll(P)
   for _, o in ipairs(P.used) do
     o:Hide()
+    if o.panoplyHover then o.panoplyHover:Hide() end   -- (a picture's own hover area goes with it: Panoply.Icons:Attach)
     local k = o.panoplyKind
     P.free[k] = P.free[k] or {}
     table.insert(P.free[k], o)
@@ -555,6 +556,13 @@ local function itemIcon(tex, e, catIcon)
 end
 Win.ItemIcon = itemIcon
 
+-- the hover of an item's picture on the Farm page (0.9.9.8.1): the game's own tooltip of the item, by the id this page knows
+-- it by; an entry with no item id shows its name
+function Win.ItemTip(owner, e)
+  if not (owner and e) then return false end
+  return Panoply.Icons:ShowItemTip(owner, FI.LearnedID(e), { name = e.name })
+end
+
 local function catIcon(e)
   local c = FI.CAT[(e and e.cat) or ""] or (e and e.alsoIn and FI.CAT[e.alsoIn])
   if e and e.forever and e.cat == "scarce" then c = FI.CAT.scarce end
@@ -661,13 +669,42 @@ function Win:DrawMid()
   for _, g in ipairs(groups) do
     local head = ink(P, c, 11, Skin.colors.inkTitle)
     cy = cy + 6 + put(head, c, 6, cy + 6, cw - 12, tostring(g.title):upper()) + 4
+    -- The kit's group of rows (0.9.9.8.1, UI/KitParts.lua): a group's rows sit on one card, a thin line between them. The card and
+    -- the lines are textures of the list's own content, under the rows.
+    local Kit = Panoply.Kit
+    local top, drawn = cy, 0
     for i, e in ipairs(g.rows) do
       if g.hidden and i > 8 then
         local more = ink(P, c, 10, Skin.colors.inkSoft)
         cy = cy + put(more, c, 8, cy, cw - 16, ("and %d more"):format(#g.rows - 8)) + 4
         break
       end
+      if drawn > 0 then
+        local ln = take(P, "listLine", c, function()
+          local t = c:CreateTexture(nil, "BORDER")
+          Skin.Solid(t, Skin.colors.hairline, 1)
+          t:SetHeight(1)
+          t.panoplyLayoutSkip, t.panoplyKit = true, "ListLine"
+          return t
+        end)
+        ln:ClearAllPoints(); ln:SetPoint("TOPLEFT", c, "TOPLEFT", Kit.LIST.pad, -(cy - 2)); ln:SetWidth(math.max(1, cw - 2 * Kit.LIST.pad))
+        ln:Show()
+      end
       cy = self:DrawItemRow(P, c, cw, cy, e, g.hidden) + 3
+      drawn = drawn + 1
+    end
+    if drawn > 0 then
+      local back = take(P, "listBack", c, function()
+        local t = c:CreateTexture(nil, "BACKGROUND", nil, -8)
+        Skin.Round(t, Skin.RADIUS.card, Skin.TEX.RFill)
+        t.panoplyLayoutSkip, t.panoplyKit = true, "ListBack"
+        return t
+      end)
+      local col = Kit.Color("surface.1")
+      back:SetVertexColor(col[1], col[2], col[3], 1)
+      back:ClearAllPoints(); back:SetPoint("TOPLEFT", c, "TOPLEFT", 0, -top); back:SetSize(cw, math.max(1, cy - top - 1))
+      back:Show()
+      cy = cy + Kit.LIST.gap - 3
     end
   end
   for _, n in ipairs(notes) do
@@ -687,8 +724,13 @@ function Win:DrawItemRow(P, c, cw, cy, e, hidden)
     b.bg, b.rim = Skin.Box(b, "S", { fill = Skin.colors.bgHigh, fillA = 1, line = Win.GOLD_SOFT })
     b.icon = b:CreateTexture(nil, "ARTWORK")
     b.icon:SetSize(28, 28)
+    -- 0.9.9.8.1, the hover rule: the row shows the GAME's own tooltip of its item (its name alone for an entry the game gives no
+    -- item for, such as a reputation)
+    b:SetScript("OnEnter", function(self) Win.ItemTip(self, self.panoplyEntry) end)
+    b:SetScript("OnLeave", function() Panoply.Icons:HideTip() end)
     return b
   end)
+  row.panoplyEntry = e
   if on then row.bg:Show() row.rim:Show() else row.bg:Hide() row.rim:Hide() end
   itemIcon(row.icon, e, catIcon(e))
   local qc = Win.QUALITY[e.quality or 1] or Win.QUALITY[1]
@@ -915,6 +957,8 @@ function Win:DrawHeader(P, c, cw, y, e)
   icon:SetSize(40, 40)
   icon:SetPoint("TOPLEFT", c, "TOPLEFT", 4, -y)
   itemIcon(icon, e, catIcon(e))
+  -- (the picked item's big picture: its own tooltip under the mouse, as on its row in the list)
+  Panoply.Icons:Attach(icon, FI.LearnedID(e), { name = e.name })   -- (no item id: no hover area)
   local boxW, gap = 66, 8
   local bank, t = 0, nil
   if not e.rep then bank, t = FI.Bank(e) end

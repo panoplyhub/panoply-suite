@@ -3,6 +3,7 @@
 -- as before, and nothing saved is renamed (PanoplySuiteCharDB.hunterPet, PanoplySuiteDB.hunterPetBeasts).
 --
 --   Pet strip        the pet's name, its family's icon and name, level, loyalty, happiness (the game's face, in its colour), training
+--                    (0.9.9.8.1: Feed is a plain line of the foods under the strip, not a button with a menu: CP.HIDDEN.petFeedMenu)
 --                    points "70 total · 7 spent · 63 free"; Families, Feed (what this family eats), Point me to the stable master.
 --   Abilities        (left, Wide) one row per ability the family can learn: its icon, name, rank pips (filled = learned or on the pet,
 --                    gold outline = in the plan, grey = not planned, lock = needs a higher pet level), the training points of the planned
@@ -221,8 +222,13 @@ local function drawStrip(p, holder, w, fam)
   end
   p.familiesBtn = button(P.familiesOpen and "Close families" or "Families", function() P.familiesOpen = not P.familiesOpen Menu:RefreshCurrent() end,
     "Families", "Every pet family: what it eats and its special abilities. Click one to plan for it.")
-  p.feedBtn = button("Feed", function(b) P:OpenFeedMenu(b, st and st.family or fam) end, "Feed",
-    "What this family eats. You feed your pet yourself, with the game's Feed Pet.")
+  -- 0.9.9.8.1: the Feed button opened a menu whose rows did nothing. While that menu is hidden (Modules/ClassPages/Core.lua
+  -- CP.HIDDEN.petFeedMenu) there is no button: the foods are a plain line under the strip (P:FoodLine, below).
+  p.feedBtn = nil
+  if not CP:IsHidden("petFeedMenu") then
+    p.feedBtn = button("Feed", function(b) P:OpenFeedMenu(b, st and st.family or fam) end, "Feed",
+      "What this family eats. You feed your pet yourself, with the game's Feed Pet.")
+  end
   local stable = U.IconButton(holder, "Arrow", nil, 24, function() P:GoToStable() end, "Point me to the stable master",
     "Adds the nearest stable master your map knows to your waypoints.")
   btns[#btns + 1] = stable
@@ -241,19 +247,45 @@ local function drawStrip(p, holder, w, fam)
   local sh, sfs = U.Text(holder, ix, -nh - 1, tw, 11, "text.muted", sub, false)
   local line2 = -nh - 1 - sh - 2
   local x2 = ix
+  local line2H = 0
   if st and st.happy then
     local face = holder:CreateTexture(nil, "ARTWORK")
     face:SetSize(16, 16); face:SetPoint("TOPLEFT", holder, "TOPLEFT", x2, line2)
     local how = Kit.Icon(face, "icon.pet.happiness", { size = 16 })
     if how ~= "missing" and face.SetTexCoord then local c = P.HAPPY_CUT[st.happy] face:SetTexCoord(c[1], c[2], c[3], c[4]) end
     p.happyFace = face
-    local hw = U.Word(holder, x2 + 18, line2 - 1, 11, P.HAPPY_TOKEN[st.happy], P.HAPPY_WORD[st.happy], 100)
+    local hw, hh = U.Word(holder, x2 + 18, line2 - 1, 11, P.HAPPY_TOKEN[st.happy], P.HAPPY_WORD[st.happy], 100)
     x2 = x2 + 18 + hw + SP.m
+    line2H = max(line2H, (hh or 0) + 1)
   end
   local pts = P:PointsLine(st)
-  if pts then U.Word(holder, x2, line2 - 1, 11, "text.muted", "Training points: " .. pts, max(60, w - x2)) end
+  if pts then
+    local _pw, ph = U.Word(holder, x2, line2 - 1, 11, "text.muted", "Training points: " .. pts, max(60, w - x2))
+    line2H = max(line2H, (ph or 0) + 1)
+  end
   p.petStrip = { name = name, sub = sub, points = pts, happy = st and st.happy }
-  return max(32, -line2 + 16) + SP.m
+  local bottom = max(32, -line2 + 16)
+  -- (the foods go under the strip's second line as it is drawn: at large text that line is taller than 16)
+  local foodY = max(bottom, -line2 + line2H)
+  -- what this pet eats: plain words across the strip, nothing to click
+  p.petFood = nil
+  if CP:IsHidden("petFeedMenu") then
+    local food = P:FoodLine(st and st.family or fam)
+    if food then
+      local fh, ffs = U.Text(holder, ix, -foodY - 2, max(80, w - ix), 11, "text.muted", food, true)
+      p.petFood = { text = food, fs = ffs }
+      p.petStrip.food = food
+      bottom = foodY + 2 + fh
+    end
+  end
+  return bottom + SP.m
+end
+
+-- "Eats: meat and fish. You feed your pet yourself, with the game's Feed Pet." nil when the family's foods are not known.
+function P:FoodLine(fam)
+  local foods = self:DietText(fam or self:View())
+  if foods == "" then return nil end
+  return ("Eats: %s. You feed your pet yourself, with the game's Feed Pet."):format(foods)
 end
 
 -- the budget bar and the two choices; returns the height

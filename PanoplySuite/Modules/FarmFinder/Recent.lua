@@ -53,8 +53,13 @@ local function row(f, i)
     if fs.SetJustifyH then fs:SetJustifyH("RIGHT") end
     if fs.SetWordWrap then fs:SetWordWrap(false) end
   end
-  b:SetScript("OnEnter", function(self) self.bg:Show() end)
-  b:SetScript("OnLeave", function(self) if not self.first then self.bg:Hide() end end)
+  -- (0.9.9.8.1, the hover rule: the row also shows the game's own tooltip of the item it farms)
+  b:SetScript("OnEnter", function(self)
+    self.bg:Show()
+    local e = self.rec and FI.Get(self.rec.key)
+    if e and FF.Window and FF.Window.ItemTip then FF.Window.ItemTip(self, e) end
+  end)
+  b:SetScript("OnLeave", function(self) if not self.first then self.bg:Hide() end Panoply.Icons:HideTip() end)
   b:SetScript("OnClick", function(self)
     local rec = self.rec
     f:Hide()

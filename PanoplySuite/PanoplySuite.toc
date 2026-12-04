@@ -7,7 +7,7 @@
 ## AddonCompartmentFunc: PanoplySuite_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: PanoplySuite_OnAddonCompartmentEnter
 ## AddonCompartmentFuncOnLeave: PanoplySuite_OnAddonCompartmentLeave
-## Version: 0.9.9.8
+## Version: 0.9.9.8.1
 ## DefaultState: enabled
 ## X-License: GPL-3.0-only (see LICENSE and NOTICE.md)
 ## OptionalDeps: PanoplySuite_QuestData, PanoplySuite_RouteData, PanoplySuite_Data
@@ -552,8 +552,10 @@ Data\Professions\Common.lua
 Data\ProfForever.lua
 Data\GearWeights.lua
 Data\GearRules.lua
+Core\GearLink.lua
 Data\ForeverDungeons.lua
 Data\TransportSchedule.lua
+Data\TransportMeasured.lua
 Engine\QuestData.lua
 Engine\Difficulty.lua
 Engine\Nav.lua
@@ -641,6 +643,7 @@ UI\GuideParts.lua
 Modules\Merchant\Merchant.lua
 Modules\Merchant\Restock.lua
 Modules\Bags\Store.lua
+Modules\Bags\ItemTips.lua
 Modules\Bags\Categories.lua
 Modules\Glow\Glow.lua
 Modules\Bags\Bags.lua
@@ -733,6 +736,7 @@ Modules\Map\Fog.lua
 Modules\Map\Find.lua
 Modules\Map\NavData.lua
 Modules\Map\Page.lua
+Modules\Map\Sample.lua
 Modules\Threat\Threat.lua
 Modules\ClassGear\Hints.lua
 Modules\ClassGear\Panel.lua

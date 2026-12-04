@@ -420,7 +420,13 @@ function Page:DrawNext(p, content, W, band, states)
     return -y + h + SP.m
   end
   local catAccent = { classes = "legacy.adventure", tradeskills = "legacy.professions", dungeons = "legacy.resourcefulness", adventure = "legacy.adventure", raids = "legacy.resourcefulness", pvp = "legacy.resourcefulness" }
-  for _, e in ipairs(list) do
+  -- the list is one card, a thin line between its challenges (the kit's group of rows: UI/KitParts.lua, 0.9.9.8.1)
+  local KL = Kit.LIST
+  local cardTop, W0 = y, W
+  local W = W - KL.pad                 -- (the rows end short of the card's right edge; they start KL.pad in, below)
+  y = y - KL.padY
+  for i, e in ipairs(list) do
+    if i > 1 then Kit.ListLine(content, KL.pad, y, W - 4 - KL.pad) y = y - 2 end
     local r = L:Row(e.id)
     local st = states[e.id]
     local slot, texture
@@ -440,9 +446,9 @@ function Page:DrawNext(p, content, W, band, states)
       linkTip = "Opens the Guide."
     end
     local rowSt = st or { state = "locked", ["until"] = e["until"] }
-    local x = 4
+    local x = KL.pad
     local rowY = y
-    local h = stateRow(p, content, { x = x, y = y, w = W - 8, label = e.label, st = rowSt, texture = texture, slot = slot, accent = catAccent[e.cat],
+    local h = stateRow(p, content, { x = x, y = y, w = W - 4 - x, label = e.label, st = rowSt, texture = texture, slot = slot, accent = catAccent[e.cat],
       right = e.dist, onClick = onClick, linkTip = linkTip })
     if e.cat == "classes" and r then
       local cell = p.cells[#p.cells]
@@ -469,7 +475,8 @@ function Page:DrawNext(p, content, W, band, states)
       y = y - max(20, dh + 2) - SP.xs
     end
   end
-  return -y + SP.m
+  Kit.ListBack(content, 0, cardTop, W0, (cardTop - y) + KL.padY)
+  return -y + KL.padY + SP.m
 end
 
 -------------------------------------------------------------------------------

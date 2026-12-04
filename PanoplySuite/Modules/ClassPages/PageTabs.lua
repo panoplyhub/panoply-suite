@@ -3,6 +3,7 @@
 --
 --   Talents   the talent planner (Modules/SpecTrainer/Planner.lua), drawn inside the tab: Next point, the three trees (left-click adds the
 --             plan's next rank, right-click takes the last one back), the goal of each tree, Level by level. Edits are kept at once.
+--             (0.9.9.8.1: the rows are WoW Forever's own trainer list, and the skipped / optional advice is hidden: CP.HIDDEN in Core.lua)
 --   Spells    a timeline instead of 20+ closed rows: Now and Next visit open, each later trainer level one compact row with its spells'
 --             icons ("Level 18 · 60s"), a click opens its names and costs. Skipped ranks are greyed and struck through, with the reason
 --             in the tooltip. "Level 15 to 60: 94g 30s" in the header; the nearest class trainer (and pet trainer) at the top.
@@ -102,6 +103,22 @@ CP.TABS.talents = {
 CP.buildFilter = {}
 Kit.OnReset("class", function() CP.buildFilter = {} end)
 CP.BUILDS_HELP = "Talent builds from public guides. A build shows only when every talent it names is in your talent tree and it keeps the game's rules. A level-60 layout has no level by level order."
+-- Where the builds come from, as NOTICE.md credits them: "Builds as published by TimeSaver (timesaver.gg), which credits Maxroll,
+-- Wowhead, Method and Icy Veins. Read on 22 November 2026." The site and the day are the data file's own
+-- (Modules/SpecTrainer/Data/ForeverBuilds.lua `source`); without them only the plain first words are said.
+-- (0.9.9.8.1 item 8h: the tab says where the builds come from. This line is the ONE place a player reads the sites' names; a
+-- build's own card still says "From a public guide", Modules/SpecTrainer/BuildCard.lua.)
+CP.MONTHS = { "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December" }
+function CP:BuildsSourceLine()
+  local FB = Panoply.ForeverBuilds
+  local src = type(FB) == "table" and type(FB.source) == "table" and FB.source or nil
+  if not (src and type(src.name) == "string") then return "Builds from public guides." end
+  local site = type(src.url) == "string" and src.url:match("^https?://([^/]+)") or nil
+  local words = ("Builds as published by %s%s, which credits Maxroll, Wowhead, Method and Icy Veins."):format(src.name, site and (" (" .. site .. ")") or "")
+  local y, m, d = tostring(src.read or ""):match("^(%d%d%d%d)%-(%d%d)%-(%d%d)$")
+  if y and CP.MONTHS[tonumber(m)] then words = words .. (" Read on %d %s %s."):format(tonumber(d), CP.MONTHS[tonumber(m)], y) end
+  return words
+end
 CP.BUILDS_KINDS = { { nil, "Any kind" }, { "order", "Leveling order" }, { "layout", "Level-60 layout" } }
 function CP:SetBuildFilter(key, value)
   self.buildFilter[key] = value
@@ -124,6 +141,10 @@ CP.TABS.builds = {
     local y = 0
     local hdr = Kit.SectionHeader(holder, { title = "Talent builds", help = CP.BUILDS_HELP })
     y = y - hdr:Layout(0, y, w) - SP.s
+    -- where the builds come from, under the title (0.9.9.8.1: it was two words at the foot of the list, out of view)
+    local srcH, srcFs = U.Text(holder, 0, y, w, 11, "text.muted", CP:BuildsSourceLine(), true)
+    p.buildsSource = srcFs
+    y = y - srcH - SP.s
     -- the chips: the spec, then the kind
     local all = s:BuildsBySpec(v.class)
     p.buildChips = {}
@@ -206,12 +227,11 @@ CP.TABS.builds = {
     y = y - oh - SP.m
     -- where they come from, and how many the tree in use leaves out
     local dropped = s.droppedBuilds and s.droppedBuilds[v.class] or {}
-    local words = "Builds from public guides."
     if #dropped > 0 then
-      words = words .. (" %d %s from the guides %s not fit your talent tree and %s left out."):format(#dropped, plural(#dropped, "build"),
+      local words = ("%d %s from the guides %s not fit your talent tree and %s left out."):format(#dropped, plural(#dropped, "build"),
         #dropped == 1 and "does" or "do", #dropped == 1 and "is" or "are")
+      y = y - U.Text(holder, 0, y, w, 11, "text.muted", words, true) - SP.s
     end
-    y = y - U.Text(holder, 0, y, w, 11, "text.muted", words, true) - SP.s
     p.buildsTotal = total
     holder.panoplyH = -y
     return holder.panoplyH
@@ -328,12 +348,23 @@ local function openVisit(holder, x, y, w, title, v, list, extra)
   local sums = holder.page.visitSummaries
   sums[#sums + 1] = { visit = v, text = summary, fs = sfs }
   y = y - th - SP.s
+  -- the visit's spells sit on one card, a thin line between them (the kit's group of rows: UI/KitParts.lua, 0.9.9.8.1)
+  local L = Kit.LIST
+  local cardTop = y
+  local cx, cw = x + L.pad, w - 2 * L.pad
+  y = y - L.padY
   local shown = 0
   for _, r in ipairs(v.rows) do
-    if matches(r) then y = y - spellRow(holder, x, y, w, r, list) shown = shown + 1 end
+    if matches(r) then
+      if shown > 0 then Kit.ListLine(holder, cx, y, cw) y = y - 1 end
+      y = y - spellRow(holder, cx, y, cw, r, list)
+      shown = shown + 1
+    end
   end
-  if shown == 0 then y = y - U.Text(holder, x, y, w, 12, "text.muted", #v.rows == 0 and "Nothing here." or "No spell here matches the search.", true) - SP.xs end
-  if extra then y = y - extra(y) end
+  if shown == 0 then y = y - U.Text(holder, cx, y, cw, 12, "text.muted", #v.rows == 0 and "Nothing here." or "No spell here matches the search.", true) - SP.xs end
+  Kit.ListBack(holder, x, cardTop, w, (cardTop - y) + L.padY)
+  y = y - L.padY
+  if extra then y = y - SP.s y = y - extra(y) end
   return y0 - y + SP.m
 end
 
@@ -360,11 +391,11 @@ CP.TABS.spells = {
     p.spellRows, p.laterRows, p.visitSummaries = list, {}, {}
     local y = 0
     -- the header: the running total, and what the list follows
-    local hdr = Kit.SectionHeader(holder, { title = d.head, help = s:PlanIntro(sp) .. "\n\nPrices are what the trainer charges; until you visit one they come from Panoply Suite's own table. Skipped and optional spells are not counted." })
+    local hdr = Kit.SectionHeader(holder, { title = d.head, help = s:PlanIntro(sp) .. "\n\n" .. s:PriceLine() .. (s.AdviceHidden() and "" or " Skipped and optional spells are not counted.") })
     y = y - hdr:Layout(0, y, w) - SP.s
     p.spellsHead = hdr
     if not sp.table then
-      local h = U.Text(holder, 0, y, w, 12, "text.muted", "Panoply Suite Quest Data is not installed, so there is no spell plan. The trainer panel still lists what the trainer teaches.", true)
+      local h = U.Text(holder, 0, y, w, 12, "text.muted", s:NoListLine(), true)
       holder.panoplyH = -y + h + SP.s
       return holder.panoplyH
     end
@@ -429,6 +460,12 @@ CP.TABS.spells = {
     if #later > 0 then
       local h = U.Text(holder, 0, y, w, 13, "gold.title", "Later levels", false, true)
       y = y - h - SP.s
+      -- the later levels are one card, a thin line between them (the kit's group of rows)
+      local L = Kit.LIST
+      local laterTop, laterRows = y, 0
+      local w0 = w
+      local w = w0 - 2 * L.pad
+      y = y - L.padY
       for _, vis in ipairs(later) do
         local id = "spells/level" .. vis.level
         -- (a search opens every level that has a spell it found, so the names show)
@@ -436,9 +473,11 @@ CP.TABS.spells = {
         local any = false
         for _, r in ipairs(vis.rows) do if matches(r) then any = true break end end
         if any or (CP.spellFilter or "") == "" then
+          if laterRows > 0 then Kit.ListLine(holder, L.pad, y, w) y = y - 3 end
+          laterRows = laterRows + 1
           local rowB = CreateFrame("Button", nil, holder)
           rowB.panoplyGapOK = true
-          rowB:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, y)
+          rowB:SetPoint("TOPLEFT", holder, "TOPLEFT", L.pad, y)
           local label = ("Level %d \194\183 %s"):format(vis.level, vis.buy.n > 0 and s.Money(vis.buy.cost) or "nothing to buy")
           local lw, lh = U.Word(rowB, 0, -2, 12, "text.primary", label, 150, true)
           local ix = max(110, lw + SP.m)
@@ -467,11 +506,15 @@ CP.TABS.spells = {
           y = y - rh - SP.xs
           if open then
             for _, r in ipairs(vis.rows) do
-              if matches(r) then y = y - spellRow(holder, 22, y, w - 22, r, list) end
+              if matches(r) then y = y - spellRow(holder, L.pad + 22, y, w - 22, r, list) end
             end
             y = y - SP.s
           end
         end
+      end
+      if laterRows > 0 then
+        Kit.ListBack(holder, 0, laterTop, w0, (laterTop - y) + L.padY)
+        y = y - L.padY
       end
     end
     holder.panoplyH = -y + SP.s
@@ -530,14 +573,15 @@ function CP:SelectGearSlot(key)
 end
 Kit.OnReset("class", function() CP.gearSlot = nil end)
 
-CP.GEAR_HELP = "What you wear, scored with your plan's stat weights, and the best upgrade for each slot from quests, dungeons, vendors, the auction house and crafting, up to five levels ahead. The same gear engine ranks At your level, Muster and the auction house. Scores are a guide: items with an effect are scored on their plain stats."
+CP.GEAR_HELP = "What you wear, scored with the leveling stat weights of your plan's talent tree at your level, and the best upgrade for each slot from quests, dungeons, vendors, the auction house and crafting, up to five levels ahead. The line under the heading says where the weights come from. The same gear engine ranks At your level, Muster and the auction house. Scores are a guide: items with an effect are scored on their plain stats."
 
 CP.TABS.gear = {
   Sig = function(v, w)
     local g = CP:GearGrid()
     v.grid = g
     if not g then return "none" end
-    local t = { tostring(CP.gearSlot), tostring(g.weighedFor), tostring(g.noWeights), tostring(g.working), v.band }
+    local t = { tostring(CP.gearSlot), tostring(g.weighedFor), tostring(g.noWeights), tostring(g.working), v.band,
+      tostring(g.best and (g.best.weightsLine or g.best.weightsOff)) }
     for _, c in ipairs(g.cells) do
       local up = c.now or c.soon
       t[#t + 1] = table.concat({ c.key, tostring(c.state), tostring(c.worn and (c.worn.link or c.worn.id)), up and tostring(up.itemID) or "", up and tostring(up.delta) or "", #c.list }, ":")
@@ -562,6 +606,14 @@ CP.TABS.gear = {
       p.weighedLink = link
       y = y - (link:GetHeight() or 14) - SP.s
     end
+    -- 0.9.9.8.1: where the numbers come from, said where the scores show ("Weights: ... level band 40-49"; the gear engine's line)
+    p.weightsLine = nil
+    local src = g.best and g.best.weightsLine
+    if src and not g.noWeights then
+      local sh, sfs = U.Text(holder, 0, y, w, 11, "text.muted", src .. ".", true)
+      p.weightsLine = sfs
+      y = y - sh - SP.s
+    end
     -- The build the weights come from, on the shared build card
     p.gearBuildCard = nil
     local build = stOn() and ST():FollowedBuild() or nil
@@ -574,7 +626,8 @@ CP.TABS.gear = {
       y = y - ch - SP.m
     end
     if g.noWeights or not g.best then
-      local h = U.Text(holder, 0, y, w, 12, "text.muted", "There are no stat weights for this class and plan yet, so nothing is ranked.", true)
+      -- no weights, no number: the gear engine's own words for why (the leveling weights did not load, or have none for this class)
+      local h = U.Text(holder, 0, y, w, 12, "text.muted", (g.best and g.best.weightsOff) or "There are no stat weights for this class and plan yet, so nothing is ranked.", true)
       holder.panoplyH = -y + h + SP.s
       return holder.panoplyH
     end

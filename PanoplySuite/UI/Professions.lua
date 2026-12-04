@@ -288,11 +288,14 @@ function PUI:ShoppingRows(name, plan, v)
   -- Where to buy and gather
   rows[#rows + 1] = head("Where to buy and gather")
   local seen = {}
-  local function where(text, right, spot, tipBody)
+  -- pic: the row's picture (0.9.9.8.1): { item = id } for a thing sold or mined there, else { iconKey = a game icon of the skin }
+  -- (the row keeps no `item`: that names the rows of the materials themselves; a place's picture is `iconItem`)
+  local function where(text, right, spot, tipBody, pic)
     local k = text .. (spot and (spot.map or 0) or "")
     if seen[k] then return end
     seen[k] = true
-    rows[#rows + 1] = row({ text = text, right = right, spot = spot, tip = text, tipBody = tipBody })
+    pic = pic or {}
+    rows[#rows + 1] = row({ text = text, right = right, spot = spot, tip = text, tipBody = tipBody, iconItem = pic.item, iconKey = pic.iconKey, icon = pic.icon })
   end
   if plan.kind == "gathering" then
     for _, sg in ipairs(plan.segments) do
@@ -300,14 +303,15 @@ function PUI:ShoppingRows(name, plan, v)
         if i <= 2 then
           local spot = z.route and z.route[1] and { map = z.map, x = z.route[1][1], y = z.route[1][2], name = z.name } or nil
           where(("%s: %s"):format(sg.name, z.name or mapName(z.map)), ("skill %d-%d%s"):format(sg.from, sg.to, z.dangerous and ", high level!" or ""), spot,
-            "The arrow walks you round the spawn spots there.")
+            "The arrow walks you round the spawn spots there.", { icon = PUI.IconFor(name) })
         end
       end
     end
   elseif plan.kind == "fishing" then
     for _, sg in ipairs(plan.segments) do
       local z = sg.zone
-      if z then where("Fish in " .. (z.name or mapName(z.map)), ("skill %d-%d"):format(sg.from, sg.to), z.route and z.route[1] and { map = z.map, x = z.route[1][1], y = z.route[1][2], name = z.name } or nil) end
+      if z then where("Fish in " .. (z.name or mapName(z.map)), ("skill %d-%d"):format(sg.from, sg.to), z.route and z.route[1] and { map = z.map, x = z.route[1][1], y = z.route[1][2], name = z.name } or nil,
+        nil, { icon = PUI.IconFor(name) }) end
     end
   else
     for _, id in ipairs(U.Keys(plan.shopping)) do
@@ -315,8 +319,8 @@ function PUI:ShoppingRows(name, plan, v)
       if s.how == "vendor" then
         -- A vendor of your side, its own limited stock; none known: ask a city guard (no spot)
         local vs, _, lim = self:ItemVendor(s.id or id, pos)
-        if vs then where(("%s: %s"):format(s.name, vs.name or "vendor"), mapName(vs.map) .. (lim and " (limited stock)" or ""), vs, "Sells " .. s.name .. ".")
-        else where(("%s: vendor"):format(s.name), PUI.VENDOR_GUARD, nil, PUI.VendorGuardLine()) end
+        if vs then where(("%s: %s"):format(s.name, vs.name or "vendor"), mapName(vs.map) .. (lim and " (limited stock)" or ""), vs, "Sells " .. s.name .. ".", { item = id })
+        else where(("%s: vendor"):format(s.name), PUI.VENDOR_GUARD, nil, PUI.VendorGuardLine(), { item = id }) end
       elseif s.how == "mine" then
         local node
         for _, n in ipairs(PD.Mining and PD.Mining.nodes or {}) do
@@ -330,17 +334,18 @@ function PUI:ShoppingRows(name, plan, v)
           if zz.dangerous then t = t + 1e7 end
           if not zt or t < zt then z, zt = zz, t end
         end
-        if z then where(("%s: %s"):format(node.name, z.name or mapName(z.map)), "mine it", z.route and z.route[1] and { map = z.map, x = z.route[1][1], y = z.route[1][2], name = z.name } or nil) end
+        if z then where(("%s: %s"):format(node.name, z.name or mapName(z.map)), "mine it", z.route and z.route[1] and { map = z.map, x = z.route[1][1], y = z.route[1][2], name = z.name } or nil,
+          nil, { item = id }) end
       end
     end
     -- An auctioneer of your side or a neutral one; none known: ask a city guard (no spot)
     local ah = PD.NearestAuctioneer(pos)
-    if ah then where("Auction House: " .. (ah.name or "auctioneer"), mapName(ah.map), ah, "Buy what you cannot make or gather.")
-    else where("Auction House", PD.AH_COPY.row, nil, PD.AH_COPY.guard) end
+    if ah then where("Auction House: " .. (ah.name or "auctioneer"), mapName(ah.map), ah, "Buy what you cannot make or gather.", { iconKey = "Auctions" })
+    else where("Auction House", PD.AH_COPY.row, nil, PD.AH_COPY.guard, { iconKey = "Auctions" }) end
     local f = plan.segments[1] and plan.segments[1].focus
     -- The cooking fire's row says where the rest of them are (the Camp sites of the map's Places menu)
     if f then local s = PD.NearestFocus(f, pos) if s then where("Nearest " .. (f == "cooking" and "cooking fire" or f), mapName(s.map), s,
-      f == "cooking" and "Every camp site is on your maps: Places menu on the world map, Camp sites." or nil) end end
+      f == "cooking" and "Every camp site is on your maps: Places menu on the world map, Camp sites." or nil, { icon = PUI.IconFor(name) }) end end
   end
   -- Enchanting: what to disenchant
   if name == "Enchanting" then
@@ -365,7 +370,7 @@ function PUI:DisenchantRows(plan)
       any = true
       local src = PD.DisenchantSources(id)[1]
       if src then
-        rows[#rows + 1] = row({ text = ("%s: green %s, item level %d-%d"):format(s.name, src.kind, src.minIlvl, src.maxIlvl),
+        rows[#rows + 1] = row({ text = ("%s: green %s, item level %d-%d"):format(s.name, src.kind, src.minIlvl, src.maxIlvl), iconItem = id,
           right = ("about %d%% each"):format(math.floor(src.chance)), done = PR():Stock(id) >= s.need,
           tip = s.name, tipBody = "Disenchant (the Enchanting spell) any green item in this item level range. Uncommon (green) armor and weapons both work." })
         local best
@@ -375,16 +380,16 @@ function PUI:DisenchantRows(plan)
           end
         end
         if best and (tailor or partnerTailor) then
-          rows[#rows + 1] = row({ text = ("  Tailored: %s (item level %d)"):format(best.name, best.ilvl),
+          rows[#rows + 1] = row({ text = ("  Tailored: %s (item level %d)"):format(best.name, best.ilvl), iconItem = best.makes,
             right = (tailor and "you make it" or "your partner makes it") .. (" at skill %d+"):format(best.learn or 1),
             tip = best.name, tipBody = "A green Tailoring item in the right range: tailor it for skill, then disenchant it for this material." })
         end
       end
     end
   end
-  if not any then rows[#rows + 1] = row({ text = "This stage needs no dust or essences.", right = "" }) end
+  if not any then rows[#rows + 1] = row({ text = "This stage needs no dust or essences.", right = "", note = true }) end
   if tailor or partnerTailor then
-    rows[#rows + 1] = row({ text = "Tip: disenchant every green your Tailoring makes on the way up.", right = "" })
+    rows[#rows + 1] = row({ text = "Tip: disenchant every green your Tailoring makes on the way up.", right = "", note = true })
   end
   return rows
 end
@@ -416,7 +421,7 @@ function PUI:StepRows(name, plan, rank)
       local guard = not tr and not t.hint and trainerSource(t.source)
       local done = (mx or 0) >= t.max
       rows[#rows + 1] = row({ text = ("Train %s (up to %d), %s"):format(t.rank, t.max, money(t.fee)), right = tr and at(tr) or (t.hint and t.hint.text) or (guard and PUI.TRAINER_GUARD) or "",
-        spot = tr, done = done, train = true, openProf = rank and name or nil, tip = "Trainer visit",
+        spot = tr, done = done, train = true, icon = PUI.IconFor(name), openProf = rank and name or nil, tip = "Trainer visit",
         tipBody = PR():TrainingText(t) .. (guard and (". " .. PUI.GuardLine()) or "") })
     else
       local sg = e.seg
@@ -433,7 +438,10 @@ function PUI:StepRows(name, plan, rank)
         end
         table.sort(matList, function(a, b) return a.name < b.name end)
       end
+      -- the stretch's picture: what its recipe makes (an enchant makes no item: the recipe's own spell picture)
+      local opt = plan.kind == "crafting" and sg.option or {}
       rows[#rows + 1] = row({ text = PR():SegmentText(plan, sg):gsub(" in .*$", ""), right = "", done = done, current = current, useStock = sg.useStock or nil,
+        iconItem = opt.makes, spell = (not opt.makes) and opt.id or nil, quality = opt.quality, stretch = true,
         tip = sg.name, tipBody = #matList > 0 and ((sg.useStock and (PUI.USE_TIP .. " ") or "") .. "Each material is a row under this stretch.") or nil,
         tipItems = matList })
       for _, m in ipairs(matList) do
@@ -452,12 +460,12 @@ function PUI:StepRows(name, plan, rank)
           tipBody = sg.useStock and (("Need %d. Have %d."):format(m.need or 0, m.have or 0)) or nil })
       end
       if name == "Blacksmithing" and sg.from < 200 and sg.to >= 200 then
-        rows[#rows + 1] = row({ text = "At 200: Armorsmith or Weaponsmith (optional)", right = "see Trainers & recipes", tip = "Specialization", tipBody = PR():SpecNote(name) })
+        rows[#rows + 1] = row({ text = "At 200: Armorsmith or Weaponsmith (optional)", right = "see Trainers & recipes", icon = PUI.IconFor(name), tip = "Specialization", tipBody = PR():SpecNote(name) })
       end
     end
   end
   if plan.levelGate then
-    rows[#rows + 1] = row({ text = ("Stops at %d until level %d (%s)"):format(plan.levelGate.at, plan.levelGate.minLevel, plan.levelGate.rank), right = "keep levelling" })
+    rows[#rows + 1] = row({ text = ("Stops at %d until level %d (%s)"):format(plan.levelGate.at, plan.levelGate.minLevel, plan.levelGate.rank), right = "keep levelling", icon = PUI.IconFor(name) })
   end
   return rows
 end
@@ -474,7 +482,7 @@ function PUI:TrainerRows(name, plan)
     local how = rk.source == "book" and ("buy " .. (rk.bookName or "the book")) or rk.source == "quest" and ("quest " .. Panoply.Planner.Quoted(qTitle or rk.questTitle or "")) or "trainer"
     rows[#rows + 1] = row({ text = ("%s (up to %d): %s%s"):format(rk.name, rk.max, money(rk.fee), (rk.minLevel or 0) > 1 and (", level " .. rk.minLevel) or ""),
       right = (tr and at(tr) or (rk.hint and (rk.hint.short or rk.hint.text)) or (guard and PUI.TRAINER_GUARD) or "") .. (how ~= "trainer" and (" - " .. how) or ""), spot = tr or (rk.hint and { map = rk.hint.map, x = rk.hint.x, y = rk.hint.y }),
-      done = (mx or 0) >= rk.max, openProf = mx and name or nil, tip = rk.name .. " " .. name, tipBody = ("Needs skill %d%s. Costs %s.%s%s"):format(rk.minSkill or 0, (rk.minLevel or 0) > 1 and (" and level " .. rk.minLevel) or "", money(rk.fee), rk.hint and rk.hint.text and (" " .. rk.hint.text) or "", guard and (" " .. PUI.GuardLine()) or "") })
+      done = (mx or 0) >= rk.max, icon = PUI.IconFor(name), openProf = mx and name or nil, tip = rk.name .. " " .. name, tipBody = ("Needs skill %d%s. Costs %s.%s%s"):format(rk.minSkill or 0, (rk.minLevel or 0) > 1 and (" and level " .. rk.minLevel) or "", money(rk.fee), rk.hint and rk.hint.text and (" " .. rk.hint.text) or "", guard and (" " .. PUI.GuardLine()) or "") })
   end
   if #(plan.recipes or {}) > 0 then
     rows[#rows + 1] = head("Recipes to learn")
@@ -492,21 +500,21 @@ function PUI:TrainerRows(name, plan)
       if guard then src = PUI.TRAINER_GUARD end
       if vguard then src = PUI.RECIPE_VENDOR_GUARD:format(name) end
       rows[#rows + 1] = row({ text = ("At %d: %s (%s)"):format(r.at, r.name, money(r.fee)), right = src .. (spot and (" - " .. at(spot)) or "") .. (lim and " (limited)" or ""),
-        spot = spot, done = PR():KnowsRecipe(name, r.recipe), tip = r.name,
+        spot = spot, done = PR():KnowsRecipe(name, r.recipe), tip = r.name, iconItem = rec.makes, spell = (not rec.makes) and rec.id or nil, quality = rec.quality,
         tipBody = lim and "Limited stock: if sold out it comes back after a while." or (guard and PUI.GuardLine()) or (vguard and PUI.VendorGuardLine()) or nil })
     end
   end
   if #(plan.tools or {}) > 0 then
     rows[#rows + 1] = head("Tools")
     for _, t in ipairs(plan.tools) do
-      rows[#rows + 1] = row({ text = t.name, right = t.have and "you have it" or (t.maker and ("make it: " .. t.maker.name) or "buy from a trade supplier"), done = t.have })
+      rows[#rows + 1] = row({ text = t.name, right = t.have and "you have it" or (t.maker and ("make it: " .. t.maker.name) or "buy from a trade supplier"), done = t.have, iconItem = t.id, nameIsItem = true, tip = t.name })
     end
   end
   if name == "Blacksmithing" then
     rows[#rows + 1] = head("Specialization (optional)")
     local spec = Panoply.cdb and Panoply.cdb.profSpec and Panoply.cdb.profSpec.Blacksmithing or ""
     rows[#rows + 1] = row({ text = spec ~= "" and ("Chosen: " .. spec) or "Not chosen: the plan uses no specialization recipes", right = "change in Settings",
-      tip = "Armorsmith or Weaponsmith", tipBody = PR():SpecNote(name) })
+      icon = PUI.IconFor(name), tip = "Armorsmith or Weaponsmith", tipBody = PR():SpecNote(name) })
   end
   for _, w in ipairs(plan.warnings or {}) do rows[#rows + 1] = row({ text = "Note: " .. w, note = true }) end
   return rows
@@ -549,9 +557,9 @@ function PUI:TogetherRows(name)
   for _, x in ipairs(pprofs or {}) do theirs[x.name] = x end
   rows[#rows + 1] = head(pname and ("%s's professions"):format(pname) or "Your partner's professions")
   if pname then
-    if #pprofs == 0 then rows[#rows + 1] = row({ text = "No professions shared yet.", right = "" }) end
-    for _, x in ipairs(pprofs) do rows[#rows + 1] = row({ text = ("%s %d / %d"):format(x.name, x.rank, x.max), right = x.name == ptracked and "working on it now" or "" }) end
-    if pstep then rows[#rows + 1] = row({ text = "Their next profession step: " .. pstep, right = "" }) end
+    if #pprofs == 0 then rows[#rows + 1] = row({ text = "No professions shared yet.", right = "", note = true }) end
+    for _, x in ipairs(pprofs) do rows[#rows + 1] = row({ text = ("%s %d / %d"):format(x.name, x.rank, x.max), right = x.name == ptracked and "working on it now" or "", icon = PUI.IconFor(x.name) }) end
+    if pstep then rows[#rows + 1] = row({ text = "Their next profession step: " .. pstep, right = "", note = true }) end
   else
     rows[#rows + 1] = row({ text = "Shows here once you are grouped with sync on.", right = "Partner tab", tip = "Partner", tipBody = "Group up with your partner; both of you need Panoply Suite." })
   end
@@ -559,11 +567,11 @@ function PUI:TogetherRows(name)
   local any = false
   local them = pname or "your partner"
   for _, s in ipairs(self.SYNERGY) do
-    if mine[s[1]] and theirs[s[2]] then rows[#rows + 1] = row({ text = s[3]:format(them), right = "you help " .. them, tip = s[1] .. " to " .. s[2], tipBody = s[3]:format(them) }); any = true end
-    if theirs[s[1]] and mine[s[2]] then rows[#rows + 1] = row({ text = s[4]:format(them), right = them .. " helps you", tip = s[1] .. " to " .. s[2], tipBody = s[4]:format(them) }); any = true end
-    if mine[s[1]] and mine[s[2]] then rows[#rows + 1] = row({ text = s[5], right = "both yours", tip = s[1] .. " to " .. s[2], tipBody = s[5] }); any = true end
+    if mine[s[1]] and theirs[s[2]] then rows[#rows + 1] = row({ text = s[3]:format(them), right = "you help " .. them, icon = PUI.IconFor(s[1]), tip = s[1] .. " to " .. s[2], tipBody = s[3]:format(them) }); any = true end
+    if theirs[s[1]] and mine[s[2]] then rows[#rows + 1] = row({ text = s[4]:format(them), right = them .. " helps you", icon = PUI.IconFor(s[1]), tip = s[1] .. " to " .. s[2], tipBody = s[4]:format(them) }); any = true end
+    if mine[s[1]] and mine[s[2]] then rows[#rows + 1] = row({ text = s[5], right = "both yours", icon = PUI.IconFor(s[1]), tip = s[1] .. " to " .. s[2], tipBody = s[5] }); any = true end
   end
-  if not any then rows[#rows + 1] = row({ text = "No direct links between your professions and your partner's yet.", right = "" }) end
+  if not any then rows[#rows + 1] = row({ text = "No direct links between your professions and your partner's yet.", right = "", note = true }) end
   return rows
 end
 
@@ -902,14 +910,14 @@ function PUI:RecipeRows(name, plan)
   if #(plan and plan.tools or {}) > 0 then
     rows[#rows + 1] = head("Tools")
     for _, t in ipairs(plan.tools) do
-      rows[#rows + 1] = row({ text = t.name, right = t.have and "you have it" or (t.maker and ("make it: " .. t.maker.name) or "buy from a trade supplier"), done = t.have })
+      rows[#rows + 1] = row({ text = t.name, right = t.have and "you have it" or (t.maker and ("make it: " .. t.maker.name) or "buy from a trade supplier"), done = t.have, iconItem = t.id, nameIsItem = true, tip = t.name })
     end
   end
   if name == "Blacksmithing" then
     rows[#rows + 1] = head("Specialization (optional)")
     local spec = Panoply.cdb and Panoply.cdb.profSpec and Panoply.cdb.profSpec.Blacksmithing or ""
     rows[#rows + 1] = row({ text = spec ~= "" and ("Chosen: " .. spec) or "Not chosen: the plan uses no specialization recipes", right = "change in Settings",
-      tip = "Armorsmith or Weaponsmith", tipBody = PR():SpecNote(name) })
+      icon = PUI.IconFor(name), tip = "Armorsmith or Weaponsmith", tipBody = PR():SpecNote(name) })
   end
   local list = {}
   for _, r in ipairs(prof and prof.recipes or {}) do list[#list + 1] = r end
@@ -927,7 +935,9 @@ function PUI:RecipeRows(name, plan)
       if shown < self.RECIPE_MAX then
         shown = shown + 1
         local src = self:RecipeSource(name, r)
+        -- the recipe's picture: the item it makes (an enchant makes none: the recipe's own spell picture)
         out[#out + 1] = row({ text = ("%d  %s"):format(r.learn or 1, r.name or "?"), right = known and "learned" or src, done = known,
+          iconItem = r.makes, spell = (not r.makes) and r.id or nil, quality = r.quality, nameIsItem = r.makes ~= nil, recipe = true,
           unknown = (not known) and src:find("^Source unknown") ~= nil,
           tip = r.name, tipBody = ("Learn at skill %d. %s."):format(r.learn or 1, src) })
       end
@@ -935,7 +945,7 @@ function PUI:RecipeRows(name, plan)
   end
   rows[#rows + 1] = head(("Recipes: %d learned of %d"):format(learned, #list))
   for _, e in ipairs(out) do rows[#rows + 1] = e end
-  if matched == 0 then rows[#rows + 1] = row({ text = q ~= "" and ("No recipe matches '%s'."):format(self.recipeQuery) or "No recipes here.", right = "" }) end
+  if matched == 0 then rows[#rows + 1] = row({ text = q ~= "" and ("No recipe matches '%s'."):format(self.recipeQuery) or "No recipes here.", right = "", note = true }) end
   if matched > shown then rows[#rows + 1] = row({ text = ("Showing %d of %d. Type in Search to find the rest."):format(shown, matched), right = "", note = true }) end
   return rows
 end
@@ -945,7 +955,7 @@ function PUI:WhereRows(name, plan, rank)
   local rows = {}
   local cur = rank or 0
   local marked = false
-  if not plan then return { row({ text = "No plan yet.", right = "" }) } end
+  if not plan then return { row({ text = "No plan yet.", right = "", note = true }) } end
   rows[#rows + 1] = head("Where to gather, by skill")
   for _, sg in ipairs(plan.segments or {}) do
     local done = cur >= sg.to
@@ -954,18 +964,18 @@ function PUI:WhereRows(name, plan, rank)
     local zones = sg.zones or (sg.zone and { sg.zone }) or {}
     local label = sg.name or (plan.kind == "fishing" and "Fishing") or name
     if #zones == 0 then
-      rows[#rows + 1] = row({ text = ("%d-%d  %s"):format(sg.from, sg.to, label), right = "any water", done = done, current = current })
+      rows[#rows + 1] = row({ text = ("%d-%d  %s"):format(sg.from, sg.to, label), right = "any water", done = done, current = current, icon = PUI.IconFor(name) })
     end
     for i, z in ipairs(zones) do
       if i <= 3 then
         local spot = z.route and z.route[1] and { map = z.map, x = z.route[1][1], y = z.route[1][2], name = z.name } or (z.map and { map = z.map, x = 0.5, y = 0.5, name = z.name }) or nil
         rows[#rows + 1] = row({ text = ("%d-%d  %s"):format(sg.from, sg.to, label), right = (z.name or mapName(z.map)) .. (z.dangerous and ", high level!" or ""),
-          spot = spot, mapButton = true, done = done, current = current and i == 1,
+          spot = spot, mapButton = true, done = done, current = current and i == 1, icon = PUI.IconFor(name),
           tip = z.name or mapName(z.map), tipBody = "The map button shows this place on your map. The arrow walks you round the spots there." })
       end
     end
   end
-  if #rows == 1 then rows[#rows + 1] = row({ text = "No places in the data for this skill range.", right = "" }) end
+  if #rows == 1 then rows[#rows + 1] = row({ text = "No places in the data for this skill range.", right = "", note = true }) end
   return rows
 end
 
@@ -979,7 +989,7 @@ function PUI:ScarceRows(name)
       tipBody = "Counted by Panoply's gather log on this character." })
   end
   if #list == 0 then
-    rows[#rows + 1] = row({ text = "Nothing scarce logged yet. The gather log counts what you gather from now on.", right = "" })
+    rows[#rows + 1] = row({ text = "Nothing scarce logged yet. The gather log counts what you gather from now on.", right = "", note = true })
   end
   local total = PC and PC:Logged(name) or 0
   rows[#rows + 1] = row({ text = ("Gathered so far on this character: %d items."):format(total), right = "", note = true })
@@ -991,7 +1001,7 @@ PUI.CAMP_WORDS = { known = "Known", owned = "Owned: use it to learn it", missing
 function PUI:CampRows(name, rank, snap)
   local PF, PC = Panoply.ProfForever, Panoply.ProfCamp
   local rows = {}
-  if not (C.IsForever() and PF) then return { row({ text = "Camp objects are a WoW Forever feature.", right = "" }) } end
+  if not (C.IsForever() and PF) then return { row({ text = "Camp objects are a WoW Forever feature.", right = "", note = true }) } end
   snap = snap or (PC and PC:Snapshot()) or { spells = {}, items = {} }
   rows[#rows + 1] = head("Camp objects (unverified data)")
   for _, o in ipairs(PF.CampOf(name) or {}) do
@@ -1011,7 +1021,7 @@ function PUI:CampRows(name, rank, snap)
     for _, t in ipairs(PF.CAMPFIRE) do
       local reached = (rank or 0) >= (t.skill or 0)
       rows[#rows + 1] = row({ text = ("%s campfire: %d objects"):format(t.tier, t.slots), right = (t == best and "yours" or (reached and "skill reached" or ("at Cooking %d"):format(t.skill))) ..
-        (t.blueprint and (" · Blueprint: " .. PUI.SourceText(t.source)) or ""), done = reached, current = t == best,
+        (t.blueprint and (" · Blueprint: " .. PUI.SourceText(t.source)) or ""), done = reached, current = t == best, icon = PUI.IconFor("Cooking"),
         instance = t.source and t.source.instance, tip = t.tier .. " campfire", tipBody = ("Holds %d camp objects. Cooking %d.%s"):format(t.slots, t.skill, t.note and (" " .. t.note) or "") })
     end
   end

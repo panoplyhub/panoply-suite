@@ -52,6 +52,28 @@ function Panel.List(parent, w, h, rowH, makeRow)
       r:Show()
     end
     for i = #items + 1, #self.rows do self.rows[i]:Hide() end
+    -- The kit's group of rows (0.9.9.8.1, UI/KitParts.lua): the rows sit on one card, a thin line between them. The card is a
+    -- texture of the list's own content, under the rows; each row carries the line that parts it from the next.
+    local Kit = Panoply.Kit
+    if Kit and Kit.ListBack then
+      if #items > 0 then
+        if not self.back then self.back = Kit.ListBack(sf.content, 0, 0, 10, 10) end
+        self.back:ClearAllPoints(); self.back:SetPoint("TOPLEFT", sf.content, "TOPLEFT", 0, 0)
+        self.back:SetSize(math.max(1, w - 12), #items * rowH)
+        self.back:Show()
+      elseif self.back then self.back:Hide() end
+      for i, r in ipairs(self.rows) do
+        if not r.panoplyLine then
+          r.panoplyLine = r:CreateTexture(nil, "BORDER")
+          Skin.Solid(r.panoplyLine, Skin.colors.hairline, 1)
+          r.panoplyLine:SetHeight(1)
+          r.panoplyLine.panoplyLayoutSkip, r.panoplyLine.panoplyKit = true, "ListLine"
+          r.panoplyLine:SetPoint("BOTTOMLEFT", r, "BOTTOMLEFT", Kit.LIST.pad, 0)
+          r.panoplyLine:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", -Kit.LIST.pad, 0)
+        end
+        if i < #items then r.panoplyLine:Show() else r.panoplyLine:Hide() end
+      end
+    end
     sf:SetContentHeight(#items * rowH)
     self.count = #items
   end

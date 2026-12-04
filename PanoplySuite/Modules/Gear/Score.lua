@@ -3,28 +3,34 @@
 -- items. Everything that asks the game something (what is worn, what an item is, where it comes from) is in Gear.lua and
 -- Sources.lua, which hand their answers to the functions here.
 --
+-- 0.9.9.8.1: the NUMBERS are not worked out here any more. A score and the weights behind it are the bundled guide engine's,
+-- asked for through the one reader, Core/GearLink.lua (Panoply.GearLink): S.Weights and S.Score below are the only two
+-- places that ask it. Data/GearWeights.lua still names each class's three trees and says which tree a ready-made plan follows;
+-- its own weights (`stats`, `bands`) are read by nothing. What stays here is what a score is used for: what a class can wear,
+-- which slot an item goes in, what it replaces, the filters and the ranking. Without the guide engine there is no score.
+--
 -- An item, as this file sees it:
 --   { id, name, link, slot (the game's inventory type number), class (2 weapon, 4 armor), sub (subclass), quality,
 --     req (required level), ilvl, mask (class bits; nil or 0 = any class), stats = { str = 5, armor = 120, dps = 31.4 },
 --     suffix (a random suffix's number), effect = true (it has an effect that is not in its stats), unique = true,
 --     pending = true (the game has not sent its numbers yet: never scored) }
 -- A character, as this file sees it (ctx; Gear.lua builds the full one):
---   { class, level, stats = the plan's weights for that level (S.Weights), equipped = { [inventory slot id] = item },
+--   { class, level, stats = the guide engine's weights for the plan's tree at that level (S.Weights), equipped = { [inventory slot id] = item },
 --     trained = { [weapon subclass] = true } or nil when the game does not say which weapon skills are trained, gold }
 local ADDON, Panoply = ...
 
 local S = {}
 Panoply.GearScore = S
 local W, R = Panoply.GearWeights, Panoply.GearRules
+local Link = Panoply.GearLink   -- the one reader of the guide engine's gear scoring (Core/GearLink.lua)
 local INV = R.INV
 
 S.MIN_DELTA = 0.05        -- a candidate this much better than what is worn is an upgrade (anything less would read "+0.0")
 S.DEFAULT_LIMIT = 5       -- candidates kept per slot when the filter gives no limitPerSlot
 local MAIN, OFF = 16, 17
 
--- the order equal contributions are listed in, and each stat's words
-S.STAT_ORDER, S.STAT_LABEL = {}, {}
-for i, s in ipairs(W.STATS) do S.STAT_ORDER[s[1]] = i S.STAT_LABEL[s[1]] = s[2] end
+-- the order equal contributions are listed in, and each stat's words (the reader's: the guide engine's stat names)
+S.STAT_ORDER, S.STAT_LABEL = (Link and Link.ORDER) or {}, (Link and Link.LABEL) or {}
 
 -- each tree's table knows its class and its place among the talent tabs
 for class, list in pairs(W.classes) do
@@ -93,28 +99,15 @@ function S.ForPlan(class, plan)
   return S.Table(class), "default"
 end
 
--- The weights of a table at a level: `stats`, with the band for that level laid over them and the off-hand weapon weight
--- filled in (half the main hand's, the game's own rule) when the table leaves it out. The same table is given back for the
--- same band, so it can be used as a key.
-local resolved = setmetatable({}, { __mode = "k" })
-function S.Weights(tbl, level)
-  if type(tbl) ~= "table" or type(tbl.stats) ~= "table" then return nil end
-  local band = 0
-  if type(tbl.bands) == "table" then
-    for from in pairs(tbl.bands) do
-      if type(from) == "number" and from <= (level or 1) and from > band then band = from end
-    end
-  end
-  local per = resolved[tbl]
-  if not per then per = {} resolved[tbl] = per end
-  local out = per[band]
-  if out then return out, band end
-  out = {}
-  for k, v in pairs(tbl.stats) do out[k] = v end
-  if band > 0 then for k, v in pairs(tbl.bands[band]) do out[k] = v end end
-  if out.odps == nil then out.odps = (out.dps or 0) * 0.5 end
-  per[band] = out
-  return out, band
+-- The weights of a tree's table at a level: the guide engine's weights for that talent tree (the reader, Link.Resolve), with the
+-- record that says where they come from (rec.line is the source line every page shows; rec.ok = false and rec.text say why
+-- there are none). The table's own `stats` and `bands` are not read. The engine gives the same table back for the same band
+-- and level, so it can be used as a key. want (optional): { live = true } for the character being played; { default = true }
+-- when no plan and no talent point names a tree (then the class's usual levelling spec as the ENGINE has it, not this table's).
+function S.Weights(tbl, level, want)
+  if not (Link and type(tbl) == "table" and tbl.class) then return nil, nil end
+  local rec = Link.Resolve(tbl.class, level, { tree = not (want and want.default) and tbl.tree or nil, live = want and want.live })
+  return rec.ok and rec.weights or nil, rec
 end
 
 -------------------------------------------------------------------------------
@@ -181,37 +174,17 @@ end
 local function isTwoHand(item) return item ~= nil and item.slot == INV.TWO_HAND end
 S.IsTwoHand = isTwoHand
 
--- which weight a weapon's damage per second is multiplied by
-local function weaponKey(item, offHand)
-  if item.sub == R.WAND then return "wand" end
-  if R.RANGED_WEAPON[item.sub or -1] or item.slot == INV.BOW or item.slot == INV.THROWN or item.slot == INV.RANGED then return "rdps" end
-  if offHand or item.slot == INV.OFF_HAND then return "odps" end
-  return "dps"
-end
-
--- score = the sum of stat value x weight, plus the weapon term (weapons only): damage per second x the plan's weight for the
--- place the weapon is held. offHand: the weapon would sit in the off hand.
+-- score = the guide engine's score of the item with these weights (the reader, Link.Score: the engine's own sum of stat value x
+-- weight, its weapon term for the place the weapon is held, its cap on spell damage of several schools and its racial gear
+-- traits). offHand: the weapon would sit in the off hand. Nothing is added up in this file.
 -- wantBreakdown: also return the list { { stat, value, weight, contribution, label }, ... }, biggest contribution first.
+-- An item the engine cannot score (no engine, no weights) scores 0 with an empty list; callers never get that far, because a
+-- character without weights (ctx.stats) is not compared at all.
 function S.Score(item, weights, offHand, wantBreakdown)
-  if not (type(item) == "table" and type(weights) == "table" and type(item.stats) == "table") then return 0, wantBreakdown and {} or nil end
-  local total = 0
-  local list = wantBreakdown and {} or nil
-  for k, v in pairs(item.stats) do
-    local key = k
-    if k == "dps" then key = item.class == 2 and weaponKey(item, offHand) or nil end
-    local w = key and weights[key] or 0
-    if w ~= 0 and v ~= 0 then
-      total = total + v * w
-      if list then list[#list + 1] = { stat = key, value = v, weight = w, contribution = v * w, label = S.STAT_LABEL[key] or key } end
-    end
-  end
-  if list then
-    table.sort(list, function(a, b)
-      if a.contribution ~= b.contribution then return a.contribution > b.contribution end
-      return (S.STAT_ORDER[a.stat] or 99) < (S.STAT_ORDER[b.stat] or 99)
-    end)
-  end
-  return total, list
+  if not (Link and type(item) == "table" and type(weights) == "table" and type(item.stats) == "table") then return 0, wantBreakdown and {} or nil end
+  local total = Link.Score(item, weights, offHand and true or false)
+  if not total then return 0, wantBreakdown and {} or nil end
+  return total, wantBreakdown and Link.Parts(item, weights, offHand and true or false) or nil
 end
 
 -- A score as the player reads it: whole numbers from 10, one decimal under 10.

@@ -4,7 +4,8 @@
 --   Go to (full width, every band)   the same search as the map toolbar's Go to (Navigate.lua N:Search); a result is gone to (N:Go: the
 --                                    trip is planned and the arrow points there). Under it the chips Home, Favourites (this
 --                                    character's Go to favourites), Recents.
---   What the map shows (left)        Places: one row a kind (icon, name, how many in this zone, On/Off, + for its look); Info and
+--   What the map shows (left)        A live sample first (Sample.lua: a sample of every mark that is switched on, on a piece of world
+--                                    map and of minimap; it stays in view while the section scrolls). Places: one row a kind (icon, name, how many in this zone, On/Off, + for its look); Info and
 --                                    connections; Display (fog, route trail with its line legend, toolbar, places on the minimap, and
 --                                    the layers of other parts: quest icons, gathering spots, saved spots, map favorites); Rares.
 --   Where you're going (right)       Trip (the Go to stops in order, the legs to the first), Waypoints (dropped pins NOT on the trip,
@@ -32,10 +33,12 @@ MP.WORDS = {
   addPH = "/way 45.2 61.8 or zone x y",
   goTo = "Search every town, zone, dungeon, NPC, flight master, quest, monster, item, boss and node, in plain words (\"paladin trainer goldshire\"). Pick one: the trip is planned and the arrow points there.",
   favTip = "Go to favourites: places you starred in Go to, kept for this character. Starred saved spots are under Saved spots; your map favorites have their own window.",
-  shows = "What Panoply Suite draws on the world map and the minimap. The map toolbar's Places and Layers menus switch the same things.",
+  shows = "What Panoply Suite draws on the world map and the minimap. The live preview shows a sample of everything that is switched on. The map toolbar's Places and Layers menus switch the same things.",
   places = "Trainers, services, vendors, stations and the places other pages know, on the zone maps and the minimap. The number is how many are in the zone you are in.",
   looks = "Size, opacity and colour are the same for every kind of place.",
   info = "Entrances, graveyards and how the zones join.",
+  boatTimes = "A dock shows a time once a ride has timed its boat. ~ before a time: not confirmed for over two days. Learning: no one has timed it since the server restarted. Boat times based on DockWatch by Wyveryx, MIT.",
+  boatShare = "On, as it comes: when you ride a boat or zeppelin, its time goes silently to Panoply Suite players in your guild and your group, and theirs come to you. Only the route and the time are sent. Off: nothing is sent and nothing is taken in.",
   display = "How the map looks, and the layers of other parts of Panoply Suite.",
   toolbar = "The strip along the bottom of the world map: zone menu, coordinates, Go to, Places, Layers and Dungeons",
   rares = "Rare creatures of the zone you are in, and when you last saw each one.",
@@ -52,7 +55,10 @@ MP.WORDS = {
 }
 -- the kinds of the Info and connections section, and the Display rows (keys the toolbar's Layers menu and the gear also write)
 MP.INFO = { { "mapEntrances", "Dungeon and raid entrances" }, { "mapGraves", "Graveyards" }, { "mapExits", "Zone exits" },
-  { "mapBoats", "Boats" }, { "mapZeppelins", "Zeppelins" }, { "mapTram", "Trams" }, { "mapPortals", "Portals" },
+  { "mapBoats", "Boats" }, { "mapZeppelins", "Zeppelins" },
+  -- 0.9.9.8.1: the countdown at the docks (Modules/Map/BoatTimer.lua), and under it, while it is on, its sharing switch
+  { "mapBoatTimer", "Boat and zeppelin countdown", note = "boatTimes", sub = { "mapBoatShare", "Share boat times with guild and group", note = "boatShare" } },
+  { "mapTram", "Trams" }, { "mapPortals", "Portals" },
   { "mapFlight", "Flight points you know" }, { "mapFlightUnseen", "Flight points not seen yet" } }
 MP.DISPLAY = {
   { "mapFog", "Mark unexplored areas" },
@@ -208,6 +214,38 @@ function Canvas:Help(x, y, title, body)
   return b
 end
 -- a sub-section title with its ? at the right (the words stop before it); returns the height
+-- The kit's group of rows on this page's canvas (Kit.LIST, UI/KitParts.lua; 0.9.9.8.1): the rows of one sub-heading sit on a card,
+-- a thin line between them. y runs down the page. CardBegin returns the room above the first row, CardRow the room its line took,
+-- CardEnd the room under the card.
+function Canvas:CardBegin(x, y) self.cardX, self.cardTop, self.cardRows = x, y, 0 return Kit.LIST.padY end
+function Canvas:CardRow(y, w)
+  self.cardRows = (self.cardRows or 0) + 1
+  if self.cardRows == 1 then return 0 end
+  local t = self:Get("listLine", function(f)
+    local tt = f:CreateTexture(nil, "BORDER")
+    Skin.Solid(tt, Skin.colors.hairline, 1)
+    tt:SetHeight(1)
+    tt.panoplyLayoutSkip, tt.panoplyKit = true, "ListLine"
+    return tt
+  end)
+  t:SetPoint("TOPLEFT", self.frame, "TOPLEFT", (self.cardX or 0) + Kit.LIST.pad, -(y + 1))
+  t:SetWidth(max(1, w - 2 * Kit.LIST.pad))
+  return 3
+end
+function Canvas:CardEnd(y, w)
+  local t = self:Get("listBack", function(f)
+    local tt = f:CreateTexture(nil, "BACKGROUND", nil, -8)
+    Skin.Round(tt, Skin.RADIUS.card, Skin.TEX.RFill)
+    tt.panoplyLayoutSkip, tt.panoplyKit = true, "ListBack"
+    return tt
+  end)
+  local c = Kit.Color("surface.1")
+  t:SetVertexColor(c[1], c[2], c[3], 1)
+  t:SetPoint("TOPLEFT", self.frame, "TOPLEFT", self.cardX or 0, -(self.cardTop or y))
+  t:SetSize(max(1, w), max(1, y - (self.cardTop or y) + Kit.LIST.padY))
+  self.cardTop, self.cardRows = nil, nil
+  return Kit.LIST.padY + Kit.LIST.gap
+end
 function Canvas:Sub(x, y, w, title, help, rightW)
   rightW = rightW or 0
   local h = self:Text(x, y, w - 22 - rightW, 13, "text.primary", title, { name = true })
@@ -394,6 +432,10 @@ end, function(p) end, { scroll = true })
 function MP:Draw(p)
   local cv = p.cv
   cv:Begin()
+  -- the live sample card follows the page's scrolling (Sample.lua PV:Stick)
+  if self.Sample and p.panoplyArea and not p.panoplyArea.panoplyOnScroll then
+    p.panoplyArea.panoplyOnScroll = function(_, v) MP.Sample:Stick(p, v) end
+  end
   local Wd = p.width or 600
   local band = Kit.Band(Wd)
   self.band = band
@@ -498,7 +540,10 @@ function MP:DrawShows(p, x, y, w)
       y = y + 22 + SP.s
     end
   end
+  -- the live sample card (Sample.lua, 0.9.9.8.1): a sample of everything below that is on; it stays in view while this section scrolls
+  if self.Sample then y = y + self.Sample:Draw(p, x, y, w) + SP.m end
   -- Places
+  local ix, iw = x + Kit.LIST.pad, w - 2 * Kit.LIST.pad      -- where a row starts inside a card, and how wide it is
   local zone = C.GetPlayerPos()
   y = y + cv:Sub(x, y, w, "Places", self.WORDS.places) + SP.xs
   local Pl = M.Places
@@ -507,20 +552,40 @@ function MP:DrawShows(p, x, y, w)
     for _, t in ipairs(M.PLACE_TYPES) do if t.group == g.id and M.KindOK(t) then kinds[#kinds + 1] = t end end
     if #kinds > 0 then
       y = y + cv:Label(x, y + 2, w, g.head) + SP.xs + 2
-      for _, t in ipairs(kinds) do y = self:DrawKind(cv, x, y, w, t, zone, Pl) end
+      -- (each group's kinds on one card, a thin line between them: the kit's group of rows)
+      y = y + cv:CardBegin(x, y)
+      for _, t in ipairs(kinds) do
+        y = y + cv:CardRow(y, w)
+        y = self:DrawKind(cv, ix, y, iw, t, zone, Pl)
+      end
+      y = y + cv:CardEnd(y, w)
     end
   end
-  y = y + SP.s
   -- Info and connections
+  p.mapInfoY = y                                    -- (where this part starts on the page: the previews scroll to it)
   y = y + cv:Sub(x, y, w, "Info and connections", self.WORDS.info) + SP.xs
+  y = y + cv:CardBegin(x, y)
   for _, r in ipairs(self.INFO) do
-    y = y + self:SwitchRow(cv, x, y, w, r[2], d[r[1]] and true or false, toggle(r[1]), nil)
+    y = y + cv:CardRow(y, w)
+    if r.sub then p.mapBoatY = y end                -- (where the boat countdown's rows start: the previews scroll to them)
+    y = y + self:SwitchRow(cv, ix, y, iw, r[2], d[r[1]] and true or false, toggle(r[1]), nil)
+    if r.note and d[r[1]] then y = y + cv:Text(ix + 12, y, iw - 12, 11, "text.muted", self.WORDS[r.note], { wrap = true }) + SP.xs end
+    -- a switch that belongs to this one: under it, set in, while this one is on (a key not saved yet counts as on, as it ships)
+    local s = r.sub
+    if s and d[r[1]] then
+      local key = s[1]
+      y = y + self:SwitchRow(cv, ix + 12, y, iw - 12, s[2], d[key] ~= false, function() Panoply:SetOption(key, d[key] == false) redraw() end, nil)
+      if s.note then y = y + cv:Text(ix + 12, y, iw - 12, 11, "text.muted", self.WORDS[s.note], { wrap = true }) + SP.xs end
+    end
   end
-  y = y + SP.s
+  y = y + cv:CardEnd(y, w)
   -- Display
   y = y + cv:Sub(x, y, w, "Display", self.WORDS.display) + SP.xs
+  y = y + cv:CardBegin(x, y)
+  local x, w, x0, w0 = ix, iw, x, w          -- (the rows of this card are inset; the card itself has the section's width)
   for _, r in ipairs(self.DISPLAY) do
     if not r.module or (Panoply.Modules and Panoply.Modules.byKey[r.module]) then
+      y = y + cv:CardRow(y, w0)
       local extra = r.help and 22 or 0
       local rh = self:SwitchRow(cv, x, y, w, r[2], d[r[1]] and true or false, toggle(r[1]), nil, nil, extra)
       if r.help then
@@ -544,9 +609,12 @@ function MP:DrawShows(p, x, y, w)
       end
     end
   end
-  y = y + SP.s
+  x, w = x0, w0
+  y = y + cv:CardEnd(y, w)
   -- Rares
   y = self:DrawRares(cv, x, y, w, zone)
+  -- the card rides at the top of the view until here, the end of its section
+  if self.Sample and p.mapSample then p.mapSample.limit = y self.Sample:Stick(p) end
   return y
 end
 

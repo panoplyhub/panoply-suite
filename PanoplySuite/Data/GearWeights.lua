@@ -1,4 +1,12 @@
 -- Panoply Suite gear engine, data 1 of 2: the stat weights.
+--
+-- 0.9.9.8.1: THE NUMBERS BELOW ARE READ BY NOTHING. Every gear score Panoply Suite shows is worked out by the bundled guide
+-- engine's gear scoring, with its own weights for each class, spec and level, read through Core/GearLink.lua (Modules/Gear/
+-- Score.lua S.Weights and S.Score ask only that reader). What this file is still read for: the three talent trees of each class
+-- (`spec`, `name`, `role`, their order), which tree is the class's usual one (`default`), and which tree a ready-made plan
+-- follows (`plans`). The `stats` and `bands` of every table are kept as they were, unread (tests/gearlink_tests.lua poisons
+-- them and checks that every score stays the same). The rest of this header describes them as they were written.
+--
 -- DATA ONLY: numbers and names, no code that runs in the game. Tune a number here and nothing else has to change; raise
 -- `version` when you do, so what the engine worked out before is thrown away.
 --

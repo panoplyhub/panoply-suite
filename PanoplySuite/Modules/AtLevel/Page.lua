@@ -147,8 +147,9 @@ function AL:PageData()
   d.dungeons = dn
   -- the gear headline: exactly the cells in full colour, and the locked ones
   local g = d.grid
-  local gear = { weighedFor = g.weighedFor }
-  if g.noWeights or not g.best then gear.head = "No gear weights for this class yet"
+  -- (0.9.9.8.1: source = where the numbers come from, the gear engine's line; with no weights its words for why, and no number)
+  local gear = { weighedFor = g.weighedFor, source = g.best and not g.noWeights and g.best.weightsLine or nil }
+  if g.noWeights or not g.best then gear.head = (g.best and g.best.weightsOff) or "No gear weights for this class yet"
   elseif g.working then gear.head = "Looking through the gear for these levels"
   elseif g.now == 0 and g.later == 0 then gear.head = own and "Nothing beats what you wear" or "No gear listed for this level"
   else
@@ -322,7 +323,7 @@ local function signature(p, d, W, H, band)
       r.spelunker and (r.spelunker.done .. "/" .. r.spelunker.total) or "", #(r.blueprints or {}) > 0 and r.blueprints[1].name or "" }, ":")
   end
   t[#t + 1] = tostring(d.dungeons.note)
-  t[#t + 1] = d.gear.head .. tostring(d.gear.note) .. tostring(d.gear.weighedFor)
+  t[#t + 1] = d.gear.head .. tostring(d.gear.note) .. tostring(d.gear.weighedFor) .. tostring(d.gear.source)
   for _, c in ipairs(d.grid.cells) do
     local up = c.now or c.soon
     t[#t + 1] = table.concat({ c.key, c.state, tostring(c.worn and (c.worn.link or c.worn.id)), up and tostring(up.itemID) or "", up and tostring(up.delta) or "", #c.list }, ":")
@@ -614,6 +615,11 @@ function Page:DrawDungeons(p, holder, x0, y0, w, band, d)
   end
   local narrow = band == "narrow"
   for _, r in ipairs(dn.rows) do
+    -- each dungeon is a card of its own (the kit's group of rows: UI/KitParts.lua, 0.9.9.8.1); its lines are inset
+    local L = Kit.LIST
+    local cardTop = y
+    local x0, w = x0 + L.pad, w - 2 * L.pad
+    y = y - L.padY
     local row = { data = r }
     -- line 1: icon, name, the side badge, Now / At 17, Point me there and Map
     local ic = holder:CreateTexture(nil, "ARTWORK")
@@ -730,7 +736,8 @@ function Page:DrawDungeons(p, holder, x0, y0, w, band, d)
       p.links[#p.links + 1] = b
     end
     if bh > 0 then ly = ly - bh - SP.xs end
-    y = ly - SP.m
+    row.back = Kit.ListBack(holder, x0 - L.pad, cardTop, w + 2 * L.pad, (cardTop - ly) + L.padY)
+    y = ly - L.padY - L.gap
     p.rows[#p.rows + 1] = row
   end
   return -(y - y0)
@@ -760,6 +767,12 @@ function Page:DrawGear(p, holder, x0, y0, w, band, d)
     b:SetScript("OnClick", function() Panoply.Gear:OpenPlan() end)
     p.weighedLink = b
     y = y - lh - SP.xs
+  end
+  if d.gear.source then
+    -- where the numbers come from, said where the scores show ("Weights: ... level band 40-49")
+    local sh, sfs = text(holder, x0, y, w, 11, "text.muted", d.gear.source .. ".", true)
+    p.weightsLine = sfs
+    y = y - sh - SP.xs
   end
   if d.gear.note then
     local nh = text(holder, x0, y, w, 11, "text.muted", d.gear.note, true)
@@ -805,13 +818,21 @@ function Page:DrawSlotList(p, holder, x0, y0, w, cell)
     local h = text(holder, x0, y, w, 12, "text.muted", cell.worn and "Nothing in these levels beats what you wear." or "Nothing in these levels for this slot.", true)
     return -(y - h - SP.m - y0)
   end
-  for _, c in ipairs(cell.list) do
+  -- the candidates are one card, a thin line between them (the kit's group of rows)
+  local L = Kit.LIST
+  local cardTop, cardX, cardW = y, x0, w
+  local x0, w = x0 + L.pad, w - 2 * L.pad
+  y = y - L.padY
+  for i, c in ipairs(cell.list) do
+    if i > 1 then Kit.ListLine(holder, x0, y + floor(SP.s / 2), w) end
     local r = { cand = c }
     local ic = holder:CreateTexture(nil, "ARTWORK")
     ic:SetSize(20, 20)
     ic:SetPoint("TOPLEFT", holder, "TOPLEFT", x0, y)
     Panoply.Icons:Apply(ic, itemRef(c))
     if ic.SetTexCoord then ic:SetTexCoord(0.07, 0.93, 0.07, 0.93) end
+    -- (0.9.9.8.1, the hover rule: the upgrade's own game tooltip on its picture)
+    r.hover = Panoply.Icons:Attach(ic, itemRef(c), { name = AL.ItemName(c) })
     r.icon = ic
     local nx = x0 + 20 + SP.s
     local chip = Kit.StatusChip(holder, c.locked and "soon" or "now", c.locked and (c.lockReason or "Later") or Panoply.Gear.DeltaText(c.delta))
@@ -840,6 +861,7 @@ function Page:DrawSlotList(p, holder, x0, y0, w, cell)
     y = y - max(20, nh + 4) - sh - SP.s
     list.rows[#list.rows + 1] = r
   end
+  list.back = Kit.ListBack(holder, cardX, cardTop, cardW, (cardTop - y) + SP.s)
   return -(y - y0) + SP.xs
 end
 

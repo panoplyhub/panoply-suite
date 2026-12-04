@@ -232,6 +232,36 @@ function Kit.IconReport()
 end
 
 -------------------------------------------------------------------------------
+-- A group of rows: the ONE look of "these lines belong together" on every page (0.9.9.8.1). The rows of a list sit on a card (the
+-- Surface's own fill and corner, drawn as a texture UNDER the rows, so a list whose rows are drawn straight on its page needs no
+-- new frame), a thin line parts one row from the next, and a gap parts one card from the next.
+--   Kit.LIST.pad       room between the card's edge and its rows, left and right
+--   Kit.LIST.padY      room above the first row and under the last
+--   Kit.LIST.gap       room between two cards
+--   Kit.ListBack(parent, x, y, w, h [, level])   the card under the rows of one group
+--   Kit.ListLine(parent, x, y, w)                the thin line between two rows of a group
+-------------------------------------------------------------------------------
+Kit.LIST = { pad = 8, padY = 4, gap = 8 }
+function Kit.ListBack(parent, x, y, w, h, level)
+  local t = parent:CreateTexture(nil, "BACKGROUND", nil, -8)
+  Skin.Round(t, Skin.RADIUS.card, Skin.TEX.RFill)
+  tint(t, Kit.Color("surface." .. (level or 1)))
+  t.panoplyLayoutSkip, t.panoplyKit = true, "ListBack"
+  t:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
+  t:SetSize(w, h)
+  return t
+end
+function Kit.ListLine(parent, x, y, w)
+  local t = parent:CreateTexture(nil, "BORDER")
+  Skin.Solid(t, Skin.colors.hairline, 1)
+  t.panoplyLayoutSkip, t.panoplyKit = true, "ListLine"
+  t:SetHeight(1)
+  t:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
+  t:SetWidth(w)
+  return t
+end
+
+-------------------------------------------------------------------------------
 -- Surface: a card. One step lighter than what it sits on, rounded, NO border. An accent is a 2 px stripe down its left edge.
 -------------------------------------------------------------------------------
 function Kit.Surface(parent, level)

@@ -367,7 +367,12 @@ function Alts:Collect(first, final)
   section("professions", function()
     local PD, pd = Panoply.ProfDetect, Panoply.ProfData
     if not (PD and pd and PD.Scan and pd.ORDER) then return end
-    local known = PD:Scan()
+    local known, _, _, total = PD:Scan()
+    if type(known) ~= "table" then return end
+    -- 0.9.9.8.1: a scan that saw no skill line at all says nothing about professions (the game's skill list is empty while it
+    -- loads and when the character leaves the world): the professions saved before stay. ProfDetect:Detect and the Legacy page
+    -- already keep theirs this way; this save did not, so every record ended with an empty list (saved files, Dec 3 2026).
+    if (tonumber(total) or 0) == 0 then return end
     local prim, sec = {}, {}
     for _, pname in ipairs(pd.ORDER) do
       local k = known[pname]
@@ -376,6 +381,10 @@ function Alts:Collect(first, final)
         if pd.SECONDARY and pd.SECONDARY[pname] then sec[#sec + 1] = e else prim[#prim + 1] = e end
       end
     end
+    -- ... and the save at logout never empties a list a save during play filled: a profession that was really dropped is
+    -- taken out by the save that follows the drop (a few seconds later, while still playing).
+    local had = type(rec.profs) == "table" and ((type(rec.profs.prim) == "table" and #rec.profs.prim or 0) + (type(rec.profs.sec) == "table" and #rec.profs.sec or 0)) or 0
+    if final and #prim + #sec == 0 and had > 0 then return end
     rec.profs = { prim = prim, sec = sec }
   end)
   section("guide", function()
@@ -391,7 +400,7 @@ function Alts:Collect(first, final)
   local t = Alts.Now()
   if final or not self.slowAt or t - self.slowAt >= Alts.SLOW then
     self.slowAt = t
-    section("gear", function() Alts:ReadGear(rec) end)
+    section("gear", function() Alts:ReadGear(rec, final) end)
     section("recipes", function() Alts:ReadRecipes(rec) end)
     section("hearth", function() local h = C.BindLocation() if type(h) == "string" and h ~= "" then rec.hearth = cut(h, 60) end end)
     section("spec", function() local sp = Alts.ReadSpec() if sp then rec.spec = cut(sp, 40) end end)
@@ -412,7 +421,8 @@ end
 -------------------------------------------------------------------------------
 Alts.GEAR_SLOTS = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19 }
 Alts.ILVL_SKIP = { [4] = true, [19] = true }        -- shirt and tabard do not count toward the average item level
-function Alts:ReadGear(rec)
+-- final: the save at logout
+function Alts:ReadGear(rec, final)
   local f = _G.GetInventoryItemLink
   if type(f) ~= "function" then return end
   local gear, sum, n = {}, 0, 0
@@ -428,8 +438,13 @@ function Alts:ReadGear(rec)
       end
     end
   end
-  rec.gear = gear
-  rec.ilvl = n > 0 and math.floor(sum / n + 0.5) or rec.ilvl
+  -- 0.9.9.8.1: the save at logout never empties the worn gear a save during play filled (the game hands no worn item over
+  -- once the character leaves the world; every saved record ended with gear = {} beside an item level only gear gives).
+  -- A character that really took everything off is saved bare by the reading that follows, while still playing.
+  if not (final and next(gear) == nil and type(rec.gear) == "table" and next(rec.gear) ~= nil) then
+    rec.gear = gear
+    rec.ilvl = n > 0 and math.floor(sum / n + 0.5) or rec.ilvl
+  end
   -- the plan it follows, as the gear engine weighs a saved character (Modules/Gear/Gear.lua savedContext: { key, from, name, topTree })
   local ST = Panoply.SpecTrainer
   if ST and ST.Tracked then
@@ -712,7 +727,11 @@ function Alts:ReadSkills(rec)
       head = cut(r.name, 40)
     else
       local rank = num(r.rank, 0, 100000)
-      if rank and r.name ~= "" and #out < Alts.MAX_SKILLS then out[#out + 1] = { n = cut(r.name, 60), r = rank, m = num(r.max, 0, 100000) or 0, c = head } end
+      if rank and r.name ~= "" and #out < Alts.MAX_SKILLS then
+        -- 0.9.9.8.1: WoW Forever lists a profession twice running (the same name, rank and max): saved once
+        local e, last = { n = cut(r.name, 60), r = rank, m = num(r.max, 0, 100000) or 0, c = head }, out[#out]
+        if not (last and last.n == e.n and last.r == e.r and last.m == e.m and last.c == e.c) then out[#out + 1] = e end
+      end
     end
   end
   if #out > 0 then rec.skills = out end

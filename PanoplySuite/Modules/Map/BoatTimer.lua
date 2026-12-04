@@ -1,30 +1,31 @@
--- Map module, BOAT TIMER: a countdown to the next boat or zeppelin at each of its docks, for every player from the moment the
--- add-on is installed, with no ride or sighting needed. On the dock icons of the world map (Icons.lua), in their hover, on the minimap
--- at the dock's own spot while the player stands near it, and on demand for every route with /pboats.
---   * The game has no timetable an add-on can ask for. A boat or zeppelin goes round the same loop all day on the server's clock: its
---     place on the loop = (server time in ms since the last wrap of a 32-bit millisecond count) - fit, modulo the loop's length.
---     Data/TransportSchedule.lua (made by tools/build_routedata.py) holds each route's loop length, where each dock is on the loop and
---     how long it waits there, and the route's fit once we have measured it.
---   * Every time is "about". A route whose fit is not measured yet, or whose loop length is our own estimate, says "estimated".
---     A route with no row in the timetable says "not measured yet" and shows no time.
---   * An earlier build learned arrivals by watching the player ride in, kept in PanoplySuiteBoatTimerDB.realms. That is gone: nothing reads or
---     writes those old entries now (they stay in the file, untouched). The only new field, PanoplySuiteBoatTimerDB.dev, is written by
---     the developer's measuring command (below) and nothing else.
---   * Extras (the old ride-in countdown stays gone, a ride only MEASURES):
---       - the player's own ride: while riding a boat or zeppelin (moving fast along its own path), the moment it stands still at one
---         of its docks is an arrival. It sets that route's fit for this server (PanoplySuiteBoatTimerDB.anchors), and two arrivals at
---         the same dock measure the loop's length. Each arrival is kept as a reading (PanoplySuiteBoatTimerDB.readings), keyed by the
---         server's clock (the server number in the player's GUID: WoW Forever names no realm) and the route. Only rides are kept,
---         never an estimate.
---       - the shared times: PanoplySuite_Plans/Boats.lua (PanoplySuiteBoats, written outside the game from readings riders shared)
---         holds a confirmed fit and loop length per server clock and route, or says a route is still "learning". Read at login and
---         /reload; a confirmed entry is used unless the player's own ride is newer.
---       - the boats themselves, moving: placed on the world map and the minimap from the same clock, along the route's own path
---         (Data/TransportSchedule.lua PATHS, from the client's path table).
---       - a departure notice: standing at or near a dock while its boat is in and leaves within half a minute.
+-- Map module, BOAT TIMER: a countdown to the next boat or zeppelin at each of its docks. On the dock icons of the world map (Icons.lua),
+-- in their hover, on the minimap at the dock's own spot while the player stands near it, and on demand for every route with /pboats.
+--   * The game has no timetable an add-on can ask for. A boat or zeppelin goes round the same loop all day, and where it is on that
+--     loop can only be SEEN, by riding it. One real observation times the whole route (every dock of it) until the server restarts.
+--   * How long the loop, each crossing and each dock wait take is measured: Data/TransportMeasured.lua holds DockWatch's numbers
+--     (DockWatch by Wyveryx, MIT; NOTICE.md), laid over the route's own path from Data/TransportSchedule.lua.
+--   * A time is kept per SERVER (the server number in the player's GUID: WoW Forever names no realm), not per layer: the boats run on
+--     the same clock on every layer (DockWatch's finding; built DockWatch's way, 0.9.9.8.1).
+--   * What the player sees at a dock:
+--       - a time: the route was timed by the player's own ride, or by a guild or group member's, and confirmed in the last two days;
+--       - "~" before the time: it was last confirmed more than two days ago, so it may be off;
+--       - "Learning": no one has timed it on this server, or the server has restarted since (a restart resets every boat), or its
+--         time is over a week old. No number is ever shown that does not come from a real ride.
+--   * Learning: the player's own ride (moving fast along a route's own path). The moment the boat moves off from a dock the player
+--     stood at, and the moment it stands still at one of its docks, each time the route (PanoplySuiteBoatTimerDB.times).
+--   * Sharing, in the game only (nothing goes through Panoply Hub): with "Share boat times" on (Map page; on as shipped) a time is
+--     sent silently, as an add-on message, to the player's guild and group, and theirs are taken in. A message holds the server
+--     number, the route, when it was seen and where the boat was on its loop: nothing about the player. Off: nothing is sent and
+--     nothing is taken in.
+--   * A restart is known from the game's own shutdown warning in chat, the player's or one a guild or group member saw.
+--   * The boats themselves, moving, on the world map and the minimap, and the departure notice at a dock: only with a real time.
 --   * The Deeprun Tram and the portals have no countdown (the tram's cars come every minute or so inside the tunnel; a portal does not
 --     run on a timetable).
---   * One switch, mapBoatTimer (Map page > Connections), on as shipped. Off: no countdown on the map or the minimap.
+--   * Switches: mapBoatTimer (the countdown) and mapBoatShare (sharing), both on as shipped (Map page > Info and connections).
+--   * Saved fields of earlier versions: .anchors (0.9.9.8's rides) are read once and turned into .times; .readings, .realms and .dev
+--     are left as they are.
+-- The rules for "~", "Learning", a restart and a second witness follow DockWatch's (MIT, Copyright (c) 2026 Wyveryx;
+-- Licenses/DockWatch/LICENSE), and the reading of the shutdown warning is ported from its DockWatch.lua. Own code otherwise.
 -- Information only: nothing is boarded, targeted or used for you.
 local ADDON, Panoply = ...
 local C, Skin, M = Panoply.Compat, Panoply.Skin, Panoply.Map
@@ -36,27 +37,43 @@ M.BoatTimer = BT
 
 BT.KINDS = { ship = true, zeppelin = true }   -- what has a countdown (skycutters are drawn and switched as zeppelins)
 BT.TICK = 1               -- s between two updates of the countdowns
-BT.WRAP = 4294967296      -- ms: the server's 32-bit millisecond count starts again from 0 after this many
 BT.NEAR_YD = 120          -- the minimap shows the countdown of the docks this close
 BT.MM_MAX = 4             -- at most this many labels on the minimap
 BT.MM_PT = 10             -- their words, in points
 BT.MM_MOVE = 0.2          -- s between two placings of the labels as the player walks or turns (their words change once a second)
 BT.TAG_PT = 10            -- the countdown line under a dock's words, in points at Size 100%
 BT.UNKNOWN = "Not measured yet"
--- Extras
+BT.LEARNING = "Learning"
+-- A time's age
+BT.FRESH_S = 48 * 3600    -- s: a time last confirmed longer ago than this shows "~" (DockWatch's 48 hours)
+BT.KEEP_S = 7 * 86400     -- s: older than this it is not used at all (the hundredths of a loop's length add up, and a restart is likely)
+BT.SLACK_S = 120          -- s: a time dated this far ahead of our clock is taken as seen now; further ahead it is dropped
+-- The player's own ride
 BT.RIDE_SAMPLES = 8       -- s of riding (one place a second) before a ride counts
 BT.RIDE_SPEED = 15        -- yd/s: at least this fast on average (running, swimming and riding a mount are slower; boats ~24 yd/s)
 BT.RIDE_FAST = 80         -- yd/s: faster than this is no boat (a loading screen, a flight)
 BT.PATH_NEAR = 60         -- yd: every place of the ride this close to the route's path
-BT.DOCK_YD = 50           -- yd: standing still this close to a dock's spot is an arrival there
+BT.DOCK_YD = 50           -- yd: standing still this close to a dock's spot is at that dock
 BT.STILL = 2              -- yd/s: slower than this is standing still
-BT.LOOPS_MAX = 12         -- two arrivals at one dock more loops apart than this measure no loop length
-BT.KEEP_READINGS = 20     -- readings kept per server clock and route (the newest)
-BT.SAME_DOCK_S = 6 * 3600 -- s: an earlier arrival at the same dock older than this measures no loop
+BT.CARRY = 0.5            -- yd/s: moved at least this fast while not moving oneself is being carried (a boat moves off slowly)
+BT.TRACK = 60             -- the last places kept, one a second (a boat takes a while to come up to speed)
 BT.WARN_YD = 60           -- yd: the departure notice shows this close to a dock
 BT.WARN_S = 30            -- s: ...when the boat there leaves within this
 BT.BOAT_PX = 13           -- a moving boat's mark on the world map, in screen pixels at Size 100%
 BT.MM_BOAT_PX = 10        -- and on the minimap
+-- Two times of one route
+BT.AGREE_S = 10           -- s: two times this close on the loop are the same time (a place a second, whole seconds in a message)
+BT.RECENT_S = 3 * 3600    -- s: a newer shared time that does not match a time of ours confirmed this lately waits for a second sender
+BT.RESTART_MAX_S = 7200   -- s: a shutdown warning counts down at most this long
+-- Sharing (add-on messages to the guild and the group)
+BT.PREFIX = "PanoplyBoat"
+BT.MSG_MAX = 240          -- bytes in one message
+BT.REPLY_MIN, BT.REPLY_MAX = 2, 12   -- s: an answer to a request waits a random while (what others answered meanwhile is not sent again)
+BT.REPLY_EVERY = 30       -- s: at most one answer a channel this often
+BT.ASK_EVERY = 60         -- s: at most one request a channel this often
+BT.LOGIN_ASK_S = 15       -- s after login: the guild and the group are asked for their times
+BT.ECHO_S = 10            -- s: our own message coming back within this is ours
+BT.RETRY_S, BT.RETRY_MAX = 10, 6     -- a send the game refused (a fight, too many at once) is tried again this often, this many times
 
 local function plain(name) return M.Icons and M.Icons.Plain and M.Icons.Plain(name) or tostring(name or "") end
 local function kindLabel(kind) local k = M.Icons and M.Icons.KINDS[kind] return k and k.label or "Boat" end
@@ -113,16 +130,8 @@ function BT:On()
   return M.active and db ~= nil and db.mapBoatTimer ~= false
 end
 
--- this game's shipped timetable row of transport t, or nil (not measured yet)
-function BT:RawSchedule(t)
-  local all = Panoply.TransportSchedule
-  local rows = all and all[C.Flavor()]
-  local sc = rows and t and rows[t[1]]
-  if type(sc) ~= "table" or not tonumber(sc.period) or sc.period <= 0 or type(sc.stops) ~= "table" then return nil end
-  return sc
-end
-
--- transport t's own path from the timetable (PATHS): { { at s, cont, x, y, wait s }, ... }, or nil
+-- transport t's own path from the shipped timetable (PATHS): { { at s, cont, x, y, wait s }, ... }, or nil. The places are the
+-- client's; the seconds are the shipped ones (BT:RawSchedule lays the measured seconds over them).
 local pathCache = {}
 function BT:Path(t)
   local all = Panoply.TransportSchedule
@@ -141,75 +150,136 @@ function BT:Path(t)
   return c or nil
 end
 
--- the loop's seconds counted with another loop length: the waits stay as they are, the sailing between them stretches
-local function scaler(sc, path, period)
-  local waits, wsum = {}, 0
-  for _, q in ipairs(path or {}) do if q[5] > 0 then waits[#waits + 1] = q wsum = wsum + q[5] end end
-  local k = (period - wsum * 1000) / (sc.period - wsum * 1000)
-  if not path or k <= 0 then k = period / sc.period waits, wsum = {}, 0 end
-  return function(a)
-    local before = 0
-    for _, q in ipairs(waits) do if q[1] < a - 0.05 then before = before + q[5] end end
-    return (a - before) * k + before
-  end
+-- how far two "second 0 of the loop" moments are apart on a loop of P seconds (0 .. P / 2)
+local function apart(P, a, b)
+  local d = (a - b) % P
+  return min(d, P - d)
 end
+BT.Apart = apart
 
--- The timetable row as it is counted now: the shipped row with this server's own measurements on top, the newer of
---   a confirmed shared entry (Boats.lua) and the player's own last ride (anchors); else the shipped fit.
--- fitFrom: "shared" | "ride" | "shipped" | nil (nil: not measured); periodFrom: the shipped "table" / "speed", or "ride" /
--- "shared" for a measured loop length; learning: riders' times for this route do not agree with the timetable yet.
-function BT:Schedule(t)
-  local sc = self:RawSchedule(t)
-  if not sc then return nil end
-  local fit, fitFrom, period, pFrom = sc.fit, sc.fit ~= nil and "shipped" or nil, sc.period, sc.periodFrom
-  local sh = self:SharedFor(t[1], sc)
-  local an = self:AnchorFor(t[1], sc)
-  local useShared = sh and sh.fit and not (an and an.fit and (tonumber(an.at) or 0) > (tonumber(sh.at) or 0))
-  if useShared then
-    fit, fitFrom = sh.fit, "shared"
-    if sh.period then period, pFrom = sh.period, sh.loop and "shared" or sc.periodFrom end
-  elseif an then
-    if an.period then period, pFrom = an.period, "ride" end
-    if an.fit then fit, fitFrom = an.fit, "ride" end
+-- The measured row m (Data/TransportMeasured.lua: the loop, each dock's wait, each crossing) laid over the shipped row sc and its
+-- path: the same docks in the same order at the same places, with the measured seconds. The path's first point stays second 0; each
+-- crossing's points keep their share of that crossing. Crossings and waits that do not add up to the measured loop to the hundredth
+-- are made to: the loop is the number kept, the crossings stretch by that hair. nil when m does not fit the row.
+function BT:Measured(sc, path, m)
+  local n = #sc.stops
+  if not (type(m) == "table" and tonumber(m.loop) and type(m.wait) == "table" and type(m.trip) == "table" and n >= 2 and #m.wait == n and #m.trip == n) then return nil end
+  local at0, w0, wsum, tsum = {}, {}, 0, 0
+  for i, st in ipairs(sc.stops) do
+    at0[i], w0[i] = tonumber(st.at) or 0, tonumber(st.wait) or 0
+    if not (tonumber(m.wait[i]) and tonumber(m.trip[i]) and m.wait[i] >= 0 and m.trip[i] > 0) then return nil end
+    wsum, tsum = wsum + m.wait[i], tsum + m.trip[i]
   end
-  local out = { period = period, periodFrom = pFrom, fit = fit, fitFrom = fitFrom, learning = sh and sh.learning or nil, stops = sc.stops }
-  local path = self:Path(t)
-  if period ~= sc.period then
-    local scale = scaler(sc, path, period)
-    out.stops = {}
-    for i, st in ipairs(sc.stops) do out.stops[i] = { at = scale(tonumber(st.at) or 0), wait = st.wait } end
-    if path then
-      out.path = {}
-      for i, q in ipairs(path) do out.path[i] = { scale(q[1]), q[2], q[3], q[4], q[5] } end
+  -- The shipped path is the measure of the shipped seconds: a dock's shipped wait is its path point's, and the shipped loop ends
+  -- where the path comes back to its own first point. (The Feathermoon ferry's row says 60 s where its path waits 30, and its path
+  -- runs on past its start; the points after the return are left out.)
+  local P0, close = sc.period / 1000, nil
+  if path then
+    for i = 1, n do
+      for _, q in ipairs(path) do if abs(q[1] - at0[i]) < 0.05 and q[5] > 0 then w0[i] = q[5] break end end
     end
-  else
-    out.path = path
+    for j = #path, 2, -1 do
+      local q = path[j]
+      if q[2] == path[1][2] and abs(q[3] - path[1][3]) < 1 and abs(q[4] - path[1][4]) < 1 and q[1] > at0[n] + w0[n] then close, P0 = j, q[1] break end
+    end
+  end
+  for i = 2, n do if at0[i] <= at0[i - 1] + w0[i - 1] then return nil end end
+  local wrap0 = P0 - (at0[n] + w0[n]) + at0[1]            -- the shipped seconds of the last crossing (it passes the path's first point)
+  if not (m.loop > wsum and wrap0 > 0) then return nil end
+  local k = (m.loop - wsum) / tsum
+  local wrapK = m.trip[n] * k / wrap0
+  local at = { at0[1] * wrapK }
+  for i = 2, n do at[i] = at[i - 1] + m.wait[i - 1] + m.trip[i - 1] * k end
+  -- a shipped second of the loop -> the measured one
+  local function measured(a)
+    if a <= at0[1] then return a * wrapK end
+    for i = 1, n do
+      local leave0 = at0[i] + w0[i]
+      if a <= leave0 then return at[i] + (w0[i] > 0 and (a - at0[i]) / w0[i] * m.wait[i] or 0) end
+      local next0 = at0[i + 1]
+      if next0 and a <= next0 then return at[i] + m.wait[i] + (a - leave0) / (next0 - leave0) * m.trip[i] * k end
+    end
+    return at[n] + m.wait[n] + (a - (at0[n] + w0[n])) * wrapK
+  end
+  local out = { period = floor(m.loop * 1000 + 0.5), from = "measured", stops = {} }
+  for i = 1, n do out.stops[i] = { at = at[i], wait = m.wait[i] } end
+  if path then
+    out.path = {}
+    for j = 1, close or #path do
+      local q = path[j]
+      local w = q[5]
+      if w > 0 then for i = 1, n do if abs(q[1] - at0[i]) < 0.05 then w = m.wait[i] end end end
+      out.path[j] = { measured(q[1]), q[2], q[3], q[4], w }
+    end
   end
   return out
 end
 
--- where transport t's loop stands at server time `now` (s): ms into its loop
-function BT:LoopMs(sc, now)
-  local ms = now * 1000
-  local since = ms - floor(ms / self.WRAP) * self.WRAP
-  return (since - (tonumber(sc.fit) or 0)) % sc.period
+-- The timetable row of transport t as it is counted: { period = ms, from = "measured" | the shipped "table" / "speed",
+-- stops = { { at = s, wait = s }, ... }, path = { { at s, cont, x, y, wait s }, ... } | nil }, or nil (no row: not measured yet).
+local built = setmetatable({}, { __mode = "k" })
+function BT:RawSchedule(t)
+  local all = Panoply.TransportSchedule
+  local fl = C.Flavor()
+  local rows = all and all[fl]
+  local sc = rows and t and rows[t[1]]
+  if type(sc) ~= "table" or not tonumber(sc.period) or sc.period <= 0 or type(sc.stops) ~= "table" then return nil end
+  local TM = Panoply.TransportMeasured
+  local m = TM and TM[fl] and TM[fl][t[1]] or nil
+  local c = built[sc]
+  if c and c.m == m then return c.out end
+  local path = self:Path(t)
+  local out = m and self:Measured(sc, path, m) or nil
+  if not out then out = { period = sc.period, from = sc.periodFrom, stops = sc.stops, path = path } end
+  built[sc] = { m = m, out = out }
+  return out
+end
+
+-- A dock's mark (Icons.lua) carries how often the boat leaves and how long each ride takes, from the route data. Where the route has
+-- measured seconds, the mark gets those, so its hover says the same numbers the countdown counts on: the loop, and for each place it
+-- goes the seconds from leaving this dock to arriving there (waits at docks passed on the way included).
+function BT:MeasurePin(pin, t)
+  if not (pin and t and BT.KINDS[t[3]]) then return end
+  local sc = self:RawSchedule(t)
+  local from = sc and sc.from == "measured" and sc.stops[pin.stop]
+  if not from then return end
+  local P = sc.period / 1000
+  pin.interval = P
+  for _, d in ipairs(pin.dests or {}) do
+    local to = d.stop and sc.stops[d.stop]
+    if to then d.secs = (to.at - from.at - from.wait) % P end
+  end
+end
+
+-- where a transport's loop stands at server time `now` (s), from its time e ({ zero = s, ... }): ms into its loop
+function BT:LoopMs(sc, e, now)
+  return ((now - e.zero) * 1000) % sc.period
 end
 
 -- Where the countdown of transport t at stop si stands now:
---   { state = "unknown" }                                             not measured yet: no time
---   { state = "count", left, ago, docked, leaves, period, estimated } left: s to the next arrival; ago: s since the last one;
---     docked: it is at this dock now, and leaves: s until it leaves (when docked, else after the next arrival)
+--   { state = "unknown" }                    no timetable row: no time
+--   { state = "learning", why }              no real time for this server now: why = "restart" (the server restarted since),
+--                                            "old" (over a week old) or nil (never timed here)
+--   { state = "count", left, ago, docked, leaves, period, approx, src, age, loose }
+--     left: s to the next arrival; ago: s since the last one; docked: it is at this dock now, and leaves: s until it leaves (when
+--     docked, else after the next arrival); approx: last confirmed over two days ago ("~"); src: "ride" | "shared"; age: s since
+--     it was last confirmed; loose: the loop's length is not a measured one
 function BT:State(t, si, now)
   if not (t and BT.KINDS[t[3]] and t[6] and t[6][si]) then return nil end
-  local sc = self:Schedule(t)
+  local sc = self:RawSchedule(t)
   local stop = sc and sc.stops[si]
   if not (stop and tonumber(stop.at)) then return { state = "unknown" } end
+  now = now or self:Now()
+  local e, why = self:TimeFor(t[1], now)
+  if not e then return { state = "learning", why = why, period = sc.period / 1000 } end
   local P = sc.period
-  local T = self:LoopMs(sc, now or self:Now())
+  local T = self:LoopMs(sc, e, now)
   local A, W = stop.at * 1000, (tonumber(stop.wait) or 0) * 1000
   local since = (T - A) % P
-  local st = { state = "count", period = P / 1000, ago = since / 1000, estimated = sc.fit == nil or sc.periodFrom == "speed", measured = sc.fit ~= nil,
-    fitFrom = sc.fitFrom, learning = sc.learning }
+  -- (the very moment of an arrival or of a departure, to the millisecond: it has arrived, it has left)
+  if P - since < 1 then since = 0 elseif abs(since - W) < 1 then since = W end
+  local st = { state = "count", period = P / 1000, ago = since / 1000, src = e.src, age = max(0, now - e.at),
+    approx = now - e.at > self.FRESH_S, loose = sc.from ~= "measured" }
   if since < W then
     st.docked, st.leaves, st.left = true, (W - since) / 1000, (P - since) / 1000
   else
@@ -227,46 +297,58 @@ function BT.Clock(s)
   return ("%d:%02d"):format(floor(s / 60), s % 60)
 end
 local clock = BT.Clock
+-- "~" before a time that was last confirmed over two days ago
+local function tilde(st) return st.approx and "~" or "" end
 
--- the words that follow a dock's own words on the map ("Boat to Theramore" + " in about 2:08"); `who` names the ride when one badge
--- stands for several ("2 boats" + " Theramore in about 2:08")
+-- how long ago, in a few words
+function BT.Ago(s)
+  s = max(0, tonumber(s) or 0)
+  if s < 90 then return "just now" end
+  if s < 5400 then return ("%d min ago"):format(floor(s / 60 + 0.5)) end
+  if s < 2 * 86400 then return ("%d h ago"):format(floor(s / 3600 + 0.5)) end
+  return ("%d days ago"):format(floor(s / 86400 + 0.5))
+end
+
+-- the words that follow a dock's own words on the map ("Boat to Theramore" + " in 2:08"); `who` names the ride when one badge
+-- stands for several ("2 boats" + " Theramore in 2:08")
 function BT:Words(st, who)
   local pre = who and (who .. " ") or ""
+  if st.state == "learning" then return self.LEARNING end
   if st.state ~= "count" then return "not measured yet" end
-  if st.docked then return pre .. "here, leaves in " .. clock(st.leaves) end
-  return pre .. "in about " .. clock(st.left)
+  if st.docked then return pre .. "here, leaves in " .. tilde(st) .. clock(st.leaves) end
+  return pre .. "in " .. tilde(st) .. clock(st.left)
 end
 
 -- the hover's lines for one ride of a dock: { text, colour }
 function BT:Explain(st, t)
   local soft = Skin.colors.qpTipDim
   local out = {}
+  if st.state == "learning" then
+    local why = st.why == "restart" and "the server restarted and it has not been timed since."
+      or st.why == "old" and "its last time is over a week old."
+      or "it has not been timed on this server yet."
+    out[1] = { self.LEARNING .. ": " .. why, Skin.colors.text }
+    out[2] = { self:Sharing() and "Ride it once and it is timed. A ride by a guild or group member with Panoply Suite times it for you too."
+      or "Ride it once and it is timed.", soft }
+    return out
+  end
   if st.state ~= "count" then
     out[1] = { self.UNKNOWN .. ": no time is known for this one yet.", Skin.colors.text }
     return out
   end
-  local est = st.estimated and ", estimated" or ""
+  local ti = tilde(st)
   if st.docked then
-    out[#out + 1] = { ("At this dock now: leaves in about %s%s."):format(clock(st.leaves), est), Skin.colors.qpTipReady }
-    out[#out + 1] = { ("The next one arrives in about %s."):format(clock(st.left)), Skin.colors.text }
+    out[#out + 1] = { ("At this dock now: leaves in %s%s."):format(ti, clock(st.leaves)), Skin.colors.qpTipReady }
+    out[#out + 1] = { ("The next one arrives in %s%s."):format(ti, clock(st.left)), Skin.colors.text }
   else
-    out[#out + 1] = { ("Next arrival here in about %s%s."):format(clock(st.left), est), Skin.colors.qpTipReady }
-    out[#out + 1] = { ("It leaves again in about %s."):format(clock(st.leaves)), Skin.colors.text }
+    out[#out + 1] = { ("Next arrival here in %s%s."):format(ti, clock(st.left)), Skin.colors.qpTipReady }
+    out[#out + 1] = { ("It leaves again in %s%s."):format(ti, clock(st.leaves)), Skin.colors.text }
   end
-  out[#out + 1] = { ("It comes round about every %s."):format(clock(st.period)), soft }
-  if st.estimated and not st.measured then
-    out[#out + 1] = { "Estimated from the route's own timing, not yet checked in the game: it may be off.", soft }
-  elseif st.estimated then
-    out[#out + 1] = { "Estimated: the time between boats is not measured yet, so it may drift a little.", soft }
-  end
-  if st.fitFrom == "ride" then
-    out[#out + 1] = { "Set from your own ride on this route.", soft }
-  elseif st.fitFrom == "shared" then
-    out[#out + 1] = { "Timed from players' rides on this server.", soft }
-  end
-  if st.learning then
-    out[#out + 1] = { "Players' rides do not match this time yet, so it is still being learned.", soft }
-  end
+  out[#out + 1] = { ("It comes round every %s."):format(clock(st.period)), soft }
+  out[#out + 1] = { ("%s, last confirmed %s."):format(st.src == "ride" and "Timed from your own ride" or "Timed from a guild or group member's ride",
+    BT.Ago(st.age)), soft }
+  if st.approx then out[#out + 1] = { "~: not confirmed for over two days, so it may be off. A ride confirms it.", soft } end
+  if st.loose then out[#out + 1] = { "The time between boats is an estimate for this one, so it may drift.", soft } end
   return out
 end
 
@@ -419,11 +501,12 @@ function BT:Near(cont, wx, wy)
   return out
 end
 
--- the minimap's few words: the time to the next arrival, how long until it leaves while it is here, or that no time is known
+-- the minimap's few words: the time to the next arrival, how long until it leaves while it is here, or that it is being learned
 function BT:Short(st)
+  if st.state == "learning" then return self.LEARNING end
   if st.state ~= "count" then return "Not measured" end
-  if st.docked then return "Leaves " .. clock(st.leaves) end
-  return "~" .. clock(st.left)
+  if st.docked then return "Leaves " .. tilde(st) .. clock(st.leaves) end
+  return "in " .. tilde(st) .. clock(st.left)
 end
 
 function BT:NewLabel(mm)
@@ -526,6 +609,7 @@ end
 function BT:Tick()
   local now = self:Now()
   self:Watch(now)
+  self:Beat(now)
   self:UpdateMap()
   self:UpdateMinimap(true)
   self:CheckWarning(now)
@@ -560,9 +644,14 @@ do
 end
 
 -------------------------------------------------------------------------------
--- This server's clock, and what is saved (new fields of PanoplySuiteBoatTimerDB only; .realms and .dev are never touched here)
+-- This server, and what is saved. PanoplySuiteBoatTimerDB:
+--   .times[clock][route id] = { zero = s, at = s, src = "ride" | "shared" }   the route's time on this server: `zero` is a server
+--        time at which the boat was at second 0 of its loop (the path's first point), `at` when that was last seen to hold
+--   .restart[clock] = { at = s, why = "warning" | "shared", prev = { at, why } | nil }   the newest server restart known
+--   .adopted[clock] = true        0.9.9.8's .anchors of this server were turned into .times
+--   .anchors, .readings (0.9.9.8), .realms (0.9.9.7) and .dev (the developer command's) are left as they are
 -------------------------------------------------------------------------------
--- The key the readings of this server are kept under: the game and the server number of the player's GUID ("Player-6925-002A07DB" ->
+-- The key the times of this server are kept under: the game and the server number of the player's GUID ("Player-6925-002A07DB" ->
 -- "forever:6925"), else the realm's name (WoW Forever names none: GetRealmName() is ""). nil when neither is known. Also the realm.
 function BT:ClockKey()
   local g = _G.UnitGUID and R(UnitGUID("player"))
@@ -580,86 +669,102 @@ function BT:DB()
   return db
 end
 
--- the player's own last measurement of route id on this server: { fit, at, stop, period, loops }, or nil
-function BT:AnchorFor(id, sc)
+-- the newest restart of this server we know of: { at = s, why, prev }, or nil. One still to come (a shutdown counting down) drops
+-- nothing until its moment.
+function BT:RestartMark(clock)
   local db = _G.PanoplySuiteBoatTimerDB
-  local all = type(db) == "table" and type(db.anchors) == "table" and db.anchors or nil
-  if not all then return nil end
-  local clock = self:ClockKey()
-  local a = clock and type(all[clock]) == "table" and all[clock][id]
-  if type(a) ~= "table" then return nil end
-  local P = tonumber(a.period)
-  if P and not (sc and P > 0 and abs(P - sc.period) <= sc.period * 0.2) then P = nil end
-  local fit = tonumber(a.fit)
-  if fit and not (fit >= 0 and fit < (P or (sc and sc.period) or 0)) then fit = nil end
-  if not (fit or P) then return nil end
-  return { fit = fit, period = P, at = tonumber(a.at), stop = a.stop, loops = a.loops }
+  local r = clock and type(db) == "table" and type(db.restart) == "table" and db.restart[clock]
+  return type(r) == "table" and tonumber(r.at) and r or nil
 end
 
--- Keep one REAL reading: an arrival seen on the player's own ride (r.src == "ride"). Anything else (an estimate, a time worked out
--- from the timetable) is refused and nothing is saved. readings.clocks[clock] = { realm = "", routes = { [route id] = { r, ... } } }.
-function BT:SaveReading(clock, realm, id, r)
-  if type(r) ~= "table" or r.src ~= "ride" or r.estimated then return false end
-  if not (type(clock) == "string" and type(id) == "number" and tonumber(r.at) and tonumber(r.fit) and tonumber(r.stop)) then return false end
+-- The server restarts (restarted) at server time `at`. A shutdown still counting down is the same shutdown said again: its moment
+-- is set anew. One that has happened only ever moves later. Returns true when the mark changed.
+function BT:NoteRestart(clock, at, why, now)
+  if not (clock and tonumber(at)) then return false end
+  now = now or self:Now()
+  local cur = self:RestartMark(clock)
+  local prev = cur
+  if cur and cur.at > now then
+    if abs(cur.at - at) <= 5 then return false end
+    prev = cur.prev
+  elseif cur and at <= cur.at then
+    return false
+  end
   local db = self:DB()
-  if type(db.readings) ~= "table" then db.readings = { v = 1, clocks = {} } end
-  local rd = db.readings
-  if type(rd.clocks) ~= "table" then rd.clocks = {} end
-  local c = rd.clocks[clock]
-  if type(c) ~= "table" then c = { realm = realm or "", routes = {} } rd.clocks[clock] = c end
-  if type(c.routes) ~= "table" then c.routes = {} end
-  local list = c.routes[id]
-  if type(list) ~= "table" then list = {} c.routes[id] = list end
-  list[#list + 1] = { at = r.at, stop = r.stop, fit = r.fit, period = r.period, loops = r.loops, src = "ride", game = C.Flavor(), realm = realm or "" }
-  while #list > self.KEEP_READINGS do table.remove(list, 1) end
+  if type(db.restart) ~= "table" then db.restart = {} end
+  db.restart[clock] = { at = at, why = why, prev = type(prev) == "table" and tonumber(prev.at) and { at = prev.at, why = prev.why } or nil }
   return true
 end
 
--- the newest reading of route id at stop si on this server, not older than SAME_DOCK_S before `now`
-function BT:LastReading(clock, id, si, now)
-  local db = _G.PanoplySuiteBoatTimerDB
-  local c = type(db) == "table" and type(db.readings) == "table" and type(db.readings.clocks) == "table" and db.readings.clocks[clock]
-  local list = type(c) == "table" and type(c.routes) == "table" and c.routes[id]
-  if type(list) ~= "table" then return nil end
-  for i = #list, 1, -1 do
-    local r = list[i]
-    if type(r) == "table" and r.stop == si and tonumber(r.at) and r.at < now and now - r.at <= self.SAME_DOCK_S then return r end
-  end
-  return nil
+-- A shutdown that was called off: a restart that has not come yet is taken back. `at` names the one meant (as another player's
+-- game tells it): a calling off of some other moment changes nothing. Returns the moment taken back, or false.
+function BT:CancelRestart(clock, now, at)
+  local cur = self:RestartMark(clock)
+  if not (cur and cur.at > (now or self:Now())) then return false end
+  if at and abs(cur.at - at) > 5 then return false end
+  _G.PanoplySuiteBoatTimerDB.restart[clock] = cur.prev
+  return cur.at
 end
 
--- An arrival of transport t at stop si at server time `at`, seen on the player's own ride: re-anchors the route for this server, measures
--- the loop when the same dock had an arrival before, and keeps the reading. Returns the reading, or nil.
-function BT:Arrival(t, si, at)
-  local clock, realm = self:ClockKey()
-  local sc0 = t and self:RawSchedule(t)
-  if not (clock and sc0 and t[6][si]) then return nil end
-  local id = t[1]
-  local db = self:DB()
-  if type(db.anchors) ~= "table" then db.anchors = {} end
-  if type(db.anchors[clock]) ~= "table" then db.anchors[clock] = {} end
-  local an = type(db.anchors[clock][id]) == "table" and db.anchors[clock][id] or {}
-  db.anchors[clock][id] = an
-  -- the loop's length: from the last arrival at this same dock, a whole number of loops ago
-  local prev = self:LastReading(clock, id, si, at)
-  local loops, period
-  if prev then
-    local dt = (at - prev.at) * 1000
-    local n = floor(dt / sc0.period + 0.5)
-    if n >= 1 and n <= self.LOOPS_MAX then
-      local p = dt / n
-      if abs(p - sc0.period) <= sc0.period * min(0.2, 0.4 / n) then loops, period = n, floor(p + 0.5) end
+-- 0.9.9.8 kept a ride as .anchors[clock][route id] = { fit, at, stop }. Its arrival (when, at which stop) was really seen, so it is
+-- turned into a time, once; its fit was counted on the old timetable and is not used.
+function BT:Adopt(clock)
+  local db = _G.PanoplySuiteBoatTimerDB
+  if type(db) ~= "table" or type(db.anchors) ~= "table" or type(db.anchors[clock]) ~= "table" then return end
+  if type(db.adopted) == "table" and db.adopted[clock] then return end
+  if not routeData() then return end
+  if type(db.adopted) ~= "table" then db.adopted = {} end
+  db.adopted[clock] = true
+  for id, a in pairs(db.anchors[clock]) do
+    local t = type(id) == "number" and self:Transport(id)
+    local sc = t and BT.KINDS[t[3]] and self:RawSchedule(t)
+    local stop = sc and type(a) == "table" and sc.stops[tonumber(a.stop) or 0]
+    if stop and tonumber(a.at) then
+      if type(db.times) ~= "table" then db.times = {} end
+      if type(db.times[clock]) ~= "table" then db.times[clock] = {} end
+      if db.times[clock][id] == nil then db.times[clock][id] = { zero = a.at - stop.at, at = a.at, src = "ride" } end
     end
   end
-  if period then an.period, an.loops = period, loops end
-  an.fit, an.at = 0, at                      -- (for a moment: this ride is the newest measurement, so its loop length is the one counted)
-  local fit, sc = self:FitFor(t, si, at)     -- counted with the loop length now in use (the fit itself does not enter it)
-  if not fit then return nil end
-  an.fit, an.stop = fit, si
-  local r = { at = at, stop = si, fit = fit, period = sc.period, loops = loops, src = "ride" }
-  self:SaveReading(clock, realm, id, r)
-  self.lastArrival = { id = id, stop = si, at = at, fit = fit, period = period }
-  return r
+end
+
+-- The time of route id on this server that counts at `now`: the saved table itself ({ zero, at, src }), or nil and why
+-- ("restart": older than the last restart; "old": over a week old; nil: there is none).
+function BT:TimeFor(id, now)
+  local clock = self:ClockKey()
+  local db = _G.PanoplySuiteBoatTimerDB
+  if not (clock and type(db) == "table") then return nil end
+  self:Adopt(clock)
+  local e = type(db.times) == "table" and type(db.times[clock]) == "table" and db.times[clock][id]
+  if type(e) ~= "table" or not (tonumber(e.zero) and tonumber(e.at)) then return nil end
+  now = now or self:Now()
+  if e.at > now + self.SLACK_S then return nil end
+  local rs = self:RestartMark(clock)
+  if rs and now >= rs.at and e.at < rs.at then return nil, "restart" end
+  if now - e.at > self.KEEP_S then return nil, "old" end
+  return e
+end
+
+function BT:Store(clock, id, zero, at, src)
+  local db = self:DB()
+  if type(db.times) ~= "table" then db.times = {} end
+  if type(db.times[clock]) ~= "table" then db.times[clock] = {} end
+  db.times[clock][id] = { zero = zero, at = at, src = src }
+  self.held[id] = nil
+  return db.times[clock][id]
+end
+
+-- An own observation of transport t at stop si at server time `at`: what = "arrive" (it came to a stand there) or "leave" (it
+-- moved off from there). It times the route for this server, replacing whatever was there, and is shared. Returns what was seen, or nil.
+function BT:Observe(t, si, what, at)
+  local clock = self:ClockKey()
+  local sc = t and self:RawSchedule(t)
+  local stop = sc and sc.stops[si]
+  if not (clock and stop and tonumber(at)) then return nil end
+  local zero = at - stop.at - (what == "leave" and (tonumber(stop.wait) or 0) or 0)
+  self:Store(clock, t[1], zero, at, "ride")
+  self.lastSeen = { id = t[1], stop = si, what = what, at = at, zero = zero }
+  self:Share(t[1])
+  return self.lastSeen
 end
 
 -------------------------------------------------------------------------------
@@ -724,6 +829,36 @@ function BT:RidingOn(tr)
   return best and { id = best[1] } or nil
 end
 
+-- how fast the player moves themself (yd/s; 0 standing on a moving boat), or nil when the game does not say
+local function ownSpeed()
+  local f = _G.GetUnitSpeed
+  if type(f) ~= "function" then return nil end
+  local ok, v = pcall(f, "player")
+  v = ok and R(v) or nil
+  return type(v) == "number" and v or nil
+end
+
+-- The ride has just been recognised: did it start at one of the route's docks? Back through the last places: every step since must
+-- be the boat's alone (the player not moving themself: walking about the deck, or a game that does not say, is no clean start),
+-- down to the last place the player stood at before it moved, when that place is within DOCK_YD of a dock. The boat moved off then.
+function BT:Departure(tr, id)
+  local t = self:Transport(id)
+  if not t then return nil end
+  for i = #tr - 1, 2, -1 do
+    local a, b, c = tr[i - 1], tr[i], tr[i + 1]
+    if a.c ~= b.c or b.c ~= c.c or c.t - b.t > 2 or b.t - a.t > 2 then return nil end      -- a gap: not one ride from a dock
+    if c.own ~= 0 or b.own ~= 0 then return nil end                                         -- the player moved themself (or unknown)
+    if dist(b.x, b.y, c.x, c.y) / max(1, c.t - b.t) < self.CARRY then return nil end       -- the boat stood again after this
+    if dist(a.x, a.y, b.x, b.y) / max(1, b.t - a.t) < self.CARRY then
+      for si, e in ipairs(t[6] or {}) do
+        if e[2] == b.c and dist(e[3], e[4], b.x, b.y) <= self.DOCK_YD then return self:Observe(t, si, "leave", b.t) end
+      end
+      return nil
+    end
+  end
+  return nil
+end
+
 function BT:Watch(now)
   local tr = self.track or {}
   self.track = tr
@@ -737,11 +872,14 @@ function BT:Watch(now)
   local last = tr[#tr]
   if last and last.t >= now then return end
   if last and last.c ~= cont then for i = #tr, 1, -1 do tr[i] = nil end end   -- the boat was moved to the other continent: the ride goes on
-  tr[#tr + 1] = { t = now, c = cont, x = wx, y = wy }
-  while #tr > 30 do table.remove(tr, 1) end
+  tr[#tr + 1] = { t = now, c = cont, x = wx, y = wy, own = ownSpeed() }
+  while #tr > self.TRACK do table.remove(tr, 1) end
   if not self.ride then
     self.ride = self:RidingOn(tr)
-    if self.ride then self.ride.since = now end
+    if self.ride then
+      self.ride.since = now
+      self:Departure(tr, self.ride.id)
+    end
     return
   end
   local t = self:Transport(self.ride.id)
@@ -754,7 +892,9 @@ function BT:Watch(now)
       for si, e in ipairs(t[6] or {}) do
         if e[2] == c.c and dist(e[3], e[4], c.x, c.y) <= self.DOCK_YD then
           self.ride = nil
-          self:Arrival(t, si, a.t)
+          self:Observe(t, si, "arrive", a.t)
+          -- the ride is over: its places are forgotten, so that stepping off the boat is not taken for the start of another ride
+          for i = #tr - 1, 1, -1 do table.remove(tr, i) end
           return
         end
       end
@@ -765,67 +905,287 @@ function BT:Watch(now)
 end
 
 -------------------------------------------------------------------------------
--- The shared times, PanoplySuite_Plans/Boats.lua (PanoplySuiteBoats). The game only reads it, at login and /reload.
---   PanoplySuiteBoats = { format = 1, stamp = "...", clocks = { ["forever:6925"] = { [811616] = { state = "confirmed", fit = ms,
---     period = ms, loop = true|nil, riders = n, at = s }, [176231] = { state = "learning" } } } }
+-- Sharing, in the game only: silent add-on messages to the guild and the group (never chat, never a whisper; nothing goes outside
+-- the game or through Panoply Hub). With "Share boat times" off nothing is sent and nothing is taken in.
+--   "S;<clock>;<route>:<seen s>:<ms into the loop then>,..."   times
+--   "Q;<clock>"                                                 asks the receivers for theirs
+--   "R;<clock>;<s>"                                             the server restarts at s (a shutdown warning)
+--   "R;<clock>;C<s>"                                            the restart at s was called off
+-- <clock> is the sender's server (BT:ClockKey): another server's boats run on another clock, and its messages are dropped. A message
+-- says nothing about the player; the game itself tells a receiver which character sent it, as with every add-on message.
+-- Taking a time in (the rules are DockWatch's): one that matches ours confirms it; with none of our own it is used; one that does not
+-- match a time of ours confirmed in the last hours waits for a second sender who agrees; one that does not match an older time of
+-- ours takes over; one older than a restart is dropped.
 -------------------------------------------------------------------------------
--- The boat server that gathers riders' readings and writes this file is not running yet: until it is, the file is not read and
--- no time is shown as timed from players' rides or as still being learned (the code stays; flip to true when the server runs).
-BT.SHARED_LIVE = false
-function BT:Shared()
-  if not BT.SHARED_LIVE then return nil end
-  if self.shared == nil then self.shared = self:ReadShared(_G.PanoplySuiteBoats) or false end
-  return self.shared or nil
+BT.held = {}           -- [route id] = { zero, at, from }: a shared time waiting for a second sender (this session only; no name is saved)
+BT.heard = {}          -- [channel][route id] = the newest `at` heard there since the last request
+BT.sentAt = {}         -- [message] = when we sent it (our own echo is not taken in)
+BT.lastReply, BT.lastAsk, BT.pendingReply, BT.retry = {}, {}, {}, {}
+
+function BT:Sharing()
+  local db = Panoply.db
+  return self:On() and db.mapBoatShare ~= false
 end
 
-function BT:ReadShared(f)
-  if type(f) ~= "table" or f.format ~= 1 or type(f.clocks) ~= "table" then return nil end
-  local out, n = {}, 0
-  for clock, routes in pairs(f.clocks) do
-    if type(clock) == "string" and #clock <= 64 and type(routes) == "table" then
-      local mine = {}
-      for id, e in pairs(routes) do
-        if type(id) == "number" and type(e) == "table" then
-          if e.state == "learning" then
-            mine[id] = { learning = true } n = n + 1
-          elseif e.state == "confirmed" and tonumber(e.fit) and tonumber(e.period) then
-            mine[id] = { fit = tonumber(e.fit), period = tonumber(e.period), loop = e.loop == true, riders = tonumber(e.riders), at = tonumber(e.at) }
-            n = n + 1
-          end
-        end
+-- a profile must never switch what is shared with other players on or off (as "Share with my party", Engine/PanoplyGuideParty.lua)
+if Panoply.Profiles and type(Panoply.Profiles.NOT_COVERED) == "table" then
+  Panoply.Profiles.NOT_COVERED.mapBoatShare = "what you share with other players is the account's own choice; a profile must never switch it on"
+end
+
+-- May we send on this channel? With "Share with my party" off (partyShare; its own words are "Off: nothing is sent") nothing goes
+-- to the party or the raid: the guild only. (What a party member sends is still taken in.)
+-- Nor in a battleground or an arena: the group there holds players of other servers.
+function BT:Allowed(channel)
+  if channel == "GUILD" then return true end
+  if not (channel == "PARTY" or channel == "RAID") or (Panoply.db or {}).partyShare == false then return false end
+  local inside, kind = false, nil
+  if _G.IsInInstance then inside, kind = IsInInstance() end
+  return not (inside and (kind == "pvp" or kind == "arena"))
+end
+
+-- where a message goes: the guild, and the party or raid
+function BT:Channels()
+  local out = {}
+  if _G.IsInGuild and IsInGuild() then out[#out + 1] = "GUILD" end
+  local g = C.GroupChannel()
+  if g and self:Allowed(g) then out[#out + 1] = g end
+  return out
+end
+
+function BT:Post(text, channel)
+  if self.prefixOn == nil then self.prefixOn = C.RegisterPrefix(self.PREFIX) and true or false end
+  local ok, why = C.Send(self.PREFIX, text, channel)
+  local now = self:Now()
+  for k, at in pairs(self.sentAt) do if now - at > self.ECHO_S then self.sentAt[k] = nil end end
+  if ok then self.sentAt[text] = now end
+  return ok, why
+end
+
+-- one time as it is sent: "<route>:<seen s>:<ms into the loop then>"
+function BT:Encode(id, e, sc)
+  return ("%d:%d:%d"):format(id, floor(e.at), floor(((e.at - e.zero) * 1000) % sc.period))
+end
+
+-- Sends our times to a channel: every route's (only = nil) or one route's; confirmed in the last two days and not older than a
+-- restart. skipHeard: not the ones heard there, as new or newer, since the last request. Returns how many were sent.
+function BT:SendTimes(channel, only, skipHeard)
+  if not (self:Sharing() and self:Allowed(channel)) then return 0 end
+  local clock = self:ClockKey()
+  local RD = routeData()
+  if not (clock and RD and RD.transports) then return 0 end
+  local now = self:Now()
+  local head = "S;" .. clock .. ";"
+  local parts, len, sent = {}, #head, 0
+  local function flush()
+    if #parts == 0 then return end
+    if self:Post(head .. table.concat(parts, ","), channel) then
+      sent = sent + #parts
+    else
+      self.retry[channel] = { at = now, n = self.retrying or 0 }
+    end
+    parts, len = {}, #head
+  end
+  for _, t in ipairs(RD.transports) do
+    if BT.KINDS[t[3]] and (not only or only == t[1]) then
+      local e = self:TimeFor(t[1], now)
+      local sc = e and self:RawSchedule(t)
+      local h = skipHeard and self.heard[channel] and self.heard[channel][t[1]]
+      if sc and now - e.at <= self.FRESH_S and not (h and h >= e.at) then
+        local part = self:Encode(t[1], e, sc)
+        if len + #part + 1 > self.MSG_MAX then flush() end
+        parts[#parts + 1] = part
+        len = len + #part + 1
       end
-      out[clock] = mine
     end
   end
-  return n > 0 and out or nil
+  flush()
+  return sent
 end
 
--- this server's shared entry for route id, checked against the shipped row: { fit, period, loop, at } or { learning = true }, or nil
-function BT:SharedFor(id, sc)
-  local S = self:Shared()
-  local clock = S and self:ClockKey()
-  local e = clock and S[clock] and S[clock][id]
-  if not (e and sc) then return nil end
-  if e.learning then return e end
-  if not (e.period > 0 and abs(e.period - sc.period) <= sc.period * 0.2 and e.fit >= 0 and e.fit < e.period) then return nil end
-  return e
+-- an own fresh observation of one route goes out at once
+function BT:Share(id)
+  local n = 0
+  for _, ch in ipairs(self:Channels()) do n = n + self:SendTimes(ch, id, false) end
+  return n
 end
 
-do
-  local ev = CreateFrame("Frame")
-  ev:RegisterEvent("PLAYER_LOGIN")
-  ev:SetScript("OnEvent", function() BT.shared = nil end)   -- read the file afresh (it only changes before a login or /reload)
+function BT:Ask(channel)
+  if not (self:Sharing() and self:Allowed(channel)) then return false end
+  local clock, now = self:ClockKey(), self:Now()
+  if not clock or (self.lastAsk[channel] and now - self.lastAsk[channel] < self.ASK_EVERY) then return false end
+  self.lastAsk[channel] = now
+  self.heard[channel] = {}
+  return (self:Post("Q;" .. clock, channel)) and true or false
 end
+
+function BT:TellRestart(clock, at, off)
+  if not self:Sharing() then return end
+  for _, ch in ipairs(self:Channels()) do self:Post(("R;%s;%s%d"):format(clock, off and "C" or "", at), ch) end
+end
+
+-- A time from another player: route id seen at server time `at`, `pos` ms into its loop then. Returns true when it is used.
+function BT:TakeShared(clock, id, at, pos, sender, channel, now)
+  local t = id and self:Transport(id)
+  local sc = t and BT.KINDS[t[3]] and self:RawSchedule(t)
+  if not (sc and at and pos and pos >= 0 and pos < sc.period) then return false end
+  if at > now + self.SLACK_S or now - at > self.FRESH_S then return false end
+  if at > now then at = now end
+  local rs = self:RestartMark(clock)
+  if rs and now >= rs.at and at < rs.at then return false end
+  self.heard[channel] = self.heard[channel] or {}
+  if (self.heard[channel][id] or 0) < at then self.heard[channel][id] = at end
+  local P = sc.period / 1000
+  local zero = at - pos / 1000
+  local e = self:TimeFor(id, now)
+  if not e then self:Store(clock, id, zero, at, "shared") return true end
+  if apart(P, zero, e.zero) <= self.AGREE_S then
+    if at > e.at then                                 -- confirmed again (an own ride's own measure of the moment is kept)
+      e.at = at
+      if e.src ~= "ride" then e.zero = zero end
+    end
+    self.held[id] = nil
+    return true
+  end
+  if at <= e.at then return false end                 -- an older one that does not match: dropped
+  if now - e.at > self.RECENT_S then                  -- ours is hours old: the newer one takes over
+    self:Store(clock, id, zero, at, "shared")
+    return true
+  end
+  local h = self.held[id]
+  if h and h.from ~= sender and apart(P, zero, h.zero) <= self.AGREE_S then
+    self:Store(clock, id, zero, max(at, h.at), "shared")   -- a second sender agrees with the one held aside
+    return true
+  end
+  self.held[id] = { zero = zero, at = at, from = sender }
+  return false
+end
+
+-- a request came in: answer after a random while with what nobody else answered meanwhile, and the newest restart we know of
+function BT:Answer(channel, now)
+  if not self:Allowed(channel) then return false end
+  if self.pendingReply[channel] or (self.lastReply[channel] and now - self.lastReply[channel] < self.REPLY_EVERY) then return false end
+  self.pendingReply[channel] = true
+  self.heard[channel] = {}
+  C.After(self.REPLY_MIN + math.random() * (self.REPLY_MAX - self.REPLY_MIN), function()
+    BT.pendingReply[channel] = nil
+    if not (BT:Sharing() and BT:Allowed(channel)) then return end
+    local at = BT:Now()
+    BT.lastReply[channel] = at
+    BT:SendTimes(channel, nil, true)
+    local clock = BT:ClockKey()
+    local rs = clock and BT:RestartMark(clock)
+    if rs and at - rs.at <= BT.KEEP_S then BT:Post(("R;%s;%d"):format(clock, rs.at), channel) end
+  end)
+  return true
+end
+
+-- an add-on message (CHAT_MSG_ADDON: prefix, text, channel, sender). Returns true when it changed or started something.
+function BT:Receive(prefix, text, channel, sender)
+  if R(prefix) ~= self.PREFIX or not self:Sharing() then return false end
+  text, channel, sender = R(text), R(channel), R(sender)
+  if type(text) ~= "string" or #text > 255 or not (channel == "GUILD" or channel == "PARTY" or channel == "RAID") then return false end
+  local now = self:Now()
+  local mine = self.sentAt[text]
+  if mine and now - mine <= self.ECHO_S then return false end             -- our own message coming back
+  local kind, clock, body = text:match("^(%u);([%w:%-]+);?(.*)$")
+  local my = self:ClockKey()
+  if not (kind and my and clock == my) then return false end
+  if kind == "Q" then return self:Answer(channel, now) end
+  if kind == "R" then
+    local off = tonumber(body:match("^C(%d+)$"))
+    if off then return self:CancelRestart(my, now, off) and true or false end
+    local at = tonumber(body:match("^(%d+)$"))
+    if at and at <= now + self.RESTART_MAX_S and at >= now - self.KEEP_S then return self:NoteRestart(my, at, "shared", now) end
+    return false
+  end
+  if kind ~= "S" then return false end
+  local took = 0
+  for idText, atText, posText in body:gmatch("(%d+):(%d+):(%d+)") do
+    if self:TakeShared(my, tonumber(idText), tonumber(atText), tonumber(posText), type(sender) == "string" and sender or "?", channel, now) then took = took + 1 end
+  end
+  return took > 0
+end
+
+-- The game's shutdown warning in chat ("... shutdown in 15:00", "Restart in 5 min"): the restart comes that long from now. A
+-- warning that says it was cancelled takes a restart still to come back. (Ported from DockWatch's DockWatch.lua, MIT, Copyright (c)
+-- 2026 Wyveryx.) What WoW Forever's warning really says has not been seen yet. Returns the restart's server time, "cancelled", or nil.
+function BT:SystemMessage(text)
+  text = R(text)
+  if type(text) ~= "string" then return nil end
+  local low = text:lower()
+  if not (low:find("shutdown", 1, true) or low:find("restart", 1, true) or low:find("reboot", 1, true)) then return nil end
+  local clock, now = self:ClockKey(), self:Now()
+  if not clock then return nil end
+  if low:find("cancel", 1, true) then
+    local was = self:CancelRestart(clock, now)
+    if not was then return nil end
+    self:TellRestart(clock, was, true)
+    return "cancelled"
+  end
+  local secs
+  local h, hm, hs = low:match("(%d+):(%d%d):(%d%d)")       -- (hours too, should a warning be written that way: our own addition)
+  local m, s = low:match("(%d+):(%d%d)")
+  if h then
+    secs = tonumber(h) * 3600 + tonumber(hm) * 60 + tonumber(hs)
+  elseif m then
+    secs = tonumber(m) * 60 + tonumber(s)
+  else
+    local mn, sc = low:match("(%d+)%s*min"), low:match("(%d+)%s*sec")
+    if mn or sc then secs = (tonumber(mn) or 0) * 60 + (tonumber(sc) or 0) end
+  end
+  if not (secs and secs >= 0 and secs <= self.RESTART_MAX_S) then return nil end
+  if self:NoteRestart(clock, now + secs, "warning", now) then self:TellRestart(clock, now + secs) end
+  return now + secs
+end
+
+-- joined a group: ask it for its times, and give it ours a little later (what it answered meanwhile is not sent again)
+function BT:GroupChanged()
+  local g = C.GroupChannel()
+  local was = self.inGroup
+  self.inGroup = g
+  if not g or was or not (self:Sharing() and self:Allowed(g)) then return end
+  self:Ask(g)
+  C.After(4 + math.random() * 6, function() if BT.inGroup == g then BT:SendTimes(g, nil, true) end end)
+end
+
+function BT:LoggedIn()
+  self.prefixOn = C.RegisterPrefix(self.PREFIX) and true or false
+  self.inGroup = C.GroupChannel()
+  C.After(self.LOGIN_ASK_S, function() for _, ch in ipairs(BT:Channels()) do BT:Ask(ch) end end)
+end
+
+-- once a second: a send the game refused is tried again
+function BT:Beat(now)
+  local due
+  for ch, r in pairs(self.retry) do if now - r.at >= self.RETRY_S then due = due or {} due[#due + 1] = { ch, r } end end
+  for _, d in ipairs(due or {}) do
+    self.retry[d[1]] = nil
+    if d[2].n < self.RETRY_MAX then
+      self.retrying = d[2].n + 1
+      self:SendTimes(d[1], nil, false)
+      self.retrying = nil
+    end
+  end
+end
+
+-- the game's events, through the add-on's own event frame (Core/Init.lua Panoply:On)
+Panoply:On("CHAT_MSG_ADDON", function(_, prefix, text, channel, sender) BT:Receive(prefix, text, channel, sender) end)
+Panoply:On("CHAT_MSG_SYSTEM", function(_, text) BT:SystemMessage(text) end)
+Panoply:On("GROUP_ROSTER_UPDATE", function() BT:GroupChanged() end)
+Panoply:On("PLAYER_LOGIN", function() BT:LoggedIn() end)
 
 -------------------------------------------------------------------------------
--- The boats and zeppelins on their way, on the world map and the minimap, from the same clock along their own path
+-- The boats and zeppelins on their way, on the world map and the minimap, from the route's time along its own path
 -------------------------------------------------------------------------------
--- where transport t is at server time `now`: cont, x, y (world yd), or nil (between continents, or no path)
+-- where transport t is at server time `now`: cont, x, y (world yd), or nil (between continents, no path, or no real time)
 function BT:BoatAt(t, now)
-  local sc = self:Schedule(t)
+  local sc = self:RawSchedule(t)
   local path = sc and sc.path
   if not path then return nil end
-  local T = self:LoopMs(sc, now or self:Now()) / 1000
+  now = now or self:Now()
+  local e = self:TimeFor(t[1], now)
+  if not e then return nil end
+  local T = self:LoopMs(sc, e, now) / 1000
   local P = sc.period / 1000
   local n = #path
   local i = n
@@ -878,14 +1238,14 @@ function BT:BoatTip(f)
   local b = f.boat
   if not (GT and b) then return end
   local st = self:State(b.t, b.next)
-  if not st then return end
+  if not (st and st.state == "count") then return end
   GT:SetOwner(f, "ANCHOR_RIGHT")
   GT:SetText(kindLabel(b.t[3]) .. " to " .. plain(b.t[6][b.next][1]), 0.95, 0.84, 0.55, 1, true)
   local soft = Skin.colors.qpTipDim
   local function add(text, c) if GT.AddLine then GT:AddLine(text, c[1], c[2], c[3], true) end end
-  add(("On its way: arrives in about %s%s."):format(clock(st.left), st.estimated and ", estimated" or ""), Skin.colors.qpTipReady)
+  add(("On its way: arrives in %s%s."):format(tilde(st), clock(st.left)), Skin.colors.qpTipReady)
   add(b.t[2] .. ".", Skin.colors.text)
-  if st.estimated and not st.measured then add("Where it is comes from the route's own timing, not yet checked in the game: it may be off.", soft) end
+  if st.approx then add("~: not confirmed for over two days, so where it is may be off.", soft) end
   GT:Show()
 end
 
@@ -1019,9 +1379,9 @@ function BT:WarningFrame()
   return f
 end
 
--- the words of the notice for one dock: "Boat to Theramore leaves in about 0:25"
+-- the words of the notice for one dock: "Boat to Theramore leaves in 0:25"
 function BT:WarningWords(n, st)
-  return ("%s leaves in about %s%s"):format(n.who, clock(st.leaves), st.estimated and " (estimated)" or "")
+  return ("%s leaves in %s%s"):format(n.who, tilde(st), clock(st.leaves))
 end
 
 function BT:CheckWarning(now)
@@ -1067,66 +1427,65 @@ function BT:LookupLines(now)
   local out = {}
   if not (RD and RD.transports) then out[1] = "Boats and zeppelins: the route data is not loaded." return out end
   now = now or self:Now()
-  out[1] = "Boats and zeppelins (every time is about):"
-  local tram
+  out[1] = "Boats and zeppelins:"
+  local tram, learning, approx
   for _, t in ipairs(RD.transports) do
     if BT.KINDS[t[3]] then
-      local parts, est, unknown = {}, false, false
+      local parts, unknown, learn, why = {}, false, false, nil
       for si, e in ipairs(t[6] or {}) do
         local st = self:State(t, si, now)
         local name = plain(e[1])
-        if not st or st.state ~= "count" then
+        if not st or st.state == "unknown" then
           unknown = true
+        elseif st.state == "learning" then
+          learn, why = true, st.why
         elseif st.docked then
-          parts[#parts + 1] = ("%s: at the dock, leaves in %s"):format(name, clock(st.leaves))
-          est = est or st.estimated
+          parts[#parts + 1] = ("%s: at the dock, leaves in %s%s"):format(name, tilde(st), clock(st.leaves))
+          approx = approx or st.approx
         else
-          parts[#parts + 1] = ("%s in %s"):format(name, clock(st.left))
-          est = est or st.estimated
+          parts[#parts + 1] = ("%s in %s%s"):format(name, tilde(st), clock(st.left))
+          approx = approx or st.approx
         end
       end
       local what = kindLabel(t[3])
       if unknown then
         out[#out + 1] = ("%s (%s): not measured yet, no time known."):format(t[2], what)
+      elseif learn then
+        learning = true
+        out[#out + 1] = ("%s (%s): learning, %s."):format(t[2], what, why == "restart" and "not timed since the server restarted"
+          or why == "old" and "its last time is over a week old" or "not timed on this server yet")
       else
-        out[#out + 1] = ("%s (%s%s): %s."):format(t[2], what, est and ", estimated" or "", table.concat(parts, "; "))
+        out[#out + 1] = ("%s (%s): %s."):format(t[2], what, table.concat(parts, "; "))
       end
     elseif t[3] == "tram" then
       tram = t
     end
   end
   if tram then out[#out + 1] = tram[2] .. ": no countdown. Its cars run inside the tunnel and come every minute or so." end
+  if learning then out[#out + 1] = "Learning: ride a boat or zeppelin once and it is timed." end
+  if approx then out[#out + 1] = "~: not confirmed for over two days, so it may be off." end
   return out
 end
 
 -------------------------------------------------------------------------------
--- For the developer only (not shown to players): measure a route once in the game. Standing at a dock, type the moment the boat
--- stops there "/pboats dev arrive <id> <stop>" and the moment it moves off "/pboats dev leave <id> <stop>" (ids and stop numbers:
--- "/pboats dev list"; switch it on once with "/pboats dev on"). An arrival prints the fit line for TRANSPORT_FITS in
--- tools/build_routedata.py; two arrivals at one dock also print the loop length they measure. Kept in PanoplySuiteBoatTimerDB.dev.
+-- For the developer and for testing (not shown to players): time a route by hand, standing at a dock. Switched on once with
+-- "/pboats dev on". "/pboats dev list" gives the ids and stop numbers. The moment the boat stops at the dock type
+-- "/pboats dev arrive <id> <stop>", the moment it moves off "/pboats dev leave <id> <stop>": each counts as an own observation (it
+-- times the route and is shared like a ride). Two arrivals at one dock also print the loop length they measure, beside the
+-- timetable's. "/pboats dev restart" marks a server restart now (every older time is dropped). Kept in PanoplySuiteBoatTimerDB.dev.
 -------------------------------------------------------------------------------
 function BT:DevDB()
-  local db = _G.PanoplySuiteBoatTimerDB
-  if type(db) ~= "table" then db = { version = 1 } _G.PanoplySuiteBoatTimerDB = db end
-  if type(db.dev) ~= "table" then db.dev = { log = {}, lines = {} } end
-  db.dev.log, db.dev.lines = db.dev.log or {}, db.dev.lines or {}
+  local db = self:DB()
+  if type(db.dev) ~= "table" then db.dev = { log = {} } end
+  db.dev.log = db.dev.log or {}
   return db.dev
-end
-
--- the fit (ms) that puts an arrival of transport t at stop si at server time `now`
-function BT:FitFor(t, si, now)
-  local sc = self:Schedule(t)
-  local stop = sc and sc.stops[si]
-  if not stop then return nil end
-  local ms = now * 1000
-  return floor(((ms - floor(ms / self.WRAP) * self.WRAP) - stop.at * 1000) % sc.period + 0.5), sc
 end
 
 function BT:Dev(args, now)
   local say = function(s) Panoply:Print(s) end
   local dbv = _G.PanoplySuiteBoatTimerDB
   local on = type(dbv) == "table" and type(dbv.dev) == "table" and dbv.dev.on
-  if args[2] == "on" or args[2] == "off" then self:DevDB().on = args[2] == "on" say("Boat measuring " .. args[2] .. ".") return end
+  if args[2] == "on" or args[2] == "off" then self:DevDB().on = args[2] == "on" say("Boat measuring " .. args[2] .. ".") return true end
   if not on then return false end
   now = now or self:Now()
   local RD = routeData()
@@ -1140,10 +1499,15 @@ function BT:Dev(args, now)
     end
     return true
   end
+  if args[2] == "restart" then
+    local clock = self:ClockKey()
+    say(clock and self:NoteRestart(clock, now, "warning", now) and "Server restart marked now: every older boat time is dropped." or "No restart marked.")
+    return true
+  end
   local id, si = tonumber(args[3]), tonumber(args[4])
   local t = id and self:Transport(id)
   if not ((args[2] == "arrive" or args[2] == "leave") and t and BT.KINDS[t[3]] and si and t[6][si]) then
-    say("Usage: /pboats dev list | arrive <id> <stop> | leave <id> <stop>")
+    say("Usage: /pboats dev list | arrive <id> <stop> | leave <id> <stop> | restart")
     return true
   end
   local dev = self:DevDB()
@@ -1154,17 +1518,11 @@ function BT:Dev(args, now)
     if e.id == id and e.stop == si and e.what == "arrive" and e.flavor == C.Flavor() then prev = e break end
   end
   dev.log[#dev.log + 1] = { id = id, stop = si, what = args[2], at = now, flavor = C.Flavor() }
-  if args[2] == "leave" then
-    say(prev and ("%s at %s: waited %d s (server time %d)."):format(t[2], stopName, now - prev.at, now)
-      or ("%s left %s at server time %d (no arrival logged there)."):format(t[2], stopName, now))
-    return true
-  end
-  local fit, sc = self:FitFor(t, si, now)
-  if not fit then say(t[2] .. ": no row in the timetable, so no fit. Arrival logged at server time " .. now .. ".") return true end
-  local line = ('TRANSPORT_FITS["%s"][%d] = %d  # %s, arrival at %s, server time %d'):format(C.Flavor(), id, fit, t[2], stopName, now)
-  dev.lines[#dev.lines + 1] = line
-  say(line)
-  if prev and now > prev.at then
+  local seen = self:Observe(t, si, args[2], now)
+  say(("%s: %s %s at server time %d, %s."):format(t[2], args[2] == "arrive" and "arrived at" or "left", stopName, now,
+    seen and "timed" or "not timed (no server known, or no timetable row)"))
+  local sc = self:RawSchedule(t)
+  if args[2] == "arrive" and prev and sc and now > prev.at then
     local n = floor((now - prev.at) * 1000 / sc.period + 0.5)
     if n >= 1 then
       say(("Loop measured from %d loops: %d ms (the timetable has %d ms)."):format(n, floor((now - prev.at) * 1000 / n + 0.5), sc.period))

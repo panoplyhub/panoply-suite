@@ -464,18 +464,19 @@ end
 -------------------------------------------------------------------------------
 -- Game events and the settings search
 -------------------------------------------------------------------------------
-Panoply:On("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", function(_, id) id = C.Readable(id) if type(id) == "number" then K.procs[id] = true if S() then S():Queue() end end end)
-Panoply:On("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", function(_, id) id = C.Readable(id) if type(id) == "number" then K.procs[id] = nil if S() then S():Queue() end end end)
-Panoply:On("UPDATE_MACROS", function() if K.Enabled() and S() then S():Queue() end end)
-Panoply:On("PLAYER_TARGET_CHANGED", function() if K.Enabled() and S() then S():Queue() end end)
-Panoply:On("UNIT_AURA", function(_, unit) unit = C.Readable(unit) if K.Enabled() and (unit == "player" or unit == "target") and S() then S():Queue() end end)
-Panoply:On("MODIFIER_STATE_CHANGED", function() if K.Enabled() and S() then S():Queue() end end)
-Panoply:On("PLAYER_REGEN_DISABLED", function() if K.Enabled() and S() then S():Queue() end end)
+CP:OnPart("rotationHelper", "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", function(_, id) id = C.Readable(id) if type(id) == "number" then K.procs[id] = true if S() then S():Queue() end end end)
+CP:OnPart("rotationHelper", "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", function(_, id) id = C.Readable(id) if type(id) == "number" then K.procs[id] = nil if S() then S():Queue() end end end)
+CP:OnPart("rotationHelper", "UPDATE_MACROS", function() if K.Enabled() and S() then S():Queue() end end)
+CP:OnPart("rotationHelper", "PLAYER_TARGET_CHANGED", function() if K.Enabled() and S() then S():Queue() end end)
+CP:OnPart("rotationHelper", "UNIT_AURA", function(_, unit) unit = C.Readable(unit) if K.Enabled() and (unit == "player" or unit == "target") and S() then S():Queue() end end)
+CP:OnPart("rotationHelper", "MODIFIER_STATE_CHANGED", function() if K.Enabled() and S() then S():Queue() end end)
+CP:OnPart("rotationHelper", "PLAYER_REGEN_DISABLED", function() if K.Enabled() and S() then S():Queue() end end)
 
 do
   local Cat = Panoply.Catalog
   if Cat and type(Cat.ACTIONS) == "table" then
     table.insert(Cat.ACTIONS, { id = "action:seqadvanced", label = K.LABEL, words = "rotation sequencer macro conditions conditional steps health mana buff debuff cooldown class",
-      page = "class", run = function() if CP.Open then CP:Open(nil, "rotation") end end })
+      page = "class", run = function() if CP.Open then CP:Open(nil, "rotation") end end,
+      hidden = function() return CP:IsHidden("rotationHelper") end })
   end
 end

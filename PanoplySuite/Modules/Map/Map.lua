@@ -34,6 +34,7 @@ local M = Panoply.Modules:Register({
     mapBoats = true,             -- boats
     mapZeppelins = true,         -- zeppelins
     mapBoatTimer = true,         -- a countdown to the next boat or zeppelin at its docks, on the world map and the minimap (BoatTimer.lua)
+    mapBoatShare = true,         -- boat and zeppelin times go silently to the guild and the group, and theirs are taken in (BoatTimer.lua)
     mapTram = true,              -- the Deeprun Tram
     mapPortals = true,           -- portals (Rut'theran Village and Darnassus)
     mapFlight = true,            -- flight points you know
@@ -416,7 +417,8 @@ M.options = {
   { type = "check", key = "mapExits", label = "Zone exits", tip = "On a zone map, an arrow where a road leaves the zone, with the next zone's name and its level range." },
   { type = "check", key = "mapBoats", label = "Boats", tip = "A dock icon at every stop of every boat, with where it goes. Hover one to see the way to the other end." },
   { type = "check", key = "mapZeppelins", label = "Zeppelins", tip = "A tower icon at both ends of every zeppelin, with where it goes. Hover one to see the way to the other end." },
-  { type = "check", key = "mapBoatTimer", label = "Boat and zeppelin countdown", tip = "Counts down to the next boat or zeppelin at its docks on the world map and minimap. Type /pboats for every route." },
+  { type = "check", key = "mapBoatTimer", label = "Boat and zeppelin countdown", tip = "Counts down to the next boat or zeppelin at its docks on the world map and minimap, once the boat has been timed by a ride. A ~ marks a time not confirmed for over two days; Learning means no one has timed it since the server restarted. Type /pboats for every route." },
+  { type = "check", key = "mapBoatShare", label = "Share boat times", tip = "On: when you ride a boat or zeppelin, its time goes silently to Panoply Suite players in your guild and your group, and theirs come to you. Only the route and the time are sent. Off: nothing is sent and nothing is taken in.", parent = "mapBoatTimer", indent = true },
   { type = "check", key = "mapTram", label = "Trams", tip = "The Deeprun Tram's two ends, in Stormwind and Ironforge." },
   { type = "check", key = "mapPortals", label = "Portals", tip = "The portals between Rut'theran Village and Darnassus, at both ends." },
   { type = "check", key = "mapFlight", label = "Flight points you know", tip = "The flight masters whose flight path Panoply Suite has seen on your list. Hover one to see its flights." },

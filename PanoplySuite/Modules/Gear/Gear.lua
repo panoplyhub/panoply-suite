@@ -1,6 +1,9 @@
 -- Panoply Suite gear engine, part 3: Panoply.Gear, the one engine every page asks.
 -- Pages call only these (section 5 of the spec):
 --   Panoply.Gear:GetContext(characterKey)   -> ctx    who is asking: class, level, plan, weights, what is worn, training, gold
+--                                                     (0.9.9.8.1: the weights and every score are the bundled guide engine's, through
+--                                                     Core/GearLink.lua; ctx.weightsLine is the source line a page shows where
+--                                                     scores show, ctx.weightsOff the words it shows when there are no weights)
 --   Panoply.Gear:Score(itemRef, ctx)        -> { score, breakdown, hasEffect, pending, delta, upgrade, slot, replaces, locked, ... }
 --   Panoply.Gear:BestPerSlot(ctx, filter)   -> { [slot] = { worn, candidates = { ...ranked } } }
 --   Panoply.Gear:Upgrades(ctx, filter)      -> a flat list, the biggest gain first, across slots
@@ -32,6 +35,7 @@
 local ADDON, Panoply = ...
 local C = Panoply.Compat
 local S, R, W, Src = Panoply.GearScore, Panoply.GearRules, Panoply.GearWeights, Panoply.GearSources
+local Link = Panoply.GearLink   -- the one reader of the guide engine's gear scoring: the weights and the scores come from there
 
 -- UI/Gear.lua (the settings panel every page shares) once used this name; it is Panoply.PageSettings now.
 local Gear = { results = {}, verdicts = {}, items = {}, byId = {}, pendingItems = {}, tries = {}, asks = {}, gone = {}, subs = {}, jobs = {}, stamp = 0,
@@ -321,9 +325,15 @@ local function liveTree(class)
   return top
 end
 
--- The weights for a class: its plan when it has one (spec 2.1), else the tree its talent points are in, else the class
--- default. Sets ctx.plan, ctx.table, ctx.stats, ctx.planName and ctx.from ("own" | "plan" | "copied" | "tree" | "talents" |
--- "default").
+-- The weights for a class. WHICH talent tree they are for is Panoply's choice, as before: the plan the character follows when it
+-- has one (spec 2.1), else the tree its talent points are in, else the class's usual levelling spec. The NUMBERS are the guide
+-- engine's for that tree at the character's level (S.Weights, the one reader Core/GearLink.lua); Data/GearWeights.lua's own
+-- are not read. What the player chose in the engine's own settings (an imported scale, or one spec) comes before the plan.
+-- Sets ctx.plan, ctx.table, ctx.stats, ctx.planName and ctx.from ("own" | "plan" | "copied" | "tree" | "talents" | "default" |
+-- "setting" | "custom"), and
+--   ctx.weights      the reader's record (spec, band, line, ...; ok = false with why and text when there are no weights)
+--   ctx.weightsLine  "Weights: ... level band 40-49": the source line a page shows where scores show
+--   ctx.weightsOff   the words a page shows instead of scores when the engine has no weights (ctx.stats is nil then)
 local function weigh(ctx, plan, tree)
   local tbl, how
   if plan then
@@ -340,9 +350,25 @@ local function weigh(ctx, plan, tree)
     tbl, how = S.ForPlan(ctx.class, nil)
     ctx.planName = tbl and (tbl.name .. " (default)") or nil
   end
+  local stats, rec
+  if tbl then stats, rec = S.Weights(tbl, ctx.level, { live = ctx.me and true or false, default = how == "default" }) end
+  rec = rec or Link.Resolve(ctx.class, ctx.level)
+  if rec.ok then
+    if rec.chosen == "custom" then
+      how, ctx.planName = "custom", rec.label
+    elseif rec.chosen == "setting" or how == "default" then
+      -- the tree the weights are really for: the one chosen in the engine's settings, or the engine's usual levelling spec
+      if rec.chosen == "setting" then how = "setting" end
+      tbl = S.Table(ctx.class, rec.tree) or tbl
+      ctx.planName = ((tbl and tbl.name) or rec.label or "") .. (how == "default" and " (default)" or "")
+    end
+  end
   ctx.table, ctx.from = tbl, how
-  ctx.stats = tbl and S.Weights(tbl, ctx.level) or nil
-  ctx.weighedFor = ctx.planName and ("Weighed for " .. ctx.planName) or nil
+  ctx.stats = rec.ok and stats or nil
+  ctx.weights = rec
+  ctx.weightsLine = rec.ok and rec.line or nil
+  ctx.weightsOff = (not rec.ok) and rec.text or nil
+  ctx.weighedFor = (ctx.stats and ctx.planName) and ("Weighed for " .. ctx.planName) or nil
 end
 
 local function versionStamp() return tostring(W.version) .. "." .. tostring(R.version) end
@@ -394,7 +420,7 @@ function Gear:InputSig(ctx)
     local ok, yes = pcall(def.available, ctx)
     on[#on + 1] = (ok and yes) and "1" or "0"
   end
-  local parts = { versionStamp(), tostring(ctx.class), tostring(ctx.level), tostring(ctx.planName), tostring(ctx.from),
+  local parts = { versionStamp(), tostring(ctx.weights and ctx.weights.sig), tostring(ctx.class), tostring(ctx.level), tostring(ctx.planName), tostring(ctx.from),
     tostring(plan and plan.key), tostring(plan and plan.topTree), setSig(ctx.trained), tostring(self.questsDone), tostring(ctx.wornPending),
     table.concat(on) }
   for _, sid in ipairs(WORN_IDS) do parts[#parts + 1] = tostring(ctx.links and ctx.links[sid] or "") end
@@ -423,7 +449,7 @@ local function savedContext(self, realm, name)
   scoreWorn(ctx)
   ctx.proficiencies = { rules = rules, dualWield = S.DualWield(ctx.class, ctx.level) }
   ctx.done = function() return false end
-  ctx.stamp = "s" .. tostring(rec.t or 0) .. "/" .. versionStamp()
+  ctx.stamp = "s" .. tostring(rec.t or 0) .. "/" .. versionStamp() .. tostring(ctx.weights and ctx.weights.sig)
   return ctx
 end
 
@@ -452,7 +478,7 @@ function Gear:GetContext(characterKey)
   ctx.proficiencies = { rules = rules, dualWield = S.DualWield(class, level) }
   -- (the stamp no longer counts every rebuild of the player's own character: a what-if has nothing worn, so only its plan,
   -- the quests handed in and the data can change what it is worth)
-  ctx.stamp = "v" .. versionStamp() .. tostring(ctx.planName) .. "/" .. tostring(self.questsDone) .. (characterKey.done and tostring(characterKey.done) or "")
+  ctx.stamp = "v" .. versionStamp() .. tostring(ctx.planName) .. tostring(ctx.weights and ctx.weights.sig) .. "/" .. tostring(self.questsDone) .. (characterKey.done and tostring(characterKey.done) or "")
   return ctx
 end
 
@@ -500,6 +526,16 @@ end
 function Gear:WeighedFor(ctx)
   ctx = ctx or self:GetContext()
   return ctx and ctx.weighedFor or nil
+end
+
+-- Where the numbers come from, said wherever scores show: "Weights: ... level band 40-49" (the reader's line), or, when the
+-- guide engine has no weights for this character, the words that say so (then nothing is scored). Returns the text and
+-- true when it is the second kind.
+function Gear:WeightsLine(ctx)
+  ctx = ctx or self:GetContext()
+  if not ctx then return Link.WORDS.class, true end
+  if ctx.weightsOff then return ctx.weightsOff, true end
+  return ctx.weightsLine, false
 end
 
 -------------------------------------------------------------------------------
@@ -635,6 +671,7 @@ local function compute(self, e)
   result.waiting = waiting
   result.sources, result.sourcesOff = used, off
   result.weighedFor, result.ctxKey, result.stamp = ctx.weighedFor, ctx.key, ctx.stamp
+  result.weightsLine, result.weightsOff = ctx.weightsLine, ctx.weightsOff
   result.working, result.progress = false, 1
   return result
 end
@@ -642,6 +679,7 @@ end
 local function skeleton(ctx, filter)
   local r = S.BestPerSlot({}, ctx, filter)
   r.weighedFor, r.ctxKey, r.stamp, r.sources, r.sourcesOff = ctx.weighedFor, ctx.key, ctx.stamp, {}, {}
+  r.weightsLine, r.weightsOff = ctx.weightsLine, ctx.weightsOff
   return r
 end
 
@@ -1019,6 +1057,9 @@ Panoply:On("SKILL_LINES_CHANGED", function() Gear:OnSkills() end)
 Panoply:On("PLAYER_REGEN_ENABLED", function() Gear:AfterCombat() end)
 Panoply:Listen("SPEC_TRAINER_CHANGED", function() Gear:Invalidate("spec") end)
 Panoply:Listen("SPEC_PLAN_CHANGED", function() Gear:Invalidate("plan") end)
+-- the guide engine says its weights changed (the player changed one, or chose a scale or a spec in the engine's settings): the
+-- character is weighed again, and what was worked out with the old weights is worked out again when it is next asked for
+Gear.linked = Link.OnChange(function() Gear:Invalidate("weights") end)
 
 -------------------------------------------------------------------------------
 -- Reports (spec 2.2 and 2.3: which plans have no weights of their own, which class rules are not checked on WoW Forever)
@@ -1042,8 +1083,10 @@ function Gear:WeightReport()
         for i, n in ipairs(spent or {}) do if n > best then best, top = n, i end end
       end
       local tbl, how = S.ForPlan(class, { key = d.key, topTree = top })
+      -- bands: the guide engine has a level band for that tree (at the level cap)
+      local _, rec = S.Weights(tbl, 60)
       rows[#rows + 1] = { class = class, plan = d.key, name = d.name, weighedWith = tbl and tbl.name or nil, own = how == "own", how = how,
-        bands = tbl and tbl.bands ~= nil or false }
+        bands = (rec and rec.ok and rec.band ~= nil) or false }
     end
   end
   return rows, missing

@@ -31,7 +31,7 @@ local R = { MAX_ROT = 20, MAX_STEPS = 30, NAME_MAX = 30, HINT_MAX = 80, COND_MAX
 CP.Rot = R
 
 R.MSG = {
-  combat = "Rotations can be changed when the fight ends. The sequencer keeps working.",
+  combat = "Rotations can be changed when the fight ends. The next ability display keeps working.",
   tooMany = "You already have 20 rotations. Delete one first.",
   tooLong = "A rotation holds 30 steps at most.",
   noSpell = "That spell could not be added.",

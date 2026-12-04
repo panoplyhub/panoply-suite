@@ -624,14 +624,17 @@ function Tabs:SetShown(key, on)
   b.panoplyHidden = not on or nil
 end
 
-function Tabs:HideAll() for _, b in ipairs(self.buttons) do b:Hide() end end
+function Tabs:HideAll()
+  for _, b in ipairs(self.buttons) do b:Hide() end
+  if self.baseLine then self.baseLine:Hide() end
+end
 
 -- Lays the tabs out from (x, y) of the parent and marks the current one. Top: a row in width w (Skin.TabRow: the short names, then
 -- shortened ones, never a second row); returns the row's height. Side: a rail w wide, one tab under another; returns the rail's
 -- width and its height.
 function Tabs:Layout(x, y, w, mode)
   -- On a narrow page the tabs become one dropdown (mode = "dropdown"); returns the dropdown's height
-  if mode == "dropdown" then return self:LayoutDropdown(x, y, w) end
+  if mode == "dropdown" then if self.baseLine then self.baseLine:Hide() end return self:LayoutDropdown(x, y, w) end
   if self.dd then self.dd:Hide() end
   local cur = self:Current()
   local shown = {}
@@ -654,7 +657,24 @@ function Tabs:Layout(x, y, w, mode)
     return w, max(0, yy - Kit.TAB.gap)
   end
   for _, b in ipairs(shown) do b:SetHeight(Kit.TAB.h) end
-  return Skin.TabRow(self.parent, shown, x, y, w, Kit.TAB.gap, self.opts.minW or Kit.TAB.minW)
+  local rowH = Skin.TabRow(self.parent, shown, x, y, w, Kit.TAB.gap, self.opts.minW or Kit.TAB.minW)
+  -- Underlined tabs stand on a thin line across the whole bar (0.9.9.8.1): the tabs read as one bar, parted from the list under
+  -- them, the same on every page. The line lies inside the row's own height (where the chosen tab's underline is), so no page's
+  -- layout moves. A texture, so nothing here is protected.
+  if self.opts.style == "underline" and #shown > 0 then
+    local ln = self.baseLine
+    if not ln then
+      ln = self.parent:CreateTexture(nil, "BORDER")
+      Skin.Solid(ln, Skin.colors.hairline, 1)
+      ln:SetHeight(1)
+      ln.panoplyLayoutSkip = true
+      self.baseLine = ln
+    end
+    ln:ClearAllPoints(); ln:SetPoint("TOPLEFT", self.parent, "TOPLEFT", x, y - rowH + 1)
+    ln:SetWidth(w)
+    ln:Show()
+  elseif self.baseLine then self.baseLine:Hide() end
+  return rowH
 end
 
 -- The tabs as one dropdown (a narrow page): the same choices, the same memory, the same combat rule (Tabs:Select).

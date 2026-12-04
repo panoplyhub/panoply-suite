@@ -62,7 +62,7 @@ end
 function ST:BuyText(sp)
   sp = sp or self:SpellPlan()
   if not sp.table then
-    return { big = "No trainer table", lines = { "Panoply Suite Quest Data is not installed, so spells are listed at the trainer only." } }
+    return { big = "No trainer table", lines = { self:NoListLine() } }
   end
   local big
   if sp.now and sp.now.buy.n > 0 then
@@ -85,7 +85,7 @@ function ST:TotalText(sp)
   local out = { label = ("THE WHOLE PLAN, LEVEL %d TO %d"):format(sp.from, sp.to), lines = {} }
   if not sp.table then
     out.big = "No trainer table"
-    out.lines[1] = "Panoply Suite Quest Data is not installed, so there is no spell plan. The trainer panel still lists what the trainer teaches."
+    out.lines[1] = self:NoListLine()
     return out
   end
   if sp.buy.n == 0 then
@@ -100,7 +100,7 @@ function ST:TotalText(sp)
   out.lines[#out.lines + 1] = table.concat(first, " ")
   local soft = {}
   if sp.opt.n > 0 then soft[#soft + 1] = ("Not counted: %d optional %s (%s)."):format(sp.opt.n, plural(sp.opt.n, "spell"), ST.Money(sp.opt.cost)) end
-  soft[#soft + 1] = "Prices are what the trainer charges; until you visit one they come from Panoply Suite's own table."
+  soft[#soft + 1] = self:PriceLine()
   out.lines[#out.lines + 1] = table.concat(soft, " ")
   return out
 end
@@ -108,6 +108,12 @@ end
 -- one line that says whose plan the spell plan follows
 function ST:PlanIntro(sp)
   local name = sp.plan and self:ShownName(sp.plan.name) or "your class's plan"
+  -- with the optional and skip advice hidden (CP.HIDDEN.spellAdvice) the plan decides one thing only: the higher ranks of a spell a
+  -- talent teaches are listed from the level the plan you follow takes that talent
+  if ST.AdviceHidden() then
+    if sp.how == "plan" then return ("Every spell your class trainer has for you, by trainer visit, with what it costs. Higher ranks of a spell that a talent teaches are listed from the level %s takes that talent."):format(name) end
+    return "Every spell your class trainer has for you, by trainer visit, with what it costs. Higher ranks of a spell that a talent teaches are listed once you have that talent."
+  end
   if sp.how == "plan" then return ("Following %s. Each trainer visit: what to buy, what it costs, and what is skipped."):format(name) end
   -- (no plan and no suggested build for this class yet)
   if sp.how == "class" then return "No plan yet, so every spell your trainer has for you is listed. Plan your talents on the Talents tab." end

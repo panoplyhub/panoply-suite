@@ -13,6 +13,10 @@
 -- level-up message all go through ST:RankSkip.
 -- Spells whose rank you already have a stronger one of are left out (nothing to buy), under either setting.
 --
+-- 0.9.9.8.1: the rows are WoW Forever's own trainer list (Core.lua ST:ForeverList), and the optional and skip lists are hidden
+-- (Modules/ClassPages/Core.lua CP.HIDDEN.spellAdvice; ST:Verdict then calls every spell "rec"), so every spell the trainer has is a
+-- plain row to buy. The Classic table and the lists are kept behind their switches.
+--
 -- Talent spells: a spell a talent teaches is counted only when the character has the talent now, or, for a later visit, when the plan
 -- that is FOLLOWED (not the one the trainer helper falls back to) will have taken it by then.
 local ADDON, Panoply = ...
@@ -116,7 +120,7 @@ function ST:SpellPlan(opts)
   for i, r in ipairs(rows) do r.order = i end
   table.sort(rows, function(a, b) if a.level ~= b.level then return a.level < b.level end return a.order < b.order end)
   local out = { level = level, money = p.money or 0, plan = plan, how = how, visits = {}, from = level, to = to,
-                buy = { n = 0, cost = 0 }, skip = { n = 0, cost = 0 }, opt = { n = 0, cost = 0 }, table = self:TrainerTable() ~= nil }
+                buy = { n = 0, cost = 0 }, skip = { n = 0, cost = 0 }, opt = { n = 0, cost = 0 }, table = self:HasSpellList(p.classFile) }
   local byLevel = {}
   for _, r in ipairs(rows) do
     if r.level <= to then
@@ -125,6 +129,9 @@ function ST:SpellPlan(opts)
       local wanted = true
       if here then
         wanted = known(r.spell) == false and not ST.RankCovered(index[r.name], r, level, known)
+        -- (WoW Forever's list: a rank whose rank below the trainer does not sell is to buy today only when that rank is known, as the
+        -- guide engine's own level-up notice has it; for a later visit it is listed)
+        if wanted and r.prevOut and known(r.prev) ~= true then wanted = false end
       end
       if wanted then
         local visitLevel = math.max(r.level, level)      -- the visit this spell is in

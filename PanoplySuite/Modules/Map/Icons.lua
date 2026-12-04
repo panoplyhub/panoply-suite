@@ -227,7 +227,7 @@ function I:Collect(map)
             local dests = {}
             local function dest(j, secs)
               local s = stops[j]
-              dests[#dests + 1] = { name = plain(s[1]), secs = secs, cont = s[2], wx = s[3], wy = s[4], map = s[5], x = s[6], y = s[7] }
+              dests[#dests + 1] = { name = plain(s[1]), secs = secs, cont = s[2], wx = s[3], wy = s[4], map = s[5], x = s[6], y = s[7], stop = j }
             end
             -- more than two stops: the boat goes round one way only, so the stops after this one come in the order it calls at them
             local loop = #stops > 2
@@ -253,6 +253,8 @@ function I:Collect(map)
               else title = I.KINDS[kind].label .. " to " .. table.concat(names, " or ") end
               out[#out + 1] = { kind = kind, thing = "conn", x = x, y = y, map = e[5], from = plain(e[1]), dests = dests, interval = t[5],
                 faction = t[4], route = t[2], title = title, loop = loop or nil, tid = t[1], stop = i }   -- tid, stop: BoatTimer.lua
+              -- a boat's or zeppelin's hover says the same seconds its countdown counts on (the measured ones, where there are any)
+              if M.BoatTimer and M.BoatTimer.MeasurePin then M.BoatTimer:MeasurePin(out[#out], t) end
             end
           end
         end

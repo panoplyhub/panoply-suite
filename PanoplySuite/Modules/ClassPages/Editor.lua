@@ -17,7 +17,9 @@ local E = { live = setmetatable({}, { __mode = "k" }), mode = "", sel = nil, sel
 CP.Editor = E
 
 E.TITLE = "My rotations"
-E.INTRO = "Your own order of abilities. The next ability display and the highlight on your action bars follow it. The next ability display never casts; it shows what to press next."
+-- (0.9.9.8.1, the class audit's row E1: the words say when a rotation is followed and that its first step stays first. Hidden with
+-- the rest of the rotation helper, CP.HIDDEN.rotationHelper.)
+E.INTRO = "Your own order of abilities. The next ability display and the highlight on your action bars follow it once you press Use this rotation. Its first step stays first unless you tick \"Take it off the strip after I cast it\" on that step. The next ability display never casts."
 E.NONE = "Built-in order"
 E.EMPTY_LIST = "You have no rotations of your own yet. Press New rotation to start one."
 E.SHARE_HELP = "Select all of the text, copy it (Ctrl+C) and send it to a friend. They paste it into Import."
@@ -738,5 +740,5 @@ end
 -------------------------------------------------------------------------------
 -- Events
 -------------------------------------------------------------------------------
-Panoply:On("SPELLS_CHANGED", function() E:Changed() end)
-Panoply:On("PLAYER_REGEN_ENABLED", function() if E.dirty then E:Changed() end end)
+CP:OnPart("rotationHelper", "SPELLS_CHANGED", function() E:Changed() end)
+CP:OnPart("rotationHelper", "PLAYER_REGEN_ENABLED", function() if E.dirty then E:Changed() end end)

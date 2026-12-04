@@ -6,6 +6,7 @@
 --
 -- A macro shows on a game only when tools/check_class_macros.lua passed it there (Data/Verified.lua), and
 -- the Rotation topic carries a display-only next ability display (once the Rotation sequencer) card (Modules/ClassPages/Sequencer.lua, Data/Sequences.lua).
+-- (0.9.9.8.1: that card is hidden, CP.HIDDEN.rotationHelper below.)
 -- The old Rotation panel (a secure cast-sequence button; Modules/Rotation/Panel.lua) is removed, so the Rotation topic is the
 -- written advice and the sequencer card, and holds no other module's panel. Gear holds another module's panel when that module is in
 -- the build, and a short placeholder when it is not:
@@ -23,12 +24,55 @@
 --   { "f", "Text" }                     a paragraph shown on WoW Forever only (marked "WoW Forever")
 --   { "e", "Text" }                     a paragraph shown on Classic only (marked "Classic")
 --   { "m", "Name", "macro text", "what it does" [, "f" | "e"] }   a macro (one game only with the fifth field)
+-- A block may carry part = "<a key of CP.HIDDEN>": it is left out while that part is hidden.
 -- A topic is { [1] = blocks, [2] = blocks, [3] = blocks, [4] = blocks, all = blocks }: the blocks of the experience level that is
 -- picked come first, then the ones every level shares. Data/Shared.lua adds what all nine classes share on a topic.
 local ADDON, Panoply = ...
 local C = Panoply.Compat
 local CP = { data = {} }
 Panoply.ClassPages = CP
+
+-------------------------------------------------------------------------------
+-- HIDDEN PARTS OF THE CLASS PAGE (hotfix 0.9.9.8.1). The ONE place that hides them.
+-------------------------------------------------------------------------------
+-- true = hidden: a player sees nothing of the part and it does no work. Its code stays in the files and its saved data is neither
+-- read into anything a player sees nor changed. Setting a line to false brings that part back as it was (the tests do that to
+-- prove the kept code still runs). Read through CP:IsHidden(key) everywhere, at the moment it matters, never copied at load.
+CP.HIDDEN = {
+  -- The rotation helper: the "Next ability display" card with its strip, order tabs, built-in orders and small print
+  -- (Sequencer.lua, Data/Sequences.lua), the highlight on the action bars and its two settings (ActionGlow.lua), the advanced macro
+  -- conditions (Conditions.lua), "My rotations" and its editor (Editor.lua, CustomRotations.lua), their three search entries and the
+  -- Hunter's "Three orders" paragraph. WoW Forever hides cooldowns, buffs, health and power from add-ons in a fight, so it cannot
+  -- work as built. In its place: CP.ROTATION_SOON. Saved data left as it is: PanoplySuiteRotationsDB (the player's own rotations),
+  -- PanoplySuiteCharDB.classSequencer, .classGlow and .classAdvanced.
+  rotationHelper = true,
+  -- The Classic 1.12 class trainer table (PanoplySuite_QuestData/Trainers/Classes.lua) as the list the spell plan reads. Hidden: the
+  -- Spells tab, the Overview's trainer row, the Trainer Helper and "spells to buy" read WoW Forever's own trainer list, which is
+  -- inside the bundled guide engine (GuideEngine/PanoplyGuide/QoL/ClassSpells.lua), through the engine's own functions
+  -- (Modules/SpecTrainer/Core.lua ST:ForeverList). The Classic table and the code that reads it are kept.
+  classicTrainerList = true,
+  -- The Spells tab's own advice about the trainer's spells: "(optional)", struck-through "skipped" spells and their reasons
+  -- (Modules/SpecTrainer/Specs.lua's optional and skip lists, read in SpecTrainer/Core.lua ST:Verdict). It was written for the
+  -- Classic 1.12 trainer list. Hidden: every spell the trainer has is shown plainly and counted.
+  spellAdvice = true,
+  -- The Pet tab's "Feed" menu: rows that looked like choices and did nothing (HunterPet/PetTab.lua). In its place: a plain line of
+  -- the foods the pet eats.
+  petFeedMenu = true,
+  -- The public talent builds whose research is not complete (a build of 50 or 30 points, or with points the guide's page did not
+  -- name: SpecTrainer/Data/ForeverBuilds.lua marks them). They were never offered; hidden means they are also not counted in the
+  -- Builds tab's "do not fit your talent tree" line, which was not the reason. Kept in the data file (ST.unfinishedBuilds lists them).
+  unfinishedBuilds = true,
+}
+function CP:IsHidden(key) return self.HIDDEN[key] == true end
+-- A game event of a part that can be hidden: its handler runs only while the part is not hidden (a hidden part does no work).
+function CP:OnPart(part, event, fn)
+  Panoply:On(event, function(...)
+    if CP.HIDDEN[part] == true then return end
+    return fn(...)
+  end)
+end
+-- the one line shown where the rotation helper was (How to play > What to press)
+CP.ROTATION_SOON = "Rotation help is being rebuilt for WoW Forever. Coming soon."
 
 CP.CLASSES = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
 CP.CLASS_NAME = { WARRIOR = "Warrior", PALADIN = "Paladin", HUNTER = "Hunter", ROGUE = "Rogue", PRIEST = "Priest", SHAMAN = "Shaman",
@@ -56,7 +100,7 @@ CP.TOPICS = {
   { key = "talents", label = "Talents", own = true, module = "SpecTrainer", tip = "Your plan's talent trees, the next point and the level-by-level list." },
   -- The builds shown everywhere they are needed: every suggested build of the class, on the shared build card
   { key = "builds", label = "Builds", own = true, module = "SpecTrainer", tip = "Every suggested talent build for your class, from public guides, by spec. Follow one or show it on the tree." },
-  { key = "spells", label = "Spells", own = true, module = "SpecTrainer", tip = "What to buy at each trainer visit, with its cost, and what your plan skips." },
+  { key = "spells", label = "Spells", own = true, module = "SpecTrainer", tip = "What your class trainer has for you at each visit, and what it costs." },
   { key = "howto", label = "How to play", short = "Play", tip = "Leveling, what to press, shots and spells, macros and group play." },
   { key = "gear", label = "Gear", own = true, tip = "What you wear, scored for your plan, and the next upgrades for every slot." },
   { key = "pet", label = "Pet", own = true, class = "HUNTER", module = "HunterPet", tip = "Your pet, its abilities, where to learn each rank, and the pet families." },
@@ -215,6 +259,7 @@ function CP:Blocks(classFile, topicKey, level, forever)
   local function take(list)
     for _, b in ipairs(list or {}) do
       local kind = b[1]
+      if b.part and self:IsHidden(b.part) then kind = nil end
       if kind == "h" then out[#out + 1] = { kind = "h", text = b[2] }
       elseif kind == "p" then out[#out + 1] = { kind = "p", text = b[2] }
       elseif kind == "f" or kind == "e" then

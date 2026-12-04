@@ -202,6 +202,101 @@ end
 Panoply:On("GET_ITEM_INFO_RECEIVED", function(_, id, ok) Icons:Arrived(id, ok) end)
 Panoply:On("ITEM_DATA_LOAD_RESULT", function(_, id, ok) Icons:Arrived(id, ok) end)
 
+-------------------------------------------------------------------------------
+-- The hover of an item icon (0.9.9.8.1, the standing rule: every item icon, here and in the Hub, shows the item's own tooltip
+-- when hovered; no icon without a working hover). ONE place draws it, and it is always the GAME's own tooltip for the item
+-- (GameTooltip:SetHyperlink, else SetItemByID): never stats of our own. A screen's own words about the item (how many you have,
+-- where it comes from) go under the game's lines.
+--   Icons:ShowItemTip(owner, item, opts)    item: an id, a link or "item:123". opts.anchor ("ANCHOR_RIGHT"), opts.name (shown by
+--                                           itself when the game cannot draw the item yet), opts.body (our own words, under the
+--                                           game's lines), opts.lines (more of our own lines: { "text", ... }).
+--                                           Returns true when the game drew the item, false when only the name could be shown.
+--   Icons:ShowSpellTip(owner, spell, opts)  the same for a spell id (a recipe that makes no item: an enchant)
+--   Icons:HideTip()
+--   Icons:Attach(tex, item, opts)           a bare texture has no hover of its own: this lays a small mouse area over it (made
+--                                           once, kept with the texture) that shows the item's tooltip. item == nil takes it away:
+--                                           call that wherever the texture is hidden, or the area would stay under the mouse.
+-- Nothing here touches a secure frame's attributes; a tooltip is drawn in a fight as out of one.
+-------------------------------------------------------------------------------
+local TIP_TITLE, TIP_BODY = { 0.95, 0.84, 0.55 }, { 0.9, 0.9, 0.88 }
+-- one of the game's own tooltip calls: true only when it ran AND drew something (a call can quietly draw nothing for a thing
+-- the game has not loaded; the next call, or the name, is used then)
+local function tipCall(GT, name, ...)
+  local f = GT[name]
+  if type(f) ~= "function" then return false end
+  if not pcall(f, GT, ...) then return false end
+  if GT.NumLines then return (pc(GT.NumLines, GT) or 0) > 0 end
+  return true
+end
+local function tipWords(GT, opts, drawn)
+  if drawn and (opts.body or opts.lines) and GT.AddLine then GT:AddLine(" ") end
+  if opts.body and opts.body ~= "" and GT.AddLine then GT:AddLine(opts.body, TIP_BODY[1], TIP_BODY[2], TIP_BODY[3], true) end
+  for _, l in ipairs(opts.lines or {}) do if GT.AddLine then GT:AddLine(l, TIP_BODY[1], TIP_BODY[2], TIP_BODY[3], true) end end
+end
+function Icons:ShowItemTip(owner, item, opts)
+  opts = opts or {}
+  local GT = _G.GameTooltip
+  if not (GT and owner) then return false end
+  local id = C.ItemIDFromLink(item)
+  local link = (type(item) == "string" and item:find("item:", 1, true)) and item or (id and ("item:" .. id)) or nil
+  if not link and not opts.name then return false end
+  GT:SetOwner(owner, opts.anchor or "ANCHOR_RIGHT")
+  local ok = (link and tipCall(GT, "SetHyperlink", link)) or (id and tipCall(GT, "SetItemByID", id)) or false
+  -- nothing the game can draw yet (an item it has not loaded): the name, and the item is asked for
+  if not ok then
+    GT:SetText(opts.name or (id and ("Item " .. id)) or "", TIP_TITLE[1], TIP_TITLE[2], TIP_TITLE[3], 1, true)
+    if id then self:Ask(id) end
+  end
+  tipWords(GT, opts, ok)
+  GT:Show()
+  self.tipOwner, self.tipItem, self.tipDrawn = owner, id or item, ok
+  return ok
+end
+function Icons:ShowSpellTip(owner, spell, opts)
+  opts = opts or {}
+  local GT = _G.GameTooltip
+  if not (GT and owner) then return false end
+  if not spell and not opts.name then return false end
+  GT:SetOwner(owner, opts.anchor or "ANCHOR_RIGHT")
+  local ok = spell and (tipCall(GT, "SetSpellByID", spell) or tipCall(GT, "SetHyperlink", "spell:" .. spell)
+    or tipCall(GT, "SetHyperlink", "enchant:" .. spell)) or false
+  if not ok then GT:SetText(opts.name or "", TIP_TITLE[1], TIP_TITLE[2], TIP_TITLE[3], 1, true) end
+  tipWords(GT, opts, ok)
+  GT:Show()
+  self.tipOwner, self.tipItem, self.tipDrawn = owner, nil, ok
+  return ok
+end
+function Icons:HideTip()
+  self.tipOwner, self.tipItem, self.tipDrawn = nil, nil, nil
+  if _G.GameTooltip then _G.GameTooltip:Hide() end
+end
+
+function Icons:Attach(tex, item, opts)
+  if not tex then return nil end
+  local h = tex.panoplyHover
+  if item == nil then
+    if h then h.panoplyItem = nil h:Hide() end
+    return h
+  end
+  if not h then
+    local parent = tex.GetParent and tex:GetParent()
+    if not (parent and _G.CreateFrame) then return nil end
+    h = CreateFrame("Frame", nil, parent)
+    h:SetAllPoints(tex)
+    h.panoplyLayoutSkip = true
+    if h.EnableMouse then h:EnableMouse(true) end
+    h:SetScript("OnEnter", function(self) if self.panoplyItem then Icons:ShowItemTip(self, self.panoplyItem, self.panoplyTipOpts) end end)
+    h:SetScript("OnLeave", function() Icons:HideTip() end)
+    tex.panoplyHover = h
+  end
+  -- (a pooled picture can be handed to another parent: its hover area goes with it)
+  local parent = tex.GetParent and tex:GetParent()
+  if parent and h.GetParent and h.SetParent and h:GetParent() ~= parent then h:SetParent(parent) h:SetAllPoints(tex) end
+  h.panoplyItem, h.panoplyTipOpts = item, opts
+  h:Show()
+  return h
+end
+
 function C.ItemIcon(item) return Icons:Item(item) end
 function C.SpellIcon(spell) return Icons:Spell(spell) end
 

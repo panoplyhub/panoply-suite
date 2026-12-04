@@ -461,9 +461,33 @@ local function myName()
   return type(me.name) == "string" and me.name or "", type(me.realm) == "string" and me.realm or ""
 end
 
+-- The spellings of this character's name, without spaces, dashes or apostrophes. On WoW Forever a name carries a surname
+-- ("Durgrim Greybeard"), and the game's UnitName hands it over as one value or as two (the first name, then the surname). The
+-- companion app has sent plans under the whole name and under the first name alone, so a plan may name the character either
+-- way: the name as the game gives it first, the first name and the surname together, and the first name alone. (0.9.9.8 knew
+-- only the first: a plan sent for "Durgrim Greybeard" was "for another character" on Durgrim and showed nowhere.)
+local function myNames()
+  local name = myName()
+  local list = { norm(name) }
+  local surname
+  if type(_G.UnitName) == "function" then
+    local ok, _, second = pcall(_G.UnitName, "player")
+    if ok then surname = C.Readable(second) end
+  end
+  if type(surname) == "string" and surname ~= "" then list[#list + 1] = norm(name .. surname) end
+  local first = name:match("^(%S+)%s+%S")
+  if first then list[#list + 1] = norm(first) end
+  return list
+end
+
 function Plans.ForMe(plan)
-  local name, realm = myName()
-  if norm(plan.character) == "" or norm(plan.character) ~= norm(name) then return false end
+  local _, realm = myName()
+  local who, mine = norm(plan.character), false
+  if who == "" then return false end
+  for _, n in ipairs(myNames()) do
+    if n ~= "" and n == who then mine = true break end
+  end
+  if not mine then return false end
   local want = norm(plan.realm)
   if want == "" or want == norm(realm) then return true end
   local f = _G.GetNormalizedRealmName

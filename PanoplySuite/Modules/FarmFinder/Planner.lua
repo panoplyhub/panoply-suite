@@ -127,16 +127,48 @@ function PL.NodeStops(row)
   return out, built and #built > 0 or false
 end
 
--- what to do at the stops, in the wording table's words: "Skin beasts level 21–25 here: Young Wetlands Crocolisk, ..." (a skinning area),
--- "Mine Copper Veins here." / "Gather Peacebloom here." (a node area)
-function PL.StopWords(row)
+-- What to do at the stops, in the wording table's words, by what the row really is (0.9.9.8.1 item 12: a Wool Cloth loop said
+-- "Gather the herbs here."). A line never names a kind of thing the row is not: a row whose kind is not known says "Farm <item> here."
+--   a skinning area   "Skin beasts level 21–25 here: Young Wetlands Crocolisk, ..."
+--   veins             "Mine Copper Veins here."
+--   herbs             "Gather Peacebloom here."     (a node of ours with no profession named: "Gather <node> here.", the node's own name)
+--   mobs, for cloth and other drops walked spot to spot (a public route or area)
+--                     "Kill Defias Looter, Defias Pillager here (level 14–16) for Wool Cloth."   with the mobs' names in our data
+--                     "Kill the humanoids along the loop for Wool Cloth."                        with none (cloth: humanoids; else "the mobs")
+--   fishing           "Fish here for <item>."        a chest   "Open the chests here for <item>."
+-- name: the item farmed (FF.ItemName); item: its number (to know cloth).
+PL.AT_STOP = {      -- (PL.STOP_WORDS, further down, is the "Farming stopped" words)
+  skin = "Skin beasts%s here%s", mine = "Mine %s here.", mineAny = "Mine the veins here.", gather = "Gather %s here.",
+  killNamed = "Kill %s here%s for %s.", killAny = "Kill the %s %s for %s.", fish = "Fish here for %s.", chest = "Open the chests here for %s.",
+  any = "Farm %s here.", humanoids = "humanoids", mobs = "mobs", item = "the item",
+  loop = "along the loop", path = "along the path", spots = "at the marked spots",
+}
+function PL.StopWords(row, name, item)
+  local W = PL.AT_STOP
+  local FI = FF.Items
+  local s = type(row.src) == "table" and row.src or nil
+  local typ = s and s.type or nil
+  local what = (type(name) == "string" and name ~= "" and name) or W.item
   local units = row.units and #row.units > 0 and table.concat(row.units, ", ") or nil
-  if row.loop == "skin" then
-    local lv = FF.Items and FF.Items.Span(row.level, row.maxLevel)
-    return ("Skin beasts%s here%s"):format(lv and (" level " .. lv) or "", units and (": " .. units .. ".") or ".")
+  local lv = FI and FI.Span(row.level, row.maxLevel)
+  if row.loop == "skin" or typ == "skin" then
+    return W.skin:format(lv and (" level " .. lv) or "", units and (": " .. units .. ".") or ".")
   end
-  if row.prof == "Mining" then return ("Mine %s here."):format(row.node and (row.node .. "s") or "the veins") end
-  return ("Gather %s here."):format(row.node or "the herbs")
+  if row.node then
+    if row.prof == "Mining" or (s and s.kind == "vein") then return W.mine:format(row.node .. "s") end
+    return W.gather:format(row.node)
+  end
+  if row.prof == "Mining" then return W.mineAny end
+  if typ == "mob" or typ == "drop" then
+    if units then return W.killNamed:format(units, lv and (" (level " .. lv .. ")") or "", what) end
+    local e = FI and item and FI.Get and FI.Get(item)
+    local who = (e and e.cat == "cloth") and W.humanoids or W.mobs
+    local way = (row.routeKind == "route" and ((s and s.closed) and W.loop or W.path)) or W.spots
+    return W.killAny:format(who, way, what)
+  end
+  if typ == "fishing" or row.kind == "fishing" then return W.fish:format(what) end
+  if typ == "chest" then return W.chest:format(what) end
+  return W.any:format(what)
 end
 
 local function engineSteps(item, row)
@@ -180,7 +212,7 @@ build.nodes = function(item, name, count, row)
   g.spots, g.spread, g.map, g.x, g.y = spots, true, row.map, spots[1].x, spots[1].y
   local title = row.routeKind and FF.Public and ("%s: %s"):format(row.where or "Farm", FF.Public.Label(row.src or row) or "")
     or ("%s loop"):format(row.where or row.label or "Farm")
-  return { { title = title, goals = { g }, note = PL.StopWords(row) } }
+  return { { title = title, goals = { g }, note = PL.StopWords(row, name, item) } }
 end
 
 build.fishing = function(item, name, count, row)

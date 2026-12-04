@@ -272,7 +272,11 @@ local function refresh(body)
   ui.list:Set(H.Find(H.query), function(r, it)
     -- (while it waits, the slot shows the game's "?" even when the game could already give the picture by id: the name and
     -- the picture change together, as chosen)
-    if it.pending then H.Ask(it.id) r.slot:Set(Panoply.Icons.UNKNOWN) else r.slot:Set(it.icon, it.quality, it.id) end
+    if it.pending then
+      H.Ask(it.id)
+      r.slot:Set(Panoply.Icons.UNKNOWN)
+      r.slot.panoplyItem = it.id   -- (the item is known by its id: its tooltip under the mouse as soon as the game has it)
+    else r.slot:Set(it.icon, it.quality, it.id) end
     Panel.Put(r.name, it.name)
     local c = nameColor(it)
     r.name:SetTextColor(c[1], c[2], c[3], 1)

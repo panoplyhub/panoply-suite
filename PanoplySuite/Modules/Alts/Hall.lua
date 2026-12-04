@@ -232,15 +232,22 @@ local function hotSpot(f)
   b.hl:SetVertexColor(Skin.colors.accent[1], Skin.colors.accent[2], Skin.colors.accent[3], Skin.ALPHA.rowHighlight)
   b.hl.panoplyLayoutSkip = true
   b.hl:Hide()
+  -- what an item is named by for its tooltip: its link as saved, else "item:<id>"
+  function b:SetItem(item)
+    if type(item) == "number" then self.link = "item:" .. item
+    elseif type(item) == "string" and item ~= "" then self.link = item:find("item:", 1, true) and item or (tonumber(item) and ("item:" .. item) or nil)
+    else self.link = nil end
+    return self
+  end
   b:SetScript("OnHide", function(self) self.hl:Hide() end)
   b:SetScript("OnEnter", function(self)
     if self.panoplyHover then self.hl:Show() end
     local GT = _G.GameTooltip
     if not GT then return end
+    -- (0.9.9.8.1, the hover rule) a row about an item: the GAME's own tooltip of the item, the row's own words under it
     if self.link then
-      GT:SetOwner(self, "ANCHOR_RIGHT")
-      local ok = GT.SetHyperlink and pcall(GT.SetHyperlink, GT, self.link)
-      if ok then GT:Show() return end
+      Panoply.Icons:ShowItemTip(self, self.link, { name = self.tip, body = self.tipBody })
+      return
     end
     if self.tip then
       GT:SetOwner(self, "ANCHOR_RIGHT")
@@ -308,6 +315,47 @@ function Canvas:Help(x, y, title, body)
 end
 
 -- a bag slot (the game's item icon, its quality border, the stack count)
+-- The kit's group of rows on this page's canvas (Kit.LIST, UI/KitParts.lua; 0.9.9.8.1: the same look as the Professions page's
+-- lists). A block's heading is the kit's section header; its rows sit on one card, a thin line between them. y runs down the page.
+function Canvas:Head(y, w, title)
+  local h = self:Get("SH", function(f) return Kit.SectionHeader(f, { size = 13 }) end)
+  h:SetTitle(title)
+  if h.SetHelp then h:SetHelp(nil) end
+  return h:Layout(2, -y, w - 4)
+end
+-- the card starts at y: returns the room above its first row
+function Canvas:CardBegin(y) self.cardTop, self.cardRows = y, 0 return Kit.LIST.padY end
+-- before each row of the card: the thin line over every row but the first; returns the room the line took
+function Canvas:CardRow(y, w)
+  self.cardRows = (self.cardRows or 0) + 1
+  if self.cardRows == 1 then return 0 end
+  local t = self:Get("listLine", function(f)
+    local tt = f:CreateTexture(nil, "BORDER")
+    Skin.Solid(tt, Skin.colors.hairline, 1)
+    tt:SetHeight(1)
+    tt.panoplyLayoutSkip, tt.panoplyKit = true, "ListLine"
+    return tt
+  end)
+  t:SetPoint("TOPLEFT", self.frame, "TOPLEFT", 2 + Kit.LIST.pad, -(y + 2))
+  t:SetWidth(max(1, w - 4 - 2 * Kit.LIST.pad))
+  return 5
+end
+-- the card ends under its last row at y: its fill is drawn under the rows; returns the room under it (to the next block)
+function Canvas:CardEnd(y, w)
+  local t = self:Get("listBack", function(f)
+    local tt = f:CreateTexture(nil, "BACKGROUND", nil, -8)
+    Skin.Round(tt, Skin.RADIUS.card, Skin.TEX.RFill)
+    tt.panoplyLayoutSkip, tt.panoplyKit = true, "ListBack"
+    return tt
+  end)
+  local c = Kit.Color("surface.1")
+  t:SetVertexColor(c[1], c[2], c[3], 1)
+  t:SetPoint("TOPLEFT", self.frame, "TOPLEFT", 2, -(self.cardTop or y))
+  t:SetSize(max(1, w - 4), max(1, y - (self.cardTop or y) + Kit.LIST.padY))
+  self.cardTop, self.cardRows = nil, nil
+  return Kit.LIST.padY + Kit.LIST.gap
+end
+
 local function newSlot(parent)
   local s = CreateFrame("Button", nil, parent)
   s:SetSize(H.SLOT, H.SLOT)
@@ -768,9 +816,9 @@ function H:DrawRoster(p, w, band)
         local gold = 0
         for _, e in ipairs(list) do gold = gold + e.money end
         local gwid = cv:Measure(11, "text.muted", H.Coins(gold, true), 100)
-        local _, _, gfs = cv:Word(inner - gwid, -y - 5, 11, "text.muted", H.Coins(gold, true), 100)
-        cv:Text(tx, -y - 4, inner - tx - gwid - SP.s, 12, "text.primary", H.RealmName(g.realm), { name = true })
-        y = y + H.GROUP_H
+        cv:Text(inner - gwid - H.CARD_PAD, -y - 5, gwid, 11, "text.muted", H.Coins(gold, true), { right = true })   -- (over the cards' gold)
+        local hh = cv:Text(tx, -y - 4, inner - tx - gwid - H.CARD_PAD - SP.s, 12, "text.primary", H.RealmName(g.realm), { name = true })
+        y = y + max(H.GROUP_H, 4 + hh + SP.s)   -- (room under the realm's line at any text size: the first card starts clear of it)
         for _, e in ipairs(list) do y = y + self:DrawRow(cv, e, y, inner, now, guess) end
       else
         for _, e in ipairs(list) do y = y + self:DrawRail(cv, e, y, inner, now, guess) end
@@ -786,69 +834,111 @@ function H:RestOf(e, now, guess)
   return Alts.RestedPercent(e.rec, now, guess and not e.me)
 end
 
--- the suite's selected-row look (Kit.List): a light gold wash under the row's words, so name, level, gold and zone stay readable
-local function selectedLook(t)
-  Skin.Solid(t, Skin.colors.highlight, 0.18)
-  t.panoplyRowSelected = true
+-- The character list's look (0.9.9.8.1 item 9f: restyled with the add-on's existing themes). Each character is a card, like
+-- the profession cards of the Professions page's list (Kit.Surface: a rounded fill one step lighter than the page, no border, the
+-- chosen one with an accent stripe down its left edge, here in the character's class colour). The pieces are the canvas's own
+-- (textures under the words): a Kit.Surface frame of its own would lie over the words the canvas draws.
+-- The chosen card keeps the suite's selected-row look (Kit.List: a light gold wash under the words, so name, level, gold and
+-- zone stay readable) and the hovered one the suite's hover tint, both with the card's rounded corners.
+H.CARD_PAD, H.CARD_GAP = 8, 4
+local function cardFill(cv, x, y, w, h)
+  local t = cv:Get("cardFill", function(f)
+    local tt = f:CreateTexture(nil, "BACKGROUND", nil, -1)
+    Skin.Round(tt, Skin.RADIUS.card, Skin.TEX.RFill)
+    tt.panoplyLayoutSkip, tt.panoplyCard = true, true
+    return tt
+  end)
+  t:SetPoint("TOPLEFT", cv.frame, "TOPLEFT", x, y)
+  t:SetSize(w, h)
+  local c = Kit.Color("surface.1")
+  t:SetVertexColor(c[1], c[2], c[3], 1)
+  return t
+end
+local function selectedLook(cv, x, y, w, h, accent)
+  local t = cv:Get("cardChosen", function(f)
+    local tt = f:CreateTexture(nil, "BACKGROUND", nil, 0)
+    Skin.Round(tt, Skin.RADIUS.card, Skin.TEX.RFill)
+    tt.panoplyLayoutSkip, tt.panoplyRowSelected = true, true
+    return tt
+  end)
+  t:SetPoint("TOPLEFT", cv.frame, "TOPLEFT", x, y)
+  t:SetSize(w, h)
+  t:SetVertexColor(Skin.colors.highlight[1], Skin.colors.highlight[2], Skin.colors.highlight[3], 0.18)
+  -- the card's accent stripe (Kit.Surface:SetAccent: 2 px down the left edge, inside the rounded corners)
+  local s = cv:Tex(x, y - Skin.RADIUS.card, 2, max(2, h - 2 * Skin.RADIUS.card), "BORDER")
+  Skin.Solid(s, accent or Kit.Accent("muster"), 1)
+  s.panoplyStripe = true
+  t.panoplyStripeTex = s
+  return t
 end
 
 function H:DrawRow(cv, e, y, w, now, guess)
   local sel = self.cur and self:Key(self.cur) == self:Key(e)
-  local row = cv:Hot(0, -y, w, H.ROW_H - 2, function(_, btn) H:Select(e.realm, e.name) end, e.name, nil, true)
+  local pad = H.CARD_PAD
+  local row = cv:Hot(0, -y, w, H.ROW_H, function(_, btn) H:Select(e.realm, e.name) end, e.name, nil, true)
   row.entry = e
   self.rows[#self.rows + 1] = row
+  local cc = Alts.ClassColor(e.classFile)
+  local card = cardFill(cv, 0, -y, w, H.ROW_H)
+  row.card = card
   local bg
   if sel then
-    bg = cv:Tex(0, -y, w, H.ROW_H - 2, "BACKGROUND")
-    selectedLook(bg)
+    bg = selectedLook(cv, 0, -y, w, H.ROW_H, cc)
     row.panoplySelected = true
   end
-  local cc = Alts.ClassColor(e.classFile)
-  local ct = cv:Tex(6, -y - 4, 20, 20)
+  -- (the hover tint takes the card's corners too)
+  if row.hl.SetCorner then row.hl:SetCorner(Skin.RADIUS.card) end
+  local ct = cv:Tex(pad, -y - pad, 24, 24)
   crest(ct, e.classFile)
-  local x = 32
-  local moreX = w - 20
-  local more = cv:More(moreX, -y - 2, 18, function() return H:MenuItems(e) end, "Forget this character, Set profile.")
+  row.crest = ct
+  local x = pad + 24 + SP.s
+  -- line 1: the name in its class colour and the level; at the right the alert dot, "Playing" and the row's menu
+  local moreX = w - pad - 18
+  local more = cv:More(moreX, -y - pad + 2, 18, function() return H:MenuItems(e) end, "Forget this character, Set profile.")
   row.more = more
-  local gold = H.Coins(e.money, true)
-  local gw = cv:Measure(11, "text.primary", gold, 110)
-  local _, gh = cv:Word(moreX - SP.xs - gw, -y - 5, 11, "text.primary", gold, 110)
-  local alerts = self:Alerts(e)
-  local dotW = 0
-  if #alerts > 0 then
-    local d = cv:Tex(moreX - SP.xs - gw - SP.s - 8, -y - 7, 8, 8)
-    Kit.Icon(d, "icon.alert", { size = 8 })
-    d.panoplyAlertDot = true
-    row.dot = d
-    dotW = 8 + SP.s
-  end
-  local lv = e.level and tostring(e.level) or "?"
-  local nameRoom = moreX - SP.xs - gw - SP.s - dotW - x
-  local lvw = cv:Measure(11, "text.muted", lv, 40)
-  local nw, nh, nfs = cv:Word(x, -y - 3, 13, cc, e.name, max(20, nameRoom - lvw - SP.s), { name = true })
-  row.nameText = nfs
-  local _, lh = cv:Word(x + nw + SP.xs, -y - 5, 11, "text.muted", lv, 40)
-  -- line 2 (under everything on line 1, at any text size): zone, or "Playing"
-  local l2 = max(3 + nh, 5 + gh, 5 + lh) + 2
-  local zx = x
-  local zoneRoom = w - 4 - x
+  local rightX = moreX - SP.xs
   local chipH = 0
   if e.me then
     local chip, cw2, ch2 = cv:Chip(0, 0, "state.good", "Playing")
-    chip:ClearAllPoints(); chip:SetPoint("TOPLEFT", cv.frame, "TOPLEFT", w - 4 - cw2, -y - l2)
+    chip:ClearAllPoints(); chip:SetPoint("TOPLEFT", cv.frame, "TOPLEFT", rightX - cw2, -y - pad + 1)
     row.playing = chip
-    zoneRoom = zoneRoom - cw2 - SP.s
+    rightX = rightX - cw2 - SP.s
     chipH = ch2 or 0
   end
+  local alerts = self:Alerts(e)
+  if #alerts > 0 then
+    local d = cv:Tex(rightX - 8, -y - pad - 4, 8, 8)
+    Kit.Icon(d, "icon.alert", { size = 8 })
+    d.panoplyAlertDot = true
+    row.dot = d
+    rightX = rightX - 8 - SP.s
+  end
+  local lv = e.level and tostring(e.level) or "?"
+  local nameRoom = rightX - x
+  local lvw = cv:Measure(11, "text.muted", lv, 40)
+  local nw, nh, nfs = cv:Word(x, -y - pad + 1, 13, cc, e.name, max(20, nameRoom - lvw - SP.s), { name = true })
+  row.nameText = nfs
+  local _, lh = cv:Word(x + nw + SP.xs, -y - pad - 1, 11, "text.muted", lv, 40)
+  -- line 2 (under everything on line 1, at any text size): where it is, and its gold at the right
+  local l2 = pad + max(nh - 1, 1 + lh, chipH - 1, 16) + 2   -- (16: the row menu's button, 18 tall from 2 above the padding)
+  local gold = H.Coins(e.money, true)
+  local gw = cv:Measure(11, "text.primary", gold, 110)
+  local gh = cv:Text(w - pad - gw, -y - l2, gw, 11, "text.primary", gold, { right = true })   -- (flush with the card's right padding)
   local zone = e.stub and "Saved bags only" or ((e.rec.zone and e.rec.zone ~= "") and e.rec.zone or "Unknown place")
-  local zh = cv:Text(zx, -y - l2, zoneRoom, 11, "text.muted", zone)
-  local rh = max(H.ROW_H, l2 + max(zh, chipH) + 9)
-  row:SetHeight(rh - 2)
-  if bg then bg:SetHeight(rh - 2) end
-  -- the rested bar
+  local zh = cv:Text(x, -y - l2, w - pad - gw - SP.s - x, 11, "text.muted", zone)
+  -- line 3: the rested bar, then the card's own padding
+  local barY = max(l2 + max(zh, gh), pad + 24) + SP.xs
+  local rh = max(H.ROW_H, barY + 6 + pad)
+  row:SetHeight(rh)
+  card:SetHeight(rh)
+  if bg then
+    bg:SetHeight(rh)
+    bg.panoplyStripeTex:SetHeight(max(2, rh - 2 * Skin.RADIUS.card))
+  end
   local pct, guessed = self:RestOf(e, now, guess)
-  local bar = cv:Bar(x, -y - rh + 6, w - 4 - x, 3, cc, (pct or 0) / Alts.RestCap(e.rec), nil)
+  local bar = cv:Bar(x, -y - barY, w - pad - x, 3, cc, (pct or 0) / Alts.RestCap(e.rec), nil)
   bar:SetAlpha(guessed and 0.6 or 1)
+  row.bar = bar
   local restWords = (pct and pct >= 1) and ("Rested " .. (guessed and "~" or "") .. floor(pct + 0.5) .. "%") or "Not rested"
   row.rest, row.restGuessed = restWords, guessed
   local bits = {}
@@ -857,27 +947,39 @@ function H:DrawRow(cv, e, y, w, now, guess)
   if rec.race or rec.class then bits[#bits + 1] = ((rec.race or "") .. " " .. (rec.class or "")):gsub("^%s+", "") end
   bits[#bits + 1] = H.RealmName(e.realm)
   row.tipBody = table.concat(bits, ", ") .. ". " .. restWords .. (guessed and " (estimated)." or ".")
-  return rh
+  return rh + H.CARD_GAP
 end
 
 function H:DrawRail(cv, e, y, w, now, guess)
-  local rh = H.RAIL_H
   local sel = self.cur and self:Key(self.cur) == self:Key(e)
-  local row = cv:Hot(0, -y, w, rh - 2, function() H:Select(e.realm, e.name) end, e.name, nil, true)
+  local cc = Alts.ClassColor(e.classFile)
+  local row = cv:Hot(0, -y, w, H.RAIL_H, function() H:Select(e.realm, e.name) end, e.name, nil, true)
   row.entry = e
   self.rows[#self.rows + 1] = row
+  local card = cardFill(cv, 0, -y, w, H.RAIL_H)
+  row.card = card
+  local bg
   if sel then
-    selectedLook(cv:Tex(0, -y, w, rh - 2, "BACKGROUND"))
+    bg = selectedLook(cv, 0, -y, w, H.RAIL_H, cc)
     row.panoplySelected = true
   end
-  local ct = cv:Tex(floor((w - 26) / 2), -y - 3, 26, 26)
+  if row.hl.SetCorner then row.hl:SetCorner(Skin.RADIUS.card) end
+  local ct = cv:Tex(floor((w - 26) / 2), -y - 5, 26, 26)
   crest(ct, e.classFile)
+  row.crest = ct
   local lv = e.level and tostring(e.level) or "?"
   local lw = cv:Measure(10, "text.primary", lv, w)
-  cv:Word(floor((w - lw) / 2), -y - 31, 10, e.me and Kit.Color("state.good") or "text.primary", lv, w, { name = true })
+  local _, lh = cv:Word(floor((w - lw) / 2), -y - 33, 10, e.me and Kit.Color("state.good") or "text.primary", lv, w, { name = true })
+  local rh = max(H.RAIL_H, 33 + (lh or 0) + 4)
+  row:SetHeight(rh)
+  card:SetHeight(rh)
+  if bg then
+    bg:SetHeight(rh)
+    bg.panoplyStripeTex:SetHeight(max(2, rh - 2 * Skin.RADIUS.card))
+  end
   local alerts = self:Alerts(e)
   if #alerts > 0 then
-    local d = cv:Tex(w - 10, -y - 2, 8, 8)
+    local d = cv:Tex(w - 11, -y - 3, 8, 8)
     Kit.Icon(d, "icon.alert", { size = 8 })
     d.panoplyAlertDot = true
     row.dot = d
@@ -886,7 +988,7 @@ function H:DrawRail(cv, e, y, w, now, guess)
   local restWords = (pct and pct >= 1) and ("Rested " .. (guessed and "~" or "") .. floor(pct + 0.5) .. "%") or "Not rested"
   row.rest = restWords
   row.tipBody = ("Level %s%s. %s%s"):format(lv, e.me and ", playing now" or "", restWords, #alerts > 0 and (". " .. #alerts .. " " .. plural(#alerts, "alert")) or "")
-  return rh
+  return rh + H.CARD_GAP
 end
 
 -------------------------------------------------------------------------------
@@ -902,6 +1004,7 @@ function H:DrawDetail(p, w, band)
   for _, k in ipairs({ "askText", "yesBtn", "noBtn", "emptyText", "noneText", "foundHead", "craftHead", "backBtn", "restText", "whereText",
     "legacyBtn", "historyBtn", "detailName", "detailMore" }) do p[k] = nil end
   p.resultRows, p.craftRows, p.alertRows, p.letterRows, p.listingRows, p.profRows = {}, {}, {}, {}, {}, {}
+  p.unsoldRows, p.craftHots = {}, {}
   if self.view == "results" and #self.search >= Alts.SEARCH_MIN then return self:DrawResults(p, cv, w, band) end
   if self.view == "alerts" then return self:DrawAlertList(p, cv, w) end
   if self.view == "chart" then return self:DrawChart(p, cv, w) end
@@ -1021,10 +1124,15 @@ function H:DrawOverview(p, cv, e, y0, w)
   local rec = e.rec or {}
   local y = y0
   local now = Alts.Now()
+  -- Each block is the kit's group of rows: a section header, then its rows on one card with a thin line between them (the same
+  -- look as the Professions page's lists). ix / iw: where a row starts inside a card, and how wide it is.
+  local ix, iw = 2 + Kit.LIST.pad, w - 4 - 2 * Kit.LIST.pad
   local function head(words)
-    local h = cv:Text(2, -y, w - 4, 12, "text.primary", words, { name = true })
-    y = y + h + SP.xs
+    y = y + cv:Head(y, w, words) + SP.xs
+    y = y + cv:CardBegin(y)
   end
+  local function row() y = y + cv:CardRow(y, w) end
+  local function done() y = y + cv:CardEnd(y, w) end
   -- professions as small skill bars
   local profs = {}
   for _, q in ipairs(rec.profs and rec.profs.prim or {}) do profs[#profs + 1] = q end
@@ -1032,49 +1140,53 @@ function H:DrawOverview(p, cv, e, y0, w)
   p.profRows = {}
   if #profs > 0 then
     head("Professions")
-    local lw = min(150, floor(w * 0.35))
+    local lw = min(150, floor(iw * 0.35))
     for _, q in ipairs(profs) do
+      row()
       local nm, rk, mx = q[1] or "?", q[2] or 0, q[3] or 0
-      local th = cv:Text(4, -y, lw, 11, "text.primary", nm)
+      local th = cv:Text(ix, -y, lw, 11, "text.primary", nm)
       local nums = ("%d / %d"):format(rk, mx)
       local nw = cv:Measure(11, "text.muted", nums, 90)
-      local bw = max(30, w - 8 - lw - SP.s - nw - SP.s)
-      cv:Bar(4 + lw + SP.s, -y - 4, bw, 6, Kit.Accent("professions"), rk, mx > 0 and mx or 1)
-      cv:Word(w - 4 - nw, -y, 11, "text.muted", nums, 90)
+      local bw = max(30, iw - lw - SP.s - nw - SP.s)
+      cv:Bar(ix + lw + SP.s, -y - 4, bw, 6, Kit.Accent("professions"), rk, mx > 0 and mx or 1)
+      cv:Word(ix + iw - nw, -y, 11, "text.muted", nums, 90)
       local open = e.me and Panoply.ProfUI and Panoply.ProfUI.Show and Panoply.Catalog and Panoply.Catalog.professions
-      local hot = cv:Hot(2, -y, w - 4, 16, open and function() note("professions") Panoply.ProfUI:Show(nm) end or nil,
+      local hot = cv:Hot(ix - 2, -y, iw + 4, 16, open and function() note("professions") Panoply.ProfUI:Show(nm) end or nil,
         nm, open and ("%s %d of %d. Click for the Professions page."):format(nm, rk, mx) or ("%s %d of %d."):format(nm, rk, mx), open and true or nil)
       hot.profName = nm
       hot:SetHeight(max(16, th))
       p.profRows[#p.profRows + 1] = hot
       y = y + max(16, th) + 2
     end
-    y = y + SP.s
+    done()
   end
   -- cooldowns with the time left (as when it was last played)
   local cds = type(rec.cds) == "table" and rec.cds or {}
   if #cds > 0 then
     head("Cooldowns")
     for _, cd in ipairs(cds) do
+      row()
       local left = (tonumber(cd.ready) or 0) - now
       local when = left <= 0 and "Ready" or ("Ready in " .. Alts.Duration(left))
       local ww = cv:Measure(11, left <= 0 and Kit.Color("state.good") or "text.muted", when, 140)
-      local th = cv:Text(4, -y, w - 8 - ww - SP.s, 11, "text.primary", (cd.name or "?") .. (cd.prof and (" (" .. cd.prof .. ")") or ""))
-      cv:Word(w - 4 - ww, -y, 11, left <= 0 and Kit.Color("state.good") or "text.muted", when, 140)
+      local th = cv:Text(ix, -y, iw - ww - SP.s, 11, "text.primary", (cd.name or "?") .. (cd.prof and (" (" .. cd.prof .. ")") or ""))
+      cv:Word(ix + iw - ww, -y, 11, left <= 0 and Kit.Color("state.good") or "text.muted", when, 140)
       y = y + max(15, th) + 1
     end
-    y = y + SP.s
+    done()
   end
   -- WoW Forever: trade camp and Legacy
   if C.IsForever() then
     local camp = type(rec.camp) == "table" and rec.camp
     if camp and (camp.favor or camp.rep) then
       head("Trade camp")
+      row()
       local bits = {}
       if camp.favor then bits[#bits + 1] = ("Merchant's Favor %d"):format(camp.favor) end
       if camp.rep then bits[#bits + 1] = camp.rep .. ((camp.repMax and camp.repMax > 0) and (" %d / %d"):format(camp.repValue or 0, camp.repMax) or "") end
-      local h = cv:Text(4, -y, w - 8, 11, "text.muted", table.concat(bits, " · "))
-      y = y + h + SP.m
+      local h = cv:Text(ix, -y, iw, 11, "text.muted", table.concat(bits, " · "))
+      y = y + h + 2
+      done()
     end
     local L = Panoply.Legacy
     if L and L.Open then
@@ -1085,17 +1197,19 @@ function H:DrawOverview(p, cv, e, y0, w)
         if okE and type(rows) == "table" then earned = rows end
       end
       head("Legacy")
+      row()
       local names = {}
       for i = 1, min(#earned, H.LEGACY_NAMES) do names[i] = earned[i].label end
       local line = #earned == 0 and H.WORDS.noLegacy
         or (("%d %s earned: "):format(#earned, plural(#earned, "challenge")) .. table.concat(names, ", ") .. (#earned > H.LEGACY_NAMES and (", and " .. (#earned - H.LEGACY_NAMES) .. " more") or ""))
-      local lh = cv:Text(4, -y, w - 8, 11, "text.muted", line)
+      local lh = cv:Text(ix, -y, iw, 11, "text.muted", line)
       p.legacyLine = line
       y = y + lh + SP.s
-      local b, bw, bh = cv:Button(4, -y, "Legacy challenges", function() note("legacy") L:Open("challenges") end, "Legacy challenges",
-        "The account's Legacy challenges, on the Legacy page.", 120, w - 8)
+      local b, bw, bh = cv:Button(ix, -y, "Legacy challenges", function() note("legacy") L:Open("challenges") end, "Legacy challenges",
+        "The account's Legacy challenges, on the Legacy page.", 120, iw)
       p.legacyBtn = b
-      y = y + bh + SP.m
+      y = y + bh + 2
+      done()
     end
   end
   -- item level of what it wears
@@ -1108,21 +1222,26 @@ function H:DrawOverview(p, cv, e, y0, w)
   p.alertRows = {}
   if #alerts > 0 then
     head("Alerts")
-    y = y + self:AlertRows(p, cv, alerts, y, w, false)
+    y = y + self:AlertRows(p, cv, alerts, y, w, false, true)
+    done()
   end
   if y == y0 then y = y + emptyLine(cv, y, w, "Nothing saved yet for this character.") end
   return y - y0
 end
 
--- rows of alerts: each opens the character and tab it is about (Core/Alerts.lua's opener)
-function H:AlertRows(p, cv, alerts, y0, w, withName)
+-- rows of alerts: each opens the character and tab it is about (Core/Alerts.lua's opener). card = true: the rows are the rows of
+-- a card the caller opened (Canvas:CardBegin): inset, a thin line between them.
+function H:AlertRows(p, cv, alerts, y0, w, withName, card)
   local y = y0
+  local x0 = card and (2 + Kit.LIST.pad) or 4
+  local w0 = card and (w - 4 - 2 * Kit.LIST.pad) or (w - 8)
   p.alertRows = p.alertRows or {}
   for _, a in ipairs(alerts) do
-    local d = cv:Tex(4, -y - 4, 8, 8)
+    if card then y = y + cv:CardRow(y, w) end
+    local d = cv:Tex(x0, -y - 4, 8, 8)
     Kit.Icon(d, "icon.alert", { size = 8 })
-    local h = cv:Text(4 + 8 + SP.s, -y, w - 12 - 8 - SP.s, 11, a.severity == "act" and "text.primary" or "text.muted", a.text or "?")
-    local hot = cv:Hot(2, -y, w - 4, max(15, h), function()
+    local h = cv:Text(x0 + 8 + SP.s, -y, w0 - 8 - SP.s, 11, a.severity == "act" and "text.primary" or "text.muted", a.text or "?")
+    local hot = cv:Hot(x0 - 2, -y, w0 + 4, max(15, h), function()
       note("alert")
       if Panoply.Alerts and Panoply.Alerts.Open then Panoply.Alerts:Open(a) end
     end, a.text, a.detail, true)
@@ -1130,7 +1249,7 @@ function H:AlertRows(p, cv, alerts, y0, w, withName)
     p.alertRows[#p.alertRows + 1] = hot
     y = y + max(15, h) + 2
   end
-  return y - y0 + SP.s
+  return y - y0 + (card and 0 or SP.s)
 end
 
 -- one container as a block: its name and type, free slots, the slots as squares (dimmed when they do not match a search)
@@ -1245,14 +1364,18 @@ function H:DrawMail(p, cv, e, y0, w)
   if letters then
     if #letters == 0 then return y - y0 + emptyLine(cv, y, w, H.WORDS.noMail) end
     local warnDays = Panoply.Alerts and Panoply.Alerts.MailDays and Panoply.Alerts.MailDays() or 3
+    -- the letters are one card, a thin line between them (the kit's group of rows: Canvas:CardBegin / CardRow / CardEnd)
+    local ix, iw = 2 + Kit.LIST.pad, w - 4 - 2 * Kit.LIST.pad
+    y = y + cv:CardBegin(y)
     for _, l in ipairs(letters) do
+      y = y + cv:CardRow(y, w)
       local rowY = y
-      local icon = cv:Tex(4, -y, 20, 20)
+      local icon = cv:Tex(ix, -y, 20, 20)
       local first = type(l.items) == "table" and l.items[1]
       if first then Panoply.Icons:Apply(icon, first) else Panoply.Icons:Release(icon) Kit.Icon(icon, "icon.mail", { size = 20 }) end
-      local x = 4 + 20 + SP.s
+      local x = ix + 20 + SP.s
       -- the right end: days left, COD, money
-      local rx = w - 4
+      local rx = ix + iw
       local days = l.expires and (l.expires - now) / 86400 or nil
       if days then
         -- A letter whose time is up (an alt not played for days) went back or was deleted: muted, not "< 1 day" in red
@@ -1277,25 +1400,32 @@ function H:DrawMail(p, cv, e, y0, w)
         rx = rx - SP.s
       end
       local h1 = cv:Text(x, -y, rx - x, 12, "text.primary", l.from or "?", { name = true })
-      local h2 = cv:Text(x, -y - h1, w - 4 - x, 11, "text.muted", l.subject or "")
+      local h2 = cv:Text(x, -y - h1, ix + iw - x, 11, "text.muted", l.subject or "")
       y = y + max(20, h1 + h2)
-      -- attachments as icons
+      -- the letter's own area: its words, and for a letter with an item the tooltip of the item its picture shows
+      local hot = cv:Hot(ix - 2, -rowY, iw + 4, y - rowY, nil, l.subject or "Letter", ("From %s."):format(l.from or "?"))
+      hot.letter = l
+      if first then hot:SetItem(first) end
+      p.letterRows[#p.letterRows + 1] = hot
+      -- attachments as icons, each with the item's own tooltip under the mouse
       local items = type(l.items) == "table" and l.items or {}
+      hot.attachments = {}
       if #items > 1 then
         y = y + 2
-        local per = max(1, floor((w - x) / 18))
+        local per = max(1, floor((ix + iw - x) / 18))
         for i, id in ipairs(items) do
           local r, k = floor((i - 1) / per), (i - 1) % per
           local t = cv:Tex(x + k * 18, -y - r * 18, 16, 16)
           Panoply.Icons:Apply(t, id)
+          local ah = cv:Hot(x + k * 18, -y - r * 18, 16, 16, nil, (Alts:ItemName(id)) or ("Item " .. tostring(id)))
+          ah:SetItem(id)
+          hot.attachments[i] = ah
         end
         y = y + ceil(#items / per) * 18
       end
-      local hot = cv:Hot(2, -rowY, w - 4, y - rowY, nil, l.subject or "Letter", ("From %s."):format(l.from or "?"))
-      hot.letter = l
-      p.letterRows[#p.letterRows + 1] = hot
-      y = y + SP.s
+      y = y + 3
     end
+    y = y + cv:CardEnd(y, w)
     if (m.total or 0) > (m.n or 0) then
       local h = cv:Text(4, -y, w - 8, 11, "text.muted", ("Only %d of %d letters were showing."):format(m.n or 0, m.total))
       y = y + h + SP.s
@@ -1392,7 +1522,9 @@ function H:DrawGear(p, cv, e, y0, w, band)
   if rec.ilvl then bits[#bits + 1] = ("Item level %d"):format(rec.ilvl) end
   if mine and grid then
     if grid.now and grid.now > 0 then bits[#bits + 1] = ("Upgrades for %d %s on At your level: click a slot"):format(grid.now, plural(grid.now, "slot")) end
-    if grid.weighedFor then bits[#bits + 1] = "Weighed for " .. grid.weighedFor end
+    if grid.weighedFor then bits[#bits + 1] = grid.weighedFor end   -- (the engine's line already begins "Weighed for")
+    -- 0.9.9.8.1: where the numbers come from (the gear engine's line), or its words when it has no weights
+    if grid.best and (grid.best.weightsLine or grid.best.weightsOff) then bits[#bits + 1] = grid.best.weightsLine or grid.best.weightsOff end
   end
   if #bits > 0 then
     local h = cv:Text(4, -y, w - 8, 11, "text.muted", table.concat(bits, " · "), { wrap = true })
@@ -1413,21 +1545,25 @@ function H:DrawProfs(p, cv, e, y0, w)
   for _, q in ipairs(rec.profs and rec.profs.sec or {}) do profs[#profs + 1] = q end
   if #profs == 0 then return emptyLine(cv, y, w, "No professions.") end
   local recipes = type(rec.recipes) == "table" and rec.recipes or {}
+  -- each profession is a card of its own (the kit's group of rows: Canvas:CardBegin / CardEnd)
+  local ix, iw = 2 + Kit.LIST.pad, w - 4 - 2 * Kit.LIST.pad
   for _, q in ipairs(profs) do
+    y = y + cv:CardBegin(y)
     local nm, rk, mx = q[1] or "?", q[2] or 0, q[3] or 0
-    local nw, nh = cv:Word(4, -y, 13, "text.primary", nm, floor(w * 0.5), { name = true })
-    local _, rh = cv:Word(4 + nw + SP.s, -y - 2, 11, "text.muted", H.RankName(mx), 120)
+    local nw, nh = cv:Word(ix, -y, 13, "text.primary", nm, floor(iw * 0.5), { name = true })
+    local _, rh = cv:Word(ix + nw + SP.s, -y - 2, 11, "text.muted", H.RankName(mx), 120)
     local nums = ("%d / %d"):format(rk, mx)
     local numW = cv:Measure(11, "text.muted", nums, 90)
-    local _, mh = cv:Word(w - 4 - numW, -y - 2, 11, "text.muted", nums, 90)
+    local _, mh = cv:Word(ix + iw - numW, -y - 2, 11, "text.muted", nums, 90)
     y = y + max(nh, rh + 2, mh + 2) + 2
-    cv:Bar(4, -y, w - 8, 6, Kit.Accent("professions"), rk, mx > 0 and mx or 1)
+    cv:Bar(ix, -y, iw, 6, Kit.Accent("professions"), rk, mx > 0 and mx or 1)
     y = y + 6 + SP.xs
     local list = recipes[nm]
     local words = type(list) == "table" and ("%d %s known"):format(#list, plural(#list, "recipe"))
       or "Recipes not saved yet: open the profession window once with it."
-    local h = cv:Text(4, -y, w - 8, 11, "text.muted", words)
-    y = y + h + SP.m
+    local h = cv:Text(ix, -y, iw, 11, "text.muted", words)
+    y = y + h + 2
+    y = y + cv:CardEnd(y, w)
   end
   return y - y0
 end
@@ -1437,6 +1573,7 @@ function H:DrawAuctions(p, cv, e, y0, w)
   local y = y0
   local list = Alts:Listings(e)
   local now = Alts.Now()
+  local ix, iw = 2 + Kit.LIST.pad, w - 4 - 2 * Kit.LIST.pad      -- inside a card
   p.listingRows = {}
   local hist = Panoply.Auctions and Panoply.Auctions.View and Panoply.Catalog and Panoply.Catalog.auctions
   if hist then
@@ -1447,25 +1584,30 @@ function H:DrawAuctions(p, cv, e, y0, w)
   end
   if #list == 0 then y = y + emptyLine(cv, y, w, H.WORDS.noAuctions)
   else
+    -- the listings are one card, a thin line between them (the kit's group of rows)
+    y = y + cv:Head(y, w, "Listed now") + SP.xs
+    y = y + cv:CardBegin(y)
     for _, l in ipairs(list) do
-      local icon = cv:Tex(4, -y, 18, 18)
+      y = y + cv:CardRow(y, w)
+      local icon = cv:Tex(ix, -y, 18, 18)
       Panoply.Icons:Apply(icon, l.id)
       local left = (l.ends or 0) - now
       local when = (l.hours or 0) == 0 and "" or (left > 0 and (Alts.Duration(left) .. " left") or "Ended")
       local ww = when ~= "" and cv:Measure(11, "text.muted", when, 110) or 0
       local price = (l.buyout or 0) > 0 and H.Coins(l.buyout, true) or ((l.bid or 0) > 0 and ("bid " .. H.Coins(l.bid, true)) or "")
       local pw = price ~= "" and cv:Measure(11, "text.primary", price, 130) or 0
-      local rx = w - 4
+      local rx = ix + iw
       if ww > 0 then rx = rx - ww cv:Word(rx, -y, 11, "text.muted", when, 110) rx = rx - SP.s end
       if pw > 0 then rx = rx - pw cv:Word(rx, -y, 11, "text.primary", price, 130) rx = rx - SP.s end
       local nm = l.name or (Alts:ItemName(l.id)) or ("Item " .. tostring(l.id))
-      cv:Text(4 + 18 + SP.s, -y, rx - (4 + 18 + SP.s), 12, "text.primary", nm .. (((l.stack or 1) > 1) and (" x" .. l.stack) or ""))
-      local hot = cv:Hot(2, -y, w - 4, 18, nil, nm, ("Listed %s."):format(Alts.Ago(l.t, now)))
+      cv:Text(ix + 18 + SP.s, -y, rx - (ix + 18 + SP.s), 12, "text.primary", nm .. (((l.stack or 1) > 1) and (" x" .. l.stack) or ""))
+      local hot = cv:Hot(ix - 2, -y, iw + 4, 18, nil, nm, ("Listed %s."):format(Alts.Ago(l.t, now)))
       hot.listing = l
+      hot:SetItem(l.link or l.id)
       p.listingRows[#p.listingRows + 1] = hot
       y = y + 18 + 2
     end
-    y = y + SP.s
+    y = y + cv:CardEnd(y, w)
   end
   -- did not sell: the auction house's letters waiting in the mail (as of the last mailbox visit)
   local m = e.rec and e.rec.mail
@@ -1474,15 +1616,20 @@ function H:DrawAuctions(p, cv, e, y0, w)
     if l.ah == "expired" then for _, id in ipairs(l.items or {}) do back[#back + 1] = id end end
   end
   if #back > 0 then
-    local h = cv:Text(2, -y, w - 4, 12, "text.primary", "Did not sell, waiting in the mail", { name = true })
-    y = y + h + SP.xs
+    y = y + cv:Head(y, w, "Did not sell, waiting in the mail") + SP.xs
+    y = y + cv:CardBegin(y)
     for _, id in ipairs(back) do
-      local icon = cv:Tex(4, -y, 16, 16)
+      y = y + cv:CardRow(y, w)
+      local icon = cv:Tex(ix, -y, 16, 16)
       Panoply.Icons:Apply(icon, id)
-      cv:Text(4 + 16 + SP.s, -y, w - 8 - 16 - SP.s, 11, "text.primary", (Alts:ItemName(id)) or ("Item " .. id))
+      local bn = (Alts:ItemName(id)) or ("Item " .. id)
+      cv:Text(ix + 16 + SP.s, -y, iw - 16 - SP.s, 11, "text.primary", bn)
+      local bh = cv:Hot(ix - 2, -y, iw + 4, 16, nil, bn, "Did not sell. It waits in the mail.")
+      bh:SetItem(id)
+      p.unsoldRows[#p.unsoldRows + 1] = bh
       y = y + 18
     end
-    y = y + SP.s
+    y = y + cv:CardEnd(y, w)
   end
   return y - y0
 end
@@ -1501,19 +1648,24 @@ function H:DrawLockouts(p, cv, e, y0, w)
   local now = Alts.Now()
   local list = e.rec and type(e.rec.lockouts) == "table" and e.rec.lockouts or {}
   local any = false
+  local ix, iw = 2 + Kit.LIST.pad, w - 4 - 2 * Kit.LIST.pad
   for _, l in ipairs(list) do
     local left = (l.reset or 0) - now
     if left > 0 then
+      -- one card for the list, a thin line between its rows (the kit's group of rows)
+      if not any then y = y + cv:CardBegin(y) end
       any = true
+      y = y + cv:CardRow(y, w)
       local when = "Resets in " .. Alts.Duration(left)
       local ww = cv:Measure(11, "text.muted", when, 140)
-      local th = cv:Text(4, -y, w - 8 - ww - SP.s, 12, "text.primary", l.name or "?")
-      cv:Word(w - 4 - ww, -y - 1, 11, "text.muted", when, 140)
+      local th = cv:Text(ix, -y, iw - ww - SP.s, 12, "text.primary", l.name or "?")
+      cv:Word(ix + iw - ww, -y - 1, 11, "text.muted", when, 140)
       y = y + max(17, th) + 1
     end
   end
   if not any then return emptyLine(cv, y, w, H.WORDS.noLockouts) end
-  return y - y0 + SP.s
+  y = y + cv:CardEnd(y, w)
+  return y - y0
 end
 
 -- Search results: one row an item, where every copy is, then "Who can craft"
@@ -1538,34 +1690,40 @@ function H:DrawResults(p, cv, w, band)
   else
     p.noneText = nil
     local meRealm = Alts:Me()
+    -- the results are one card, a thin line between them (the kit's group of rows: Canvas:CardBegin / CardRow / CardEnd)
+    local ix, iw = 2 + Kit.LIST.pad, w - 4 - 2 * Kit.LIST.pad
+    y = y + cv:CardBegin(y)
     for i, r in ipairs(found) do
       if i > H.MAX_RESULTS then break end
+      y = y + cv:CardRow(y, w)
       local rowY = y
-      local icon = cv:Tex(4, -y, 20, 20)
+      local icon = cv:Tex(ix, -y, 20, 20)
       Panoply.Icons:Apply(icon, r.itemID)
-      local x = 4 + 20 + SP.s
+      local x = ix + 20 + SP.s
       local tw = cv:Measure(12, "text.primary", tostring(r.total), 60)
-      cv:Word(w - 4 - tw, -y, 12, "text.primary", tostring(r.total), 60)
+      cv:Word(ix + iw - tw, -y, 12, "text.primary", tostring(r.total), 60)
       local qc = (r.quality and r.quality >= 0 and Panoply.AtLevel and Panoply.AtLevel.QUALITY_COLOR and Panoply.AtLevel.QUALITY_COLOR[r.quality]) or nil
       local nm = qc and ("|cff%s%s|r"):format(qc, r.name) or r.name
-      local h1 = cv:Text(x, -y, w - 4 - tw - SP.s - x, 12, "text.primary", nm, { name = true })
+      local h1 = cv:Text(x, -y, ix + iw - tw - SP.s - x, 12, "text.primary", nm, { name = true })
       local parts = {}
       for _, pp in ipairs(r.parts) do
         local who = pp.name .. ((meRealm and pp.realm ~= meRealm) and (" - " .. H.RealmName(pp.realm)) or "")
         parts[#parts + 1] = Alts.ColorCode(Alts.ClassColor(pp.classFile)) .. who .. "|r — " .. Alts.WhereText(pp)
       end
-      local h2 = cv:Text(x, -y - h1, w - 4 - x, 11, "text.muted", table.concat(parts, " · "), { wrap = true })
+      local h2 = cv:Text(x, -y - h1, ix + iw - x, 11, "text.muted", table.concat(parts, " · "), { wrap = true })
       y = y + max(20, h1 + h2)
       -- a click on the row shows the first character that has it, on the tab where it is, with the search still dimming the rest
       local first = r.parts[1]
       local tab = first and ((first.bags > 0 and "bags") or (first.bank > 0 and "bank") or (first.mail > 0 and "mail") or (first.worn > 0 and "gear") or "auctions")
-      local hot = cv:Hot(2, -rowY, w - 4, y - rowY, function()
+      local hot = cv:Hot(ix - 2, -rowY, iw + 4, y - rowY, function()
         if first then H.sel = { realm = first.realm, name = first.name } H.tab = tab H.view = "char" note("result") H:Refresh() end
       end, r.name, Alts:ResultText(r, false) .. ".", true)
       hot.result = r
+      hot:SetItem(r.link or r.itemID)
       p.resultRows[#p.resultRows + 1] = hot
-      y = y + SP.s
+      y = y + 3
     end
+    y = y + cv:CardEnd(y, w)
     local extra = max(more or 0, #found - H.MAX_RESULTS)
     if extra > 0 then
       local h = cv:Text(4, -y, w - 8, 11, "text.muted", ("And %d more. Type more of the name to narrow it down."):format(extra))
@@ -1577,18 +1735,28 @@ function H:DrawResults(p, cv, w, band)
   p.craftRows = {}
   if #crafts > 0 then
     y = y + SP.s
-    local h, cfs = cv:Text(2, -y, w - 4, 13, "text.primary", "Who can craft", { name = true })
-    p.craftHead = cfs
-    y = y + h + SP.s
+    local h = cv:Head(y, w, "Who can craft")
+    p.craftHead = cv.pools.SH and cv.pools.SH[cv.pools.SH.n] and cv.pools.SH[cv.pools.SH.n].title or nil
+    y = y + h + SP.xs
+    local ix, iw = 2 + Kit.LIST.pad, w - 4 - 2 * Kit.LIST.pad
+    y = y + cv:CardBegin(y)
     for _, c in ipairs(crafts) do
+      y = y + cv:CardRow(y, w)
       local names = {}
       for _, wh in ipairs(c.who) do names[#names + 1] = Alts.ColorCode(Alts.ClassColor(wh.classFile)) .. wh.name .. "|r" end
-      local icon = cv:Tex(4, -y, 16, 16)
+      local icon = cv:Tex(ix, -y, 16, 16)
       if c.makes then Panoply.Icons:Apply(icon, c.makes) else Panoply.Icons:Release(icon) Kit.Icon(icon, "icon.page.muster", { size = 16 }) end
-      local h3, fs = cv:Text(4 + 16 + SP.s, -y, w - 8 - 16 - SP.s, 11, "text.primary", ("%s (%s): %s"):format(c.recipe, c.profession, table.concat(names, ", ")), { wrap = true })
+      local h3, fs = cv:Text(ix + 16 + SP.s, -y, iw - 16 - SP.s, 11, "text.primary", ("%s (%s): %s"):format(c.recipe, c.profession, table.concat(names, ", ")), { wrap = true })
       p.craftRows[#p.craftRows + 1] = fs
+      if c.makes then
+        local ch = cv:Hot(ix - 2, -y, iw + 4, max(16, h3), nil, c.recipe, ("%s. Known by: %s."):format(c.profession, table.concat(names, ", ")))
+        ch:SetItem(c.makes)
+        ch.craft = c
+        p.craftHots[#p.craftHots + 1] = ch
+      end
       y = y + max(16, h3) + 2
     end
+    y = y + cv:CardEnd(y, w)
   else p.craftHead = nil end
   return y + SP.m
 end

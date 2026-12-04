@@ -7,8 +7,10 @@
 --                       once: "View only here. Buying and posting happen in the Auction window."
 --   Tabs (pinned)       Prices · Upgrades · History (Narrow: a dropdown), and on the page the pop-out button at the right of the bar.
 --   Prices              one row per item: icon, name in its quality colour, listings, quantity, lowest each, market each, the trend
---                       against the scan before. A click opens the item: a 14-point sparkline of its lowest price and, for an item on
---                       a shopping list, its kept auctions. Search and the game's categories. A column with nothing in it is hidden.
+--                       against the scan before. A click opens the item: the price chart under the list (0.9.9.8.1: its lowest price
+--                       at up to 14 scans, with the prices on the left and the dates along the bottom) and, for an item on a
+--                       shopping list, its kept auctions under its row. Search and the game's categories. A column with nothing in
+--                       it is hidden.
 --   Upgrades            the shared slot grid (UI/SlotGrid.lua) with the gear engine's best auction house piece for each slot and its
 --                       price; a click lists that slot's candidates. "Only what I can afford" counts the gold of every character of
 --                       this realm and faction (Hearth Hall). The header names the plan: "Beast Mastery Hunter, level 15".
@@ -67,7 +69,7 @@ V.WORDS = {
   searchBuyTip = "Opens the Auction window's Buy tab and asks the auction house for this item: one search per click. Nothing is bought from this page.",
 }
 V.HELP = {
-  prices = "One row per item of the last scan: how many listings, how many items in all, the lowest buyout for one, and the market price (the middle of all the listed items' prices, counted by quantity). The arrow compares the lowest price with the scan before. Click a row for its lowest price on each of the last 14 days it was scanned.",
+  prices = "One row per item of the last scan: how many listings, how many items in all, the lowest buyout for one, and the market price (the middle of all the listed items' prices, counted by quantity). The arrow compares the lowest price with the scan before. Click a row for its price chart under the list: its lowest price on each of the last 14 days it was scanned, with the prices at the left and the dates along the bottom.",
   upgrades = "The best piece for each slot on the auction house, ranked by the gear engine for your plan's stat weights, up to your level. The price is the lowest buyout in the last scan.",
   history = "What your characters bought, sold and listed that did not sell, kept on this computer from the time Panoply saw it happen.",
 }
@@ -215,7 +217,8 @@ function V:SetSort(key, asc)
   self:RefreshAll()
 end
 
--- the rows of the Prices list: the items that match, sorted, with the open item's own rows under it
+-- the rows of the Prices list: the items that match, sorted, with the open item's kept auctions under it. Also: how many items
+-- match, and the open item when it is one of them (its price chart is drawn under the list).
 function V:PriceRows()
   local c = self:Load()
   if not c.sorted then
@@ -224,18 +227,18 @@ function V:PriceRows()
   end
   local q = (self.state.query or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
   local cat = self.state.cat
-  local out, n = {}, 0
+  local out, n, open = {}, 0, nil
   for _, it in ipairs(c.items) do
     if (not cat or it.cls == cat) and (q == "" or it.info.lname:find(q, 1, true)) then
       n = n + 1
       out[#out + 1] = it
       if self.state.open == it.key then
-        out[#out + 1] = { detail = "spark", item = it }
+        open = it
         for _, l in ipairs(R.Listings(c.snap, it.key) or {}) do out[#out + 1] = { detail = "listing", item = it, l = l } end
       end
     end
   end
-  return out, n
+  return out, n, open
 end
 
 -------------------------------------------------------------------------------
@@ -315,7 +318,8 @@ function V:UpgradeData()
   if self:Key() ~= V.FeedKey() then d.state = "otherscan" return d end
   local G = Panoply.Gear
   local ctx = G and G.GetContext and G:GetContext()
-  if not (ctx and ctx.stats) then d.state = "noclass" return d end
+  if not (ctx and ctx.stats) then d.state, d.off = "noclass", ctx and ctx.weightsOff or nil return d end   -- 0.9.9.8.1: d.off = the gear engine's words for why
+  d.source = ctx.weightsLine   -- 0.9.9.8.1: where the numbers come from
   local me = C.PlayerInfo and C.PlayerInfo() or {}
   local plan = (ctx.planName or ""):gsub("%s*%(default%)$", "")
   local cls = me.className or (ctx.class and ctx.class:sub(1, 1) .. ctx.class:sub(2):lower()) or "character"
@@ -437,6 +441,29 @@ function V.NewList(parent, rowH, makeRow)
       if item then self.fill(r, item, self.offset + i) r:Show() else r:Hide() end
     end
     for i = self.visible + 1, #self.rows do self.rows[i]:Hide() end
+    -- The kit's group of rows (0.9.9.8.1, UI/KitParts.lua): the rows on screen sit on one card, a thin line between them. The card
+    -- is a texture of the list's own box, under the rows; each row carries the line that parts it from the next.
+    local shown = 0
+    for i = 1, self.visible do if self.rows[i] and self.rows[i]:IsShown() then shown = i end end
+    if shown > 0 then
+      if not self.back then self.back = Kit.ListBack(box, 0, 0, 10, 10) end
+      self.back:ClearAllPoints(); self.back:SetPoint("TOPLEFT", box, "TOPLEFT", 0, 0)
+      self.back:SetSize(max(1, (self.w or 14) - 14), shown * self.rowH)
+      self.back:Show()
+    elseif self.back then self.back:Hide() end
+    for i = 1, #self.rows do
+      local r = self.rows[i]
+      if not r.panoplyLine then
+        r.panoplyLine = r:CreateTexture(nil, "BORDER")
+        Skin.Solid(r.panoplyLine, Skin.colors.hairline, 1)
+        r.panoplyLine:SetHeight(1)
+        r.panoplyLine.panoplyLayoutSkip, r.panoplyLine.panoplyKit = true, "ListLine"
+        r.panoplyLine:SetPoint("BOTTOMLEFT", r, "BOTTOMLEFT", Kit.LIST.pad, 0)
+        r.panoplyLine:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", -Kit.LIST.pad, 0)
+      end
+      if i < shown then r.panoplyLine:Show() else r.panoplyLine:Hide() end
+    end
+    self.shown = shown
     if self.total > self.visible and self.visible > 0 then bar:Update() else bar:Hide() end
   end
   function L:Scroll(rows) self.offset = clamp(self.offset + rows, 0, self:MaxOffset()) self:Update() end
@@ -614,18 +641,35 @@ function View:BuildPrices()
     r.arrow = r:CreateTexture(nil, "ARTWORK")
     r.arrow:SetSize(10, 10)
     r.arrow:Hide()
-    -- the open item's sparkline: dots joined by lines (where the client draws lines)
-    r.spark = CreateFrame("Frame", nil, r)
-    r.spark.panoplyGapOK = true
-    r.spark.dots, r.spark.lines = {}, {}
-    r.spark:Hide()
-    r.sparkText = Panel.Cell(r, 0, 100, "LEFT", 11)
     r:HookScript("OnEnter", function(row) V.Tip(row) end)
     r:HookScript("OnLeave", function() if _G.GameTooltip then GameTooltip:Hide() end end)
     r:SetScript("OnClick", function(row) if row.itemKey and not row.detail then V:ToggleOpen(row.itemKey) end end)
     return r
   end)
   g.empty = Skin.Ink(g, 13, Kit.Color("text.muted"))
+  -- The open item's price chart, under the list (0.9.9.8.1: the graph sat small on a row of its own; it is big,
+  -- under the results, with numbers). Prices up the left side, dates along the bottom, dots joined by lines (where the client draws lines).
+  local ch = CreateFrame("Frame", nil, g)
+  ch.panoplyGapOK = true
+  ch.bg, ch.rim = Skin.Box(ch, "S", { fill = Skin.colors.card, fillA = 1, line = Skin.colors.hairline })
+  ch.title = Skin.Text(ch, 12, Skin.colors.text)
+  ch.note = Skin.Text(ch, 11, Kit.Color("text.muted"))
+  for _, fs in ipairs({ ch.title, ch.note }) do if fs.SetWordWrap then fs:SetWordWrap(false) end end
+  ch.plot = CreateFrame("Frame", nil, ch)
+  ch.plot.panoplyGapOK = true
+  ch.ticks, ch.grid, ch.dates, ch.dots, ch.lines = {}, {}, {}, {}, {}
+  for i = 1, V.CHART.steps + 1 do
+    ch.ticks[i] = Skin.Text(ch, 11, Kit.Color("text.muted"))
+    ch.grid[i] = ch.plot:CreateTexture(nil, "BACKGROUND")
+    ch.grid[i]:SetHeight(1)
+    Skin.Solid(ch.grid[i], Skin.colors.hairline, 1)
+  end
+  for i = 1, 3 do ch.dates[i] = Skin.Text(ch, 11, Kit.Color("text.muted")) end
+  if ch.EnableMouse then ch:EnableMouse(true) end
+  ch:SetScript("OnEnter", function(f) V.Tip(f) end)
+  ch:SetScript("OnLeave", function() if _G.GameTooltip then GameTooltip:Hide() end end)
+  ch:Hide()
+  g.chart = ch
   g:Hide()
 end
 
@@ -763,10 +807,32 @@ function View:Render(W, H, band)
   end
   y = y - th - SP.s
   local bodyH = max(40, H + y - V.GRIP)
-  self.prices:Hide(); self.upgrades:Hide(); self.history:Hide()
+  -- Prices with an item open: its price chart must have its room (0.9.9.8.1). In the standard window at 1.3x text the strip, the
+  -- tabs and the search leave the list about 150 px, less than the chart alone needs. Then the strip gives its room up while the
+  -- item is open (closing the item brings it back); in a window tall enough for both, nothing moves.
+  local rows, n, open
+  if tab ~= "upgrades" and tab ~= "history" then
+    rows, n, open = V:PriceRows()
+    local K = V.CHART
+    if open and V:Load().snap and bodyH - K.above < K.minH + SP.s + K.keepRows * V.ROW_H then
+      self.strip:Hide()
+      y = 0
+      self.tabs:Layout(0, y, tabsW, band == "narrow" and "dropdown" or nil)
+      if self.popBtn then
+        self.popBtn:ClearAllPoints(); self.popBtn:SetPoint("TOPLEFT", self.host, "TOPLEFT", W - 22, y - max(0, floor((th - 22) / 2)))
+      end
+      y = y - th - SP.s
+      bodyH = max(40, H + y - V.GRIP)
+    end
+  end
+  -- Only the views that are NOT showing are hidden. 0.9.9.8.1 (the search box took only one character at a time):
+  -- all three were hidden here and the chosen one shown again, on every redraw; the game takes the keyboard away from a search box
+  -- whose parent is hidden, so the redraw that follows each typed letter (0.2 s later) ended the typing.
+  local showing = (tab == "upgrades" and self.upgrades) or (tab == "history" and self.history) or self.prices
+  for _, g in ipairs({ self.prices, self.upgrades, self.history }) do if g ~= showing then g:Hide() end end
   if tab == "upgrades" then self:DrawUpgrades(0, y, W, bodyH, band)
   elseif tab == "history" then self:DrawHistory(0, y, W, bodyH, band)
-  else self:DrawPrices(0, y, W, bodyH, band) end
+  else self:DrawPrices(0, y, W, bodyH, band, rows, n, open) end
 end
 
 -- "Nov 15, 14:05"
@@ -850,7 +916,8 @@ function View:Columns(band, c)
   return show
 end
 
-function View:DrawPrices(x0, y0, W, H, band)
+-- rows, n, open: V:PriceRows(), worked out by View:Render (it needs the open item before the strip's room is settled)
+function View:DrawPrices(x0, y0, W, H, band, rows, n, open)
   local g = self.prices
   g:ClearAllPoints(); g:SetPoint("TOPLEFT", self.host, "TOPLEFT", x0, y0)
   g:SetSize(W, H)
@@ -860,6 +927,7 @@ function View:DrawPrices(x0, y0, W, H, band)
     g.box:Hide(); g.cat:Hide(); g.help:Hide()
     for _, h in ipairs(g.hdr) do h:Hide() end
     g.list.box:Hide()
+    g.chart:Hide(); g.chart.itemKey = nil
     para(g, g.empty, 0, 0, 13, "text.muted", V.WORDS.noScan, W)
     return
   end
@@ -920,10 +988,23 @@ function View:DrawPrices(x0, y0, W, H, band)
     else h:Hide() end
   end
   y = y + hh + SP.xs
-  local rows, n = V:PriceRows()
+  if not rows then rows, n, open = V:PriceRows() end
+  -- the open item's price chart takes the bottom of the view (V.CHART.share of the room, between minH and maxH); the list keeps
+  -- at least V.CHART.keepRows rows above it (in the standard window at 1.3x text: the open item and one more row, the rest by
+  -- scrolling), and a view too short for both keeps the list
+  local K = V.CHART
+  local room = max(0, H - y)
+  local chartH = 0
+  if open then
+    chartH = clamp(floor(room * K.share), K.minH, K.maxH)
+    if room - chartH - SP.s < K.keepRows * V.ROW_H then chartH = room - SP.s - K.keepRows * V.ROW_H end
+    if chartH < K.minH then chartH = 0 end
+  end
+  local listH = chartH > 0 and (room - chartH - SP.s) or room
   g.list.box:ClearAllPoints(); g.list.box:SetPoint("TOPLEFT", g, "TOPLEFT", 0, -y)
-  g.list:Size(W, max(0, H - y))
+  g.list:Size(W, listH)
   g.list.box:Show()
+  if chartH > 0 then self:DrawChart(open, 0, y + listH + SP.s, W, chartH) else g.chart:Hide() g.chart.itemKey = nil end
   -- an item just opened: the list moves so that it and its own rows are in view
   if V.reveal and V.reveal == V.state.open then
     local at, last
@@ -968,11 +1049,6 @@ function View:PlaceRow(r)
   if colX.trend then
     r.arrow:ClearAllPoints(); r.arrow:SetPoint("LEFT", r, "LEFT", colX.trend, 0)
   end
-  r.spark:ClearAllPoints(); r.spark:SetPoint("LEFT", r, "LEFT", nx, 0)
-  r.spark:SetSize(140, V.ROW_H - 8)
-  r.sparkText:ClearAllPoints(); r.sparkText:SetPoint("LEFT", r, "LEFT", nx + 140 + SP.m, 0)
-  local sw = max(20, (r:GetWidth() or 400) - (nx + 140 + SP.m) - 4)
-  r.sparkText:SetWidth(sw); r.sparkText.cellW = sw
 end
 
 local function changeText(ch)
@@ -993,38 +1069,18 @@ function View:FillPriceRow(r, d)
     r.slot:Hide()
     r.arrow:Hide()
     for i = 2, #V.COLS do r.cells[i]:Hide() end
-    if d.detail == "spark" then
-      r.name:Hide()
-      self:DrawSpark(r, it)
-      r.spark:Show()
-      local pts = #it.trend + 1
-      local words = ("Lowest over the last %d %s"):format(pts, plural(pts, "scan"))
-      if self.band == "narrow" then words = ("%s · %d listings, %s items"):format(words, it.listings, R.Commas(it.qty)) end
-      -- the explanation is the row's tooltip, not more words on the row
-      r.link = nil
-      r.tipText = R.Listings(V:Load().snap, it.key) and (words .. ". Its single auctions are listed below.")
-        or (words .. ". Single auctions are kept only for items on a shopping list.")
-      Host.Fit(r.sparkText, "", r.sparkText.cellW, 11, "inkSoft")
-      Panel.Put(r.sparkText, words)
-      setColor(r.sparkText, Kit.Color("text.muted"))
-      r.sparkText:Show()
-    else
-      r.spark:Hide()
-      r.sparkText:Hide()
-      local l = d.l
-      local parts = { ("%d × %s each"):format(l.stack, l.each and money(l.each) or "bid only") }
-      if l.buyout > 0 then parts[#parts + 1] = "buyout " .. money(l.buyout) end
-      if l.seller then parts[#parts + 1] = l.seller end
-      if l.left and l.left > 0 then parts[#parts + 1] = R.BandText(l.left) end
-      r.name:Show()
-      r.name:SetWidth(r.fullW); r.name.cellW = r.fullW
-      Panel.Put(r.name, "    " .. table.concat(parts, " · "))
-      setColor(r.name, Kit.Color("text.muted"))
-    end
+    -- a kept auction of the open item (the only detail row: the price chart is under the list, View:DrawChart)
+    local l = d.l
+    local parts = { ("%d × %s each"):format(l.stack, l.each and money(l.each) or "bid only") }
+    if l.buyout > 0 then parts[#parts + 1] = "buyout " .. money(l.buyout) end
+    if l.seller then parts[#parts + 1] = l.seller end
+    if l.left and l.left > 0 then parts[#parts + 1] = R.BandText(l.left) end
+    r.name:Show()
+    r.name:SetWidth(r.fullW); r.name.cellW = r.fullW
+    Panel.Put(r.name, "    " .. table.concat(parts, " · "))
+    setColor(r.name, Kit.Color("text.muted"))
     return
   end
-  r.spark:Hide()
-  r.sparkText:Hide()
   r.slot:Show()
   r.slot:Set(it.info.icon, it.info.quality, it.info.id and (V.LinkOf(it.key) or it.info.id))
   r.name:Show()
@@ -1055,9 +1111,41 @@ function View:FillPriceRow(r, d)
   else r.arrow:Hide() end
 end
 
--- the sparkline of an item: its lowest price at each point, oldest at the left (the market price where there is no lowest)
-function View:DrawSpark(r, it)
-  local sp = r.spark
+-- The price chart of the open item: its lowest price at each scan kept for it (the market price where a scan had no buyout), oldest
+-- at the left. One point a day at most, R.TREND points at most, so the bottom runs over the R.TREND - 1 days before the newest scan.
+--   left side   the prices, in round steps (1, 2 or 5 times a power of ten coppers), V.CHART.steps steps at most
+--   bottom      three dates: the first day the chart can hold, the middle one, the newest scan's day
+-- Nothing is made up: a day with no scan has no dot, and a single scan is a single dot.
+V.CHART = { steps = 4, share = 0.55, minH = 140, maxH = 260, keepRows = 2, top = 38, bottom = 22, pad = 10, dot = 5, tickGap = 26,
+  above = 60 }            -- what the Prices view puts above its list: the search row and the column titles (View:Render's estimate)
+function V.ChartScale(lo, hi, steps)
+  steps = steps or V.CHART.steps
+  lo, hi = floor(lo or 0), ceil(hi or 0)
+  if hi < lo then lo, hi = hi, lo end
+  local step = 1
+  while true do
+    for _, m in ipairs({ 1, 2, 5 }) do
+      local st = m * step
+      local bottom, top = floor(lo / st) * st, ceil(hi / st) * st
+      if top == bottom then top = bottom + st end
+      if (top - bottom) / st <= steps then return bottom, top, st end
+    end
+    step = step * 10
+  end
+end
+-- "Nov 20": the day `ago` days before the scan
+local function chartDay(t, ago)
+  local d = t - ago * 86400
+  return date("%b ", d) .. tostring(tonumber(date("%d", d)))
+end
+function View:DrawChart(it, x, y, W, H)
+  local g = self.prices
+  local ch, K = g.chart, V.CHART
+  ch:ClearAllPoints(); ch:SetPoint("TOPLEFT", g, "TOPLEFT", x, -y)
+  ch:SetSize(W, H)
+  ch:Show()
+  ch.itemKey = it.key
+  local c = V:Load()
   local pts = {}
   for i = #it.trend, 1, -1 do
     local e = it.trend[i]
@@ -1066,36 +1154,94 @@ function View:DrawSpark(r, it)
   pts[#pts + 1] = { ago = 0, v = it.low or it.market }
   local lo, hi = math.huge, 0
   for _, p in ipairs(pts) do if p.v then lo, hi = min(lo, p.v), max(hi, p.v) end end
-  local w, h = 140, V.ROW_H - 8
+  if hi == 0 then lo = 0 end
+  -- one price only (a single scan, or the same price every time): the scale takes a fifth of it above and below, so the dot sits
+  -- in the middle of round numbers and not on a scale one copper tall
+  local slo, shi = lo, hi
+  if shi == slo then local room = max(1, floor(shi * 0.2)) slo, shi = max(0, slo - room), shi + room end
+  -- the words: the item at the left, what the line is at the right; the explanation is the chart's tooltip
+  local scans = #pts
+  local note = ("Lowest price each · last %d %s"):format(scans, plural(scans, "scan"))
+  ch.note:SetText(note)
+  ch.note:ClearAllPoints(); ch.note:SetPoint("TOPRIGHT", ch, "TOPRIGHT", -K.pad, -8)
+  local noteW = ceil(TW(ch.note))
+  ch.title:ClearAllPoints(); ch.title:SetPoint("TOPLEFT", ch, "TOPLEFT", K.pad, -7)
+  local titleW = max(40, W - 2 * K.pad - noteW - SP.m)
+  ch.title:SetWidth(titleW)
+  Skin.Ellipsize(ch.title, it.info.name, titleW)
+  setColor(ch.title, (it.info.quality and it.info.quality >= 1) and C.QualityColor(it.info.quality) or Skin.colors.text)
+  ch.tipText = R.Listings(c.snap, it.key) and (note .. ". Its single auctions are listed under its row.")
+    or (note .. ". Single auctions are kept only for items on a shopping list.")
+  -- the prices up the left side
+  -- (a short chart has fewer steps: its price labels are V.CHART.tickGap apart at least, so they never touch at 1.3x text)
+  local ph = max(20, H - K.top - K.bottom - K.pad)
+  local bottom, top, step = V.ChartScale(slo, shi, clamp(floor(ph / K.tickGap), 1, K.steps))
+  ch.scale = { bottom = bottom, top = top, step = step }
+  local gut = 0
+  for i, l in ipairs(ch.ticks) do
+    local v = bottom + (i - 1) * step
+    if v <= top then l:SetText(money(v)); gut = max(gut, ceil(TW(l))) else l:SetText("") end
+  end
+  local left = K.pad + gut + 8
+  local pw = max(40, W - left - K.pad - 4)
+  ch.plot:ClearAllPoints(); ch.plot:SetPoint("TOPLEFT", ch, "TOPLEFT", left, -K.top)
+  ch.plot:SetSize(pw, ph)
+  for i, l in ipairs(ch.ticks) do
+    local v = bottom + (i - 1) * step
+    local gl = ch.grid[i]
+    if v <= top then
+      local yv = floor(ph * (v - bottom) / (top - bottom) + 0.5)
+      l:ClearAllPoints(); l:SetPoint("RIGHT", ch.plot, "BOTTOMLEFT", -8, yv)
+      l:Show()
+      gl:ClearAllPoints(); gl:SetPoint("BOTTOMLEFT", ch.plot, "BOTTOMLEFT", 0, yv); gl:SetPoint("BOTTOMRIGHT", ch.plot, "BOTTOMRIGHT", 0, yv)
+      gl:Show()
+    else l:Hide() gl:Hide() end
+  end
+  -- the dates along the bottom
   local span = R.TREND - 1
+  local t = c.snap and c.snap.t
+  local mid = floor(span / 2)
+  local days = { span, mid, 0 }
+  for i, l in ipairs(ch.dates) do
+    if t then
+      l:SetText(chartDay(t, days[i]))
+      l:ClearAllPoints()
+      if i == 1 then l:SetPoint("TOPLEFT", ch.plot, "BOTTOMLEFT", 0, -5)
+      elseif i == 3 then l:SetPoint("TOPRIGHT", ch.plot, "BOTTOMRIGHT", 0, -5)
+      else l:SetPoint("TOP", ch.plot, "BOTTOMLEFT", floor((span - days[i]) / span * pw), -5) end
+      l:Show()
+    else l:Hide() end
+  end
+  ch.days = days
+  -- the dots and the lines that join them
   local accent = Kit.Accent("auctions")
   local coords = {}
   for i, p in ipairs(pts) do
-    local dot = sp.dots[i]
-    if not dot then dot = sp:CreateTexture(nil, "ARTWORK") dot:SetSize(3, 3) sp.dots[i] = dot end
+    local dot = ch.dots[i]
+    if not dot then dot = ch.plot:CreateTexture(nil, "ARTWORK") dot:SetSize(K.dot, K.dot) ch.dots[i] = dot end
     if p.v then
-      local x = floor((span - min(span, p.ago)) / span * (w - 3))
-      local yv = hi > lo and floor((p.v - lo) / (hi - lo) * (h - 3)) or floor((h - 3) / 2)
-      dot:ClearAllPoints(); dot:SetPoint("BOTTOMLEFT", sp, "BOTTOMLEFT", x, yv)
+      local dx = floor((span - min(span, p.ago)) / span * pw)
+      local dy = floor(ph * (p.v - bottom) / (top - bottom) + 0.5)
+      dot:ClearAllPoints(); dot:SetPoint("CENTER", ch.plot, "BOTTOMLEFT", dx, dy)
       Skin.Solid(dot, accent, 1)
       dot:Show()
-      coords[#coords + 1] = { x + 1, yv + 1 }
+      coords[#coords + 1] = { dx, dy, p.v, p.ago }
     else dot:Hide() end
   end
-  for i = #pts + 1, #sp.dots do sp.dots[i]:Hide() end
-  for i = 1, #sp.lines do sp.lines[i]:Hide() end
-  if sp.CreateLine then
+  for i = #pts + 1, #ch.dots do ch.dots[i]:Hide() end
+  for i = 1, #ch.lines do ch.lines[i]:Hide() end
+  if ch.plot.CreateLine then
     for i = 2, #coords do
-      local ln = sp.lines[i - 1]
-      if not ln then ln = sp:CreateLine(nil, "ARTWORK") sp.lines[i - 1] = ln end
-      if ln.SetThickness then ln:SetThickness(1) end
-      if ln.SetColorTexture then ln:SetColorTexture(accent[1], accent[2], accent[3], 0.8) end
-      ln:SetStartPoint("BOTTOMLEFT", sp, coords[i - 1][1], coords[i - 1][2])
-      ln:SetEndPoint("BOTTOMLEFT", sp, coords[i][1], coords[i][2])
+      local ln = ch.lines[i - 1]
+      if not ln then ln = ch.plot:CreateLine(nil, "ARTWORK") ch.lines[i - 1] = ln end
+      if ln.SetThickness then ln:SetThickness(2) end
+      if ln.SetColorTexture then ln:SetColorTexture(accent[1], accent[2], accent[3], 0.85) end
+      ln:SetStartPoint("BOTTOMLEFT", ch.plot, coords[i - 1][1], coords[i - 1][2])
+      ln:SetEndPoint("BOTTOMLEFT", ch.plot, coords[i][1], coords[i][2])
       ln:Show()
     end
   end
-  sp.panoplyPoints = #coords
+  ch.dotsAt = coords        -- { x, y, price, days before the scan } of each dot, oldest first (read by the tests)
 end
 
 function View:DrawUpgrades(x0, y0, W, H, band)
@@ -1113,10 +1259,11 @@ function View:DrawUpgrades(x0, y0, W, H, band)
   for _, r in ipairs(g.rows) do for _, part in pairs(r) do if type(part) == "table" and part.Hide then part:Hide() end end end
   g.listTitle:Hide(); g.none:Hide(); g.bar:Hide(); g.barText:Hide(); g.grid:Hide(); g.afford:Hide(); g.gold:Hide()
   g.head:Hide(); g.weighed:Hide(); g.help:Hide()
+  if g.source then g.source:Hide() end
   if d.state ~= "ok" then
     local words = d.state == "noscan" and V.WORDS.noScan
       or (d.state == "otherscan" and "Upgrades come from the scan of your own realm and faction. This window shows another one; close it and open Auctions again for yours.")
-      or "Panoply cannot read your class's stat weights yet. Open this tab again in a moment."
+      or d.off or "Panoply cannot read your class's stat weights yet. Open this tab again in a moment."
     local nh = para(h, g.none, 0, 0, 13, "text.muted", words, cw)
     h:SetSize(cw, nh)
     g.area:SetContentHeight(nh + SP.s)
@@ -1134,6 +1281,11 @@ function View:DrawUpgrades(x0, y0, W, H, band)
     g.weighed:ClearAllPoints(); g.weighed:SetPoint("TOPLEFT", h, "TOPLEFT", 0, y)
     g.weighed:Show()
     y = y - wh - SP.xs
+  end
+  if d.source then
+    -- 0.9.9.8.1: where the numbers come from, said where the scores show (the gear engine's source line), wrapped
+    g.source = g.source or Skin.Ink(h, 11, Kit.Color("text.muted"))
+    y = y - para(h, g.source, 0, y, 11, "text.muted", d.source .. ".", cw) - SP.xs
   end
   -- Only what I can afford, and the gold it counts
   g.afford:ClearAllPoints(); g.afford:SetPoint("TOPLEFT", h, "TOPLEFT", 0, y - 2)
@@ -1190,6 +1342,12 @@ end
 
 -- the chosen slot's candidates (none chosen: the slots with an upgrade, best first). Returns the height.
 function View:DrawCandidates(h, x0, y0, w, d)
+  -- (the card and lines of the last drawing go first: a drawing with no candidate returns early)
+  local up = self.upgrades
+  if up then
+    if up.candBack then up.candBack:Hide() end
+    for _, ln in ipairs(up.candLines or {}) do ln:Hide() end
+  end
   local g = self.upgrades
   local cell
   for _, c in ipairs(d.cells) do if c.key == V.state.slot then cell = c end end
@@ -1213,7 +1371,22 @@ function View:DrawCandidates(h, x0, y0, w, d)
     return -(y - nh - y0)
   end
   local atHouse = V.AtAuctionHouse()
+  -- The candidates are one card, a thin line between them (the kit's group of rows: UI/KitParts.lua, 0.9.9.8.1). The card and the
+  -- lines are textures of the holder, kept between drawings.
+  local KL = Kit.LIST
+  local cardTop, cardX, cardW = y, x0, w
+  local x0, w = x0 + KL.pad, w - 2 * KL.pad
+  g.candLines = g.candLines or {}
+  for _, ln in ipairs(g.candLines) do ln:Hide() end
+  if min(#list, V.MAX_CANDIDATES) > 0 then y = y - KL.padY end
   for i = 1, min(#list, V.MAX_CANDIDATES) do
+    if i > 1 then
+      local ln = g.candLines[i]
+      if not ln then ln = Kit.ListLine(h, 0, 0, 10) g.candLines[i] = ln end
+      ln:ClearAllPoints(); ln:SetPoint("TOPLEFT", h, "TOPLEFT", x0, y + 1); ln:SetWidth(max(1, w))
+      ln:Show()
+      y = y - 2
+    end
     local c = list[i]
     local r = g.rows[i]
     if not r then
@@ -1259,6 +1432,13 @@ function View:DrawCandidates(h, x0, y0, w, d)
     for _, part in pairs(r) do if type(part) == "table" and part.Show then part:Show() end end
     y = y - V.ROW_H - (inline and 0 or (ceil(r.buy:GetHeight() or 22) + SP.xs))
   end
+  if min(#list, V.MAX_CANDIDATES) > 0 then
+    if not g.candBack then g.candBack = Kit.ListBack(h, 0, 0, 10, 10) end
+    g.candBack:ClearAllPoints(); g.candBack:SetPoint("TOPLEFT", h, "TOPLEFT", cardX, cardTop)
+    g.candBack:SetSize(max(1, cardW), (cardTop - y) + KL.padY)
+    g.candBack:Show()
+    y = y - KL.padY - SP.xs
+  elseif g.candBack then g.candBack:Hide() end
   if #list > V.MAX_CANDIDATES then
     local nh = para(h, g.none, x0, y - SP.xs, 11, "text.muted", ("And %d more."):format(#list - V.MAX_CANDIDATES), w)
     y = y - nh - SP.xs

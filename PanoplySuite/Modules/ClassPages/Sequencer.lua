@@ -39,10 +39,11 @@ S.GCD = 1.6            -- a cooldown this short is the global cooldown, not the 
 -- scope "never casts" to it alone (profession craft buttons and quest-item buttons elsewhere in the suite do cast when clicked). The Beta
 -- line lives in the section's ? tooltip (S.HelpText), with the probe's summary of what this client shares in combat.
 S.TITLE = "Next ability display"
-S.INTRO = "Shows your next ability and lights up its button on your action bar. You press your own buttons; this display never casts."
-S.BETA = "Beta: more rotations are coming."
+-- (0.9.9.8.1, the class audit's rows R1, P7 and R11: the words say what the display does, no more. The whole display is hidden
+-- by CP.HIDDEN.rotationHelper; these are the words it would show again.)
+S.INTRO = "Shows a fixed order of abilities and marks the first one's button on your action bar. It does not skip an ability that is on cooldown. You press your own buttons; this display never casts."
 S.SCOPE = "The next ability display never casts; it shows what to press next."
-S.LIMIT = "It reads your spellbook, cooldowns and Mana. It does not yet know which buffs or damage-over-time effects are already on, so an opener you have cast stays off the strip until the fight ends."
+S.LIMIT = "It reads your spellbook. In a fight WoW Forever hides cooldowns and Mana from add-ons, and they never change the order. It does not know which buffs or damage-over-time effects are already on, so an opener you have cast stays off the strip until the fight ends."
 S.OFF = "The next ability display is off. Turn it on above to see the order of play for this class."
 S.NO_ORDER = "There is no order of play for this class on this game yet."
 S.OTHER = "You are reading another class's page, so this shows the order only."
@@ -81,10 +82,10 @@ function S:ViewState()
   return self.applied
 end
 
--- The section's ? tooltip (How to play > What to press): the Beta line, and what the probe found this client shares in combat
+-- The section's ? tooltip (How to play > What to press): what the probe found this client shares in combat
 -- ("3 of 5 inputs readable on this client"; Core/Probe.lua), or that it was not asked yet.
 function S:HelpText()
-  local lines = { S.BETA, S.SCOPE }
+  local lines = { S.SCOPE }
   local P = Panoply.Probe
   local summary = P and P.InputSummary and P:InputSummary() or nil
   if summary then
@@ -259,6 +260,7 @@ end
 
 -- the step that is next for the character who is playing: the one place that answers it, for the highlight on the action bars
 function S:Next()
+  if CP:IsHidden("rotationHelper") then return nil end
   local class = CP:PlayerClass()
   if not class then return nil end
   local seq = self:Active(class)
@@ -328,6 +330,7 @@ end
 
 -- every card on screen, and the highlight on the action bars (which needs no card: it works with the window closed)
 function S:UpdateAll()
+  if CP:IsHidden("rotationHelper") then return end
   for holder, rec in pairs(self.live) do
     if holder:IsVisible() then self:Update(rec) end
   end
@@ -337,6 +340,7 @@ end
 -- a burst of game events becomes one look a moment later (one function for all of them: nothing is made per call)
 local function flush() S.queued = nil S:UpdateAll() end
 function S:Queue()
+  if CP:IsHidden("rotationHelper") then return end
   if self.queued then return end
   local any = false
   for holder in pairs(self.live) do if holder:IsVisible() then any = true break end end
@@ -463,8 +467,9 @@ end
 
 -------------------------------------------------------------------------------
 -- Game events: look again; a "once" step is done when the player's own cast of it succeeded
+-- (CP:OnPart: none of these handlers runs while the rotation helper is hidden)
 -------------------------------------------------------------------------------
-Panoply:On("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, _, spellID)
+CP:OnPart("rotationHelper", "UNIT_SPELLCAST_SUCCEEDED", function(_, unit, _, spellID)
   if C.Readable(unit) ~= "player" then return end
   local id = C.Readable(spellID)
   local name = id and spellName(id)
@@ -472,12 +477,12 @@ Panoply:On("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, _, spellID)
   S:Queue()
 end)
 local function forget() S.done = {} S:Queue() end
-Panoply:On("PLAYER_TARGET_CHANGED", forget)
-Panoply:On("PLAYER_DEAD", forget)
-Panoply:On("SPELL_UPDATE_COOLDOWN", function() S:Queue() end)
-Panoply:On("SPELL_UPDATE_USABLE", function() S:Queue() end)
-Panoply:On("UNIT_POWER_UPDATE", function(_, unit) if C.Readable(unit) == "player" then S:Queue() end end)
-Panoply:On("SPELLS_CHANGED", function() kmCache.list = nil S:Queue() end)
+CP:OnPart("rotationHelper", "PLAYER_TARGET_CHANGED", forget)
+CP:OnPart("rotationHelper", "PLAYER_DEAD", forget)
+CP:OnPart("rotationHelper", "SPELL_UPDATE_COOLDOWN", function() S:Queue() end)
+CP:OnPart("rotationHelper", "SPELL_UPDATE_USABLE", function() S:Queue() end)
+CP:OnPart("rotationHelper", "UNIT_POWER_UPDATE", function(_, unit) if C.Readable(unit) == "player" then S:Queue() end end)
+CP:OnPart("rotationHelper", "SPELLS_CHANGED", function() kmCache.list = nil S:Queue() end)
 -- a talent changed: the Rotation module's list of the spellbook is read again (its own handler drops it on SPELLS_CHANGED only), and so is
 -- the map made from it. A spell learned is SPELLS_CHANGED (above): LEARNED_SPELL_IN_TAB is in neither client's event list
 -- (tests/clientapi/events_era.txt and events_forever.txt; an earlier audit said the same), PLAYER_TALENT_UPDATE and
@@ -487,9 +492,9 @@ local function bookChanged()
   if type(Panoply.Rotation) == "table" then Panoply.Rotation.known = nil end
   S:Queue()
 end
-Panoply:On("PLAYER_TALENT_UPDATE", bookChanged)
-Panoply:On("ACTIVE_TALENT_GROUP_CHANGED", bookChanged)
-Panoply:On("PLAYER_REGEN_ENABLED", function()
+CP:OnPart("rotationHelper", "PLAYER_TALENT_UPDATE", bookChanged)
+CP:OnPart("rotationHelper", "ACTIVE_TALENT_GROUP_CHANGED", bookChanged)
+CP:OnPart("rotationHelper", "PLAYER_REGEN_ENABLED", function()
   S.done = {}
   S.switchWait = nil
   if S.dirty then

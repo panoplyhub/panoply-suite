@@ -132,8 +132,9 @@ CP:Register("HUNTER", {
       { "f", "Arcane Shot is off Aimed Shot's cooldown, so it has a place between them when Mana allows. With every trap on one 30-second cooldown, choose the trap before the pull." },
     },
     all = {
-      { "h", "Three orders, one for each kind of fight" },
-      { "p", "The sequencer below has three Hunter orders: one enemy, two enemies (a trap on the second), and a dungeon. Each lists what you press from first to last. Your pet is sent in before the first spell; that is an order to the pet, not a spell, so it is not in the list." },
+      -- (about the next ability display's three orders: shown only with that display, CP.HIDDEN.rotationHelper)
+      { "h", "Three orders, one for each kind of fight", part = "rotationHelper" },
+      { "p", "The next ability display below has three Hunter orders: one enemy, two enemies (a trap on the second), and a dungeon. Each lists what you press from first to last. Your pet is sent in before the first spell; that is an order to the pet, not a spell, so it is not in the list.", part = "rotationHelper" },
     },
   },
 

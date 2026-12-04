@@ -112,10 +112,34 @@ function Host.ItemSlot(parent, size)
   -- item: the item's id or link. With it the picture comes from the shared helper (Core/CompatModules.lua Icons):
   -- the game's own "?" is not taken as a picture, and the slot is painted again when the game sends the item.
   function s:Set(icon, quality, item)
+    self.panoplyItem = item
     if item then Panoply.Icons:Apply(self.icon, item, icon)
     else Panoply.Icons:Release(self.icon) self.icon:SetTexture(icon or 134400) end
     local c = (quality and quality >= 2) and C.QualityColor(quality) or Skin.colors.slotLine
     self.rim:SetVertexColor(c[1], c[2], c[3], 1)
+  end
+  -- 0.9.9.8.1, the hover rule (every item icon shows the item's own tooltip): the slot shows the GAME's tooltip of its item under
+  -- the mouse, on every list that uses it (Prices, Upgrades, History, Sell, Buy, the deals). It takes the mouse's movement only:
+  -- a click goes through to the row the slot sits on, and that row's own hover (its light) is kept while the mouse is on the slot.
+  -- A client without that split (SetMouseClickEnabled) gets no hover on the slot: a slot that swallowed the row's click would be worse.
+  if s.SetMouseClickEnabled and s.EnableMouse then
+    s:EnableMouse(true)
+    if s.SetMouseMotionEnabled then s:SetMouseMotionEnabled(true) end
+    s:SetMouseClickEnabled(false)
+    local function rowScript(self, name)
+      local row = self:GetParent()
+      local fn = row and row.GetScript and row:GetScript(name)
+      if fn then fn(row) end
+    end
+    s:SetScript("OnEnter", function(self)
+      rowScript(self, "OnEnter")
+      if self.panoplyItem then Panoply.Icons:ShowItemTip(self, self.panoplyItem) end
+    end)
+    s:SetScript("OnLeave", function(self)
+      rowScript(self, "OnLeave")
+      Panoply.Icons:HideTip()
+    end)
+    s.panoplyItemHover = true
   end
   return s
 end

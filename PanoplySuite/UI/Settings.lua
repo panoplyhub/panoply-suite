@@ -389,7 +389,7 @@ SUI.guideRows = {
   { type = "check", key = "corpseArrow", label = "Corpse arrow when dead", tip = "While you are a ghost, a separate arrow with a skull points to your corpse and shows the yards left. The quest arrow waits until you are alive again." },
   { type = "check", key = "windowFade", label = "Fade the window when the mouse is away", tip = "The guide window fades out until you point at it." },
   { type = "slider", key = "windowFadeAlpha", label = "Faded opacity", min = 0.1, max = 0.9, step = 0.05, tip = "How faded the window gets while the mouse is away." },
-  { type = "check", key = "hideInCombat", label = "Hide guide window in combat", tip = "The guide window and the profession tracker fade out when a fight starts and fade back in when it ends. The arrow has its own setting below." },
+  { type = "check", key = "hideInCombat", label = "Hide guide window in combat", tip = "The guide window and the profession tracker fade out when a fight starts and fade back in when it ends. The arrow has its own setting below. The Panoply Suite window itself always closes for a fight and comes back when it ends." },
   { type = "check", key = "hideArrowInCombat", label = "Hide arrow in combat",
     tip = "Off: the arrow stays and keeps pointing during fights. On: it fades out in combat and comes back after the fight." },
   -- The Guide page's route look-ahead and Home's two new tiles (NEW account keys; UI/Menu.lua and UI/Home.lua)

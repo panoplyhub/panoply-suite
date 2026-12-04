@@ -601,40 +601,181 @@ function PUI:ShowOnMap(spot, instance)
   return false
 end
 
--- one row of a tab: its mark (or a camp icon cell), text, the right-hand words, a map or arrow button; returns its height
-local function drawRow(p, cd, e, x, y, w)
-  local r = {}
-  r.hl = cd:CreateTexture(nil, "BACKGROUND"); Skin.Solid(r.hl, Kit.Color("surface.2"), 1); r.hl:Hide()
-  r.text = Skin.Ink(cd, 12); r.right = Skin.Ink(cd, 11, Kit.Color("text.muted"))
-  if r.right.SetJustifyH then r.right:SetJustifyH("RIGHT") end
-  r.tipFrame = CreateFrame("Button", nil, cd)
-  Skin.Tooltip(r.tipFrame, "", nil)
-  r.tipFrame.panoplyLayoutSkip = true
-  r.tipFrame:SetScript("OnEnter", function(self) if self.tip and self.panoplyShowTip then self.panoplyShowTip() end end)
-  r.tipFrame:SetScript("OnLeave", function() if _G.GameTooltip then GameTooltip:Hide() end end)
-  r.text:SetText(e.text or ""); r.right:SetText(e.right or "")
-  if e.header then
-    local gt = Kit.Color("gold.title")
-    r.text:SetTextColor(gt[1], gt[2], gt[3], 1)
-  elseif e.item then
-    local info = C.ItemInfo and C.ItemInfo(e.item)
-    local qc = info and C.QualityColor and C.QualityColor(info.quality)
-    if qc then r.text:SetTextColor(qc[1], qc[2], qc[3], 1) else tint(r.text, "text.primary") end
+-- The rows of a tab (0.9.9.8.1 item 9e: many "?" icons, hovering an item showed nothing, and the list was to reuse the add-on's
+-- existing themes). They are drawn like the Auctions page's Prices list: an item slot (the shared
+-- Panoply.Auctions.Host.ItemSlot, 22 px, the quality on its rim), the name in the item's quality colour, the count or the
+-- place right-aligned, and the row lights under the mouse. A heading is the kit's section header (gold title, thin gold rule).
+--   The "?": every row still to do carried the game's ready-check "waiting" mark, and that mark IS a yellow question mark. Now a
+--   row shows its own picture (the item, what a recipe makes, the profession's icon for a trainer visit or a place); a row that is
+--   done has the kit's tick on its slot; a row with no picture of its own has nothing, or the tick when it is done.
+--   The hover: a row about an item shows the GAME's own tooltip of that item (Panoply.Icons:ShowItemTip), with the row's own
+--   words under it; a recipe that makes no item (an enchant) shows the game's tooltip of its spell.
+Page.SLOT, Page.LINE_H, Page.TEXT_X, Page.MAT_IN = 22, 26, 32, 28
+-- The slots are kept and used again by the next drawing (a tab can have 80 rows, and the page is drawn again on every bag change):
+-- Page:Draw hands the last drawing's slots back, takeSlot gives one out on the new content. A slot is a plain frame, never secure.
+Page.slotPool = {}
+local function takeSlot(p, parent, size)
+  size = size or Page.SLOT
+  local pool = Page.slotPool[size]
+  if not pool then pool = {} Page.slotPool[size] = pool end
+  local s = table.remove(pool)
+  if s then s:SetParent(parent) else s = Panoply.Auctions.Host.ItemSlot(parent, size) end
+  s.panoplySize = size
+  s:ClearAllPoints()
+  s:Show()
+  if s.badge then s.badge:Hide() end
+  if s.icon.SetTexCoord then s.icon:SetTexCoord(0, 1, 0, 1) end
+  -- (the row the slot lies on has the hover: the item's tooltip with the row's own words; the slot itself takes no mouse here)
+  if s.EnableMouse then s:EnableMouse(false) end
+  p.slots = p.slots or {}
+  p.slots[#p.slots + 1] = s
+  return s
+end
+function Page.ReleaseSlots(p)
+  for _, s in ipairs(p.slots or {}) do
+    Panoply.Icons:Release(s.icon)
+    s:Hide()
+    local pool = Page.slotPool[s.panoplySize or Page.SLOT]
+    pool[#pool + 1] = s
+  end
+  p.slots = {}
+end
+-- a slot's tick: the kit's own "done" mark (the one on the Camp tab's and the Legacy page's icon cells), on the slot's corner
+local function slotDone(slot, done)
+  if not done then if slot.badge then slot.badge:Hide() end return end
+  if not slot.badge then
+    slot.badge = slot:CreateTexture(nil, "OVERLAY", nil, 5)
+    slot.badge:SetSize(12, 12)
+    slot.badge:SetPoint("BOTTOMRIGHT", slot, "BOTTOMRIGHT", 3, -3)
+  end
+  Kit.Icon(slot.badge, "icon.state.done", { size = 12 })
+  slot.badge:Show()
+end
+-- a picture that is not an item's (a profession's icon, a recipe's spell): cropped like every game icon, the plain rim
+local function slotPicture(slot, tex)
+  slot:Set(tex)
+  if slot.icon.SetTexCoord then slot.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93) end
+end
+-- an item's picture: the game's own for the item (`known`: one the caller already has, the open recipe list's). While the game has
+-- not sent the item the slot shows the selected profession's icon, never the "?", and the shared icon helper paints the item's own
+-- picture the moment the game sends it (GET_ITEM_INFO_RECEIVED / ITEM_DATA_LOAD_RESULT).
+local function slotItem(slot, item, quality, known)
+  slot:Set(known, quality, item)
+  return Panoply.Icons:Apply(slot.icon, item, known, PUI.IconFor(PUI.selected))
+end
+Page.SlotItem = slotItem
+-- the row light of the Auctions lists (a soft rounded accent wash), one for a whole content frame: it moves to the row under the mouse
+local function rowLight(cd)
+  if cd.panoplyHover then return cd.panoplyHover end
+  local t = cd:CreateTexture(nil, "BACKGROUND")
+  Skin.Round(t, Skin.RADIUS.row, Skin.TEX.RFill)
+  t:SetVertexColor(Skin.colors.accent[1], Skin.colors.accent[2], Skin.colors.accent[3], Skin.ALPHA.rowHighlight)
+  t.panoplyLayoutSkip = true
+  t:Hide()
+  cd.panoplyHover = t
+  return t
+end
+Page.TakeSlot, Page.RowLight = takeSlot, rowLight
+-- the item a row shows: its own (a material, what a recipe makes), or the one a place sells (iconItem: the picture and the hover
+-- are the item's, the row's words are the place's)
+local function itemOf(e) return e.item or e.iconItem end
+-- the quality an item row is coloured by: the data's own (a recipe's), else what the game knows now (nil until it has sent the item)
+local function qualityOf(e)
+  if e.quality then return e.quality end
+  local item = itemOf(e)
+  local info = item and C.ItemInfo and C.ItemInfo(item)
+  return info and info.quality or nil
+end
+local function paintName(r, e)
+  if e.header then return end
+  -- (the name takes the quality colour where the row's words ARE the item's name: a material, a tool, a recipe; a sentence
+  -- about an item, "Make 47 x ...", stays plain)
+  local named = e.item or e.nameIsItem
+  local q = named and qualityOf(e) or nil
+  local qc = q and C.QualityColor and C.QualityColor(q)
+  if qc then r.text:SetTextColor(qc[1], qc[2], qc[3], 1)
+  elseif named then tint(r.text, "text.primary")
   elseif e.note or e.unknown or e.done then tint(r.text, "text.muted")
   else tint(r.text, "text.primary") end
+  if r.slot and itemOf(e) then
+    local c = (qualityOf(e) or 0) >= 2 and C.QualityColor(qualityOf(e)) or Skin.colors.slotLine
+    r.slot.rim:SetVertexColor(c[1], c[2], c[3], 1)
+  end
+end
+-- the row's hover: the game's tooltip of its item (or its recipe's spell), the row's own words under it; a row about no item
+-- keeps the plain tooltip (its title and words)
+local function rowTip(r, e)
+  local f = r.tipFrame
+  local plain = Skin.Tooltip(f, nil, nil)
+  local item = itemOf(e)
+  f.panoplyShowTip = function()
+    if item or e.spell then
+      local opts = { anchor = "ANCHOR_TOP", name = f.tip or plainText(e.text), body = f.tipBody }
+      if item then return Panoply.Icons:ShowItemTip(f, item, opts) end
+      return Panoply.Icons:ShowSpellTip(f, e.spell, opts)
+    end
+    if f.tip then return plain() end
+  end
+  f.panoplyTipItem, f.panoplyTipSpell = item, e.spell
+end
+
+-- one row of a tab: its picture (an item slot, or a camp icon cell), text, the right-hand words, a map or arrow button; returns its height
+local function drawRow(p, cd, e, x, y, w)
+  local r = {}
+  r.entry = e
+  r.tipFrame = CreateFrame("Button", nil, cd)
+  r.tipFrame.panoplyLayoutSkip = true
+  rowTip(r, e)
+  local hover = rowLight(cd)
   local hasBtn = (e.spot and e.spot.map) or e.instance
   local inner = w - (hasBtn and 26 or 0)
+  local rh
+  if e.header then
+    -- a heading: the kit's section header. Its right-hand words (Shopping: how old the auction prices are) are a line under it.
+    local first = #p.rows == 0
+    local top = first and 0 or SP.s
+    local hd = Kit.SectionHeader(cd, { title = e.text or "", size = 13 })
+    local hh = hd:Layout(x, y - top, w)
+    r.header, r.text = hd, hd.title
+    r.right = Skin.Ink(cd, 11, Kit.Color("text.muted"))
+    r.right:SetText(e.right or "")
+    rh = top + hh + SP.xs
+    if (e.right or "") ~= "" then
+      r.right:SetPoint("TOPLEFT", cd, "TOPLEFT", x, y - rh); r.right:SetWidth(w)
+      local th = ceil(TH(r.right, w)); r.right:SetHeight(th)
+      rh = rh + th + SP.xs
+    else r.right:Hide() end
+    r.tipFrame:SetPoint("TOPLEFT", cd, "TOPLEFT", x, y - top); r.tipFrame:SetSize(w, hh)
+    if e.tip then r.tipFrame.tip = e.tip; r.tipFrame.tipBody = e.tipBody end
+    r.tipFrame:SetScript("OnEnter", function(self) if self.tip and self.panoplyShowTip then self.panoplyShowTip() end end)
+    r.tipFrame:SetScript("OnLeave", function() if _G.GameTooltip then GameTooltip:Hide() end end)
+    p.rows[#p.rows + 1] = r
+    return rh
+  end
+  -- (a row that heads a card, a stage over its materials, is in the stronger face: Page.DrawGroups says which)
+  r.head = p.rowHead and true or nil
+  r.text = r.head and Skin.Name(cd, 12) or Skin.Ink(cd, 12); r.right = Skin.Ink(cd, 11, Kit.Color("text.muted"))
+  if r.right.SetJustifyH then r.right:SetJustifyH("RIGHT") end
+  r.text:SetText(e.text or ""); r.right:SetText(e.right or "")
+  local item = itemOf(e)
+  local picture = item or e.spell or e.icon or e.iconKey
+  local indent = e.mat and Page.MAT_IN or 0
+  local tx = e.camp and 36 or (indent + Page.TEXT_X)
   local solo = (e.right or "") == ""
-  local mark = (not e.header) and (not e.note) and not e.item
-  local tx = e.header and 0 or (e.camp and 32 or (e.item and 20 or (mark and 18 or 0)))
-  local lw, rw = floor((inner - tx) * 0.55), floor((inner - tx) * 0.45)
-  local tw = solo and (inner - tx) or (lw - SP.s)
-  r.text:SetWidth(tw); r.right:SetWidth(rw)
-  r.text:SetPoint("TOPLEFT", cd, "TOPLEFT", x + tx, y)
-  r.right:SetPoint("TOPRIGHT", cd, "TOPLEFT", x + inner, y)
-  local th = TH(r.text, tw); r.text:SetHeight(th)
-  local rh = max(16, th, (not solo) and TH(r.right, rw) or 0) + 4
-  if not solo then r.right:SetHeight(TH(r.right, rw)) end
+  -- the right-hand words take what they need, at most 45% of the row; the text has the rest
+  local room = inner - tx
+  local rw = solo and 0 or min(ceil(TW(r.right)) + 2, floor(room * 0.45))
+  local tw = solo and room or (room - rw - SP.s)
+  r.text:SetWidth(tw); r.right:SetWidth(max(1, rw))
+  local th = ceil(TH(r.text, tw)); r.text:SetHeight(th)
+  local rth = solo and 0 or ceil(TH(r.right, rw))
+  if not solo then r.right:SetHeight(rth) end
+  rh = max(e.note and not picture and (th + 6) or Page.LINE_H, th + 8, rth + 8)
+  if e.camp then rh = max(rh, 32) end
+  -- one line sits in the middle of the row; wrapped text starts at the top
+  local ty = (th + 8 >= rh) and 4 or floor((rh - th) / 2)
+  r.text:SetPoint("TOPLEFT", cd, "TOPLEFT", x + tx, y - ty)
+  r.right:SetPoint("TOPRIGHT", cd, "TOPLEFT", x + inner, y - ((rth + 8 >= rh) and 4 or floor((rh - rth) / 2)))
   if e.camp then
     local cell = Kit.IconCell(cd, { size = 28, accent = "professions" })
     local spell = e.camp.obj.name
@@ -642,52 +783,165 @@ local function drawRow(p, cd, e, x, y, w)
     cell:SetTexture(tex or PUI.IconFor(p.panoplySelected))
     local st = ({ known = "done", owned = "progress", missing = "todo", locked = "locked" })[e.camp.state] or "todo"
     cell:SetState(st, { progress = 0.5, tip = e.tip, tipBody = e.tipBody })
-    cell:SetPoint("TOPLEFT", cd, "TOPLEFT", x, y + 2)
+    cell:SetPoint("TOPLEFT", cd, "TOPLEFT", x + 2, y - 2)
     r.cell = cell
-    rh = max(rh, 32)
-  elseif mark then
-    r.check = cd:CreateTexture(nil, "OVERLAY"); r.check:SetSize(13, 13)
-    Skin.SetMark(r.check, e.done and "Ready" or "Waiting")
-    r.check:SetVertexColor(1, 1, 1, e.done and 1 or 0.6)
-    r.check:SetPoint("TOPLEFT", cd, "TOPLEFT", x, y)
-  elseif e.item then
-    r.icon = cd:CreateTexture(nil, "ARTWORK"); r.icon:SetSize(16, 16)
-    Panoply.Icons:Apply(r.icon, e.item)
-    r.icon:SetPoint("TOPLEFT", cd, "TOPLEFT", x, y)
-    rh = max(rh, 18)
+  elseif picture then
+    local slot = takeSlot(p, cd)
+    slot:SetPoint("TOPLEFT", cd, "TOPLEFT", x + 4 + indent, y - 2)
+    if item then
+      slotItem(slot, item, qualityOf(e))
+      -- (painted again by the shared icon helper when the game sends the item; the name's colour and the rim then too)
+      if not qualityOf(e) then
+        local id = C.ItemIDFromLink(item)
+        if id then p.waitRows = p.waitRows or {} p.waitRows[id] = p.waitRows[id] or {} table.insert(p.waitRows[id], r) end
+      end
+    else
+      -- a recipe that makes no item: its spell's picture; the Auction House: the skin's game icon for it; a trainer visit or a
+      -- place: the profession's own icon. Never the "?".
+      local key = e.iconKey and Skin.Resolve(Skin.GAME_ICONS, e.iconKey)
+      slotPicture(slot, (e.spell and Panoply.Icons:Spell(e.spell)) or (key and key.path) or e.icon or PUI.IconFor(p.panoplySelected))
+    end
+    slotDone(slot, e.done)
+    r.slot, r.icon = slot, slot.icon
+  elseif e.done and not e.note then
+    -- no picture of its own, and done: the tick alone, in the slot's column
+    r.check = cd:CreateTexture(nil, "OVERLAY"); r.check:SetSize(14, 14)
+    Skin.SetMark(r.check, "Ready")
+    r.check:SetPoint("TOPLEFT", cd, "TOPLEFT", x + 4 + floor((Page.SLOT - 14) / 2), y - min(ty + 1, floor((rh - 14) / 2)))
   end
-  r.hl:SetPoint("TOPLEFT", cd, "TOPLEFT", x - 4, y + 3); r.hl:SetSize(w + 4, rh)
-  if e.current then r.hl:Show() end
+  paintName(r, e)
+  -- the stage you are on keeps its light (a texture of its own; the others share the one that follows the mouse)
+  if e.current then
+    r.hl = cd:CreateTexture(nil, "BACKGROUND")
+    Skin.Round(r.hl, Skin.RADIUS.row, Skin.TEX.RFill)
+    r.hl:SetVertexColor(Skin.colors.accent[1], Skin.colors.accent[2], Skin.colors.accent[3], Skin.ALPHA.rowHighlight)
+    r.hl.panoplyLayoutSkip = true
+    r.hl:SetPoint("TOPLEFT", cd, "TOPLEFT", x, y); r.hl:SetSize(w, rh)
+  end
   if hasBtn then
     if e.mapButton or e.instance then
       r.map = mapButton(cd)
       r.map.spot, r.map.instance = e.spot, e.instance
-      r.map:SetPoint("TOPLEFT", cd, "TOPLEFT", x + w - 20, y + 2)
+      r.map:SetPoint("TOPLEFT", cd, "TOPLEFT", x + w - 20, y - 3)
     else
       r.arrow = PUI.ArrowButton(cd, function(self) PUI:PointAt(self.spot, self.label2) end)
       r.arrow.spot, r.arrow.label2 = e.spot, e.text
-      r.arrow:SetPoint("TOPLEFT", cd, "TOPLEFT", x + w - 20, y + 2)
+      r.arrow:SetPoint("TOPLEFT", cd, "TOPLEFT", x + w - 20, y - 3)
     end
   end
-  r.tipFrame:SetPoint("TOPLEFT", cd, "TOPLEFT", x, y + 2); r.tipFrame:SetSize(inner, rh)
+  r.tipFrame:SetPoint("TOPLEFT", cd, "TOPLEFT", x, y); r.tipFrame:SetSize(inner, rh)
   if e.tip then r.tipFrame.tip = e.tip; r.tipFrame.tipBody = e.tipBody end
-  -- A row that is a link to another page: the click opens it, the hover lights the row
+  local lights = (picture or e.tip or e.onClick) and not e.current
+  r.lights = lights and true or false
+  r.tipFrame:SetScript("OnEnter", function(self)
+    if lights then
+      hover:ClearAllPoints(); hover:SetPoint("TOPLEFT", cd, "TOPLEFT", x, y); hover:SetSize(w, rh)
+      hover:Show()
+      hover.panoplyRow = r
+    end
+    if self.panoplyShowTip then self.panoplyShowTip() end
+  end)
+  r.tipFrame:SetScript("OnLeave", function()
+    if hover.panoplyRow == r then hover:Hide() hover.panoplyRow = nil end
+    if _G.GameTooltip then GameTooltip:Hide() end
+  end)
+  -- A row that is a link to another page: the click opens it
   if e.onClick then
     r.tipFrame:SetScript("OnClick", function() e.onClick() end)
-    r.tipFrame:SetScript("OnEnter", function(self) r.hl:Show() if self.tip and self.panoplyShowTip then self.panoplyShowTip() end end)
-    r.tipFrame:SetScript("OnLeave", function() if not e.current then r.hl:Hide() end if _G.GameTooltip then GameTooltip:Hide() end end)
     r.link = e.onClick
   end
   -- a secure button only on a row that opens a profession (a trainer visit): a redraw makes no others
   if e.openProf then
     PUI:SetOpen(r, cd, e.openProf)
-    PUI:PlaceOpen(r, cd, x, y + 2, inner, rh)
+    PUI:PlaceOpen(r, cd, x, y, inner, rh)
   end
-  r.entry = e
   p.rows[#p.rows + 1] = r
   return rh
 end
 Page.DrawRow = drawRow
+
+-- The rows of a tab, in groups (0.9.9.8.1: "no clear separation between the lines, hard to read, hard to follow"). The look is the
+-- kit's group of rows (Kit.ListBack, Kit.ListLine: UI/KitParts.lua), the same on every page that lists things:
+--   a heading (the kit's section header) stands alone and starts a part of the list
+--   a row with rows under it (a stage and its materials; an item and where else it is) is a card of its own, its first line in
+--     the stronger face, a thin line over each row under it
+--   rows with none under them share one card, a thin line between them
+--   a plain note (one muted sentence) stands alone, outside the cards
+-- Within one part every row is drawn the same way: when any of its rows has rows under it, each of them is its own card.
+local function isUnder(e) return (e.mat or e.bankNote or e.altNote) and true or false end
+local function isNote(e) return e.note and not isUnder(e) and not (e.item or e.iconItem or e.spell or e.icon or e.iconKey or e.camp) end
+function Page.DrawGroups(p, cd, rows, cy, cw)
+  local L = Kit.LIST
+  local X, W = 4, cw - 4
+  local inX, inW = X + L.pad, W - 2 * L.pad
+  local n = #rows
+  -- which parts hold a row with rows under it
+  local part, parts, deep = 0, {}, {}
+  for i, e in ipairs(rows) do
+    if e.header then part = part + 1 end
+    parts[i] = part
+    if isUnder(e) and i > 1 and not rows[i - 1].header and not isNote(rows[i - 1]) then deep[part] = true end
+  end
+  local card            -- { top = y of the card's top, rows = how many rows it holds }
+  p.groups = {}
+  local function close()
+    if not card then return end
+    local h = (card.top - cy) + L.padY
+    card.back = Kit.ListBack(cd, X, card.top, W, h)
+    card.h = h
+    p.groups[#p.groups + 1] = card
+    cy = cy - L.padY - L.gap
+    card = nil
+  end
+  local function open(kind)
+    card = { top = cy, rows = 0, kind = kind }
+    cy = cy - L.padY
+  end
+  for i, e in ipairs(rows) do
+    if e.header or isNote(e) then
+      close()
+      cy = cy - drawRow(p, cd, e, X, cy, W)
+    else
+      local under = isUnder(e)
+      local own = deep[parts[i]]
+      if under then
+        if not card then open("flat") end
+      elseif own or not card or card.kind ~= "flat" then
+        close()
+        open(own and "own" or "flat")
+      end
+      if card.rows > 0 then
+        -- the thin line over this row (a row under another: from where its words start)
+        local lx = under and (inX + Page.MAT_IN) or inX
+        Kit.ListLine(cd, lx, cy, inX + inW - lx)
+        cy = cy - 1
+      end
+      p.rowHead = (not under and own and i < n and isUnder(rows[i + 1])) or nil
+      cy = cy - drawRow(p, cd, e, inX, cy, inW)
+      p.rowHead = nil
+      card.rows = card.rows + 1
+    end
+  end
+  close()
+  return cy
+end
+
+-- The game sent an item a row was waiting for: its name takes the item's quality colour and its slot's rim too (the picture is
+-- painted by the shared icon helper). Only colours change: nothing is made, moved, shown or hidden, so this is safe in a fight.
+function Page.ItemArrived(id)
+  local p = Panoply.Menu and Panoply.Menu.pages and Panoply.Menu.pages.Professions
+  id = tonumber(id)
+  local list = p and id and p.waitRows and p.waitRows[id]
+  if not list then return 0 end
+  p.waitRows[id] = nil
+  local n = 0
+  for _, r in ipairs(list) do
+    if r.entry and r.text then paintName(r, r.entry) n = n + 1 end
+  end
+  return n
+end
+Panoply:On("GET_ITEM_INFO_RECEIVED", function(_, id, ok) if ok ~= false then Page.ItemArrived(id) end end)
+Panoply:On("ITEM_DATA_LOAD_RESULT", function(_, id, ok) if ok ~= false then Page.ItemArrived(id) end end)
 
 -- a status chip's words for an entry
 local CHIP_KIND = { craft = "craft", gather = "gather", train = "train", blocked = "blocked", maxed = "maxed" }
@@ -1066,7 +1320,8 @@ function Page:Draw(p, entries, views, v, W, H, band)
   if p.fixed then p.fixed:Hide() end
   if p.listHolder then p.listHolder:Hide() end
   if p.content then p.content:Hide() end
-  p.cards, p.rows = {}, {}
+  p.cards, p.rows, p.waitRows = {}, {}, nil
+  Page.ReleaseSlots(p)
   local fixed = CreateFrame("Frame", nil, p)
   fixed:SetPoint("TOPLEFT", p, "TOPLEFT", 0, 0); fixed:SetSize(W, H)
   fixed.panoplyGapOK = true
@@ -1344,7 +1599,7 @@ function Page:DrawDetail(p, fixed, v, X, y, DW, H)
   p.content = content
   local cw = DW - 14
   local cy = -2
-  for _, e in ipairs(v.rows or {}) do cy = cy - drawRow(p, content, e, 4, cy, cw - 4) end
+  cy = Page.DrawGroups(p, content, v.rows or {}, cy, cw)
   if (v.footer or "") ~= "" then
     local ft = Skin.Ink(content, 11, Kit.Color("text.primary")); ft:SetText(v.footer)
     ft:SetPoint("TOPLEFT", content, "TOPLEFT", 4, cy - SP.s); ft:SetWidth(cw - 4)
@@ -1536,6 +1791,30 @@ function Page:DrawStarter(p, fixed, v, X, y, DW, H)
   end
 end
 
+-- The hover of the crafting view (0.9.9.8.1): the GAME's own tooltip of what a recipe makes (j == nil) or of its j-th material,
+-- drawn by the profession window's own code (Modules/ProfWindow PW:ShowTip: the open session's item, else its link, else its
+-- id); `words` are our own line under it (how many you can make). Never stats of our own.
+function Page.CraftTip(owner, r, j, words)
+  local PWin = Panoply.ProfWindow
+  local rg = j and r and r.reagents and r.reagents[j]
+  local shown = false
+  if PWin and PWin.ShowTip and r then
+    local okT, did = pcall(PWin.ShowTip, PWin, owner, r, j)
+    shown = okT and did and true or false
+  end
+  local GT = _G.GameTooltip
+  if not shown then
+    local id = rg and rg.itemID or ((not j) and r and not r.craft and r.itemID) or nil
+    return Panoply.Icons:ShowItemTip(owner, id, { name = (rg and rg.name) or (r and r.name) or "", body = words })
+  end
+  if words and words ~= "" and GT and GT.AddLine then
+    GT:AddLine(" ")
+    GT:AddLine(words, 0.9, 0.9, 0.88, true)
+    GT:Show()
+  end
+  return true
+end
+
 -- The crafting view of the open profession (the header's button opened it here). Pinned: the search row (the search,
 -- All / Can make, Game window). Under it, Wide and Medium: the recipe list beside the selected recipe; Narrow: the list above it. The
 -- recipe's name, its count and its materials (have / need) scroll on their own; the quantity, Make and Make All stay under them.
@@ -1619,18 +1898,25 @@ function Page:DrawCraft(p, fixed, v, X, y, DW, H)
     local fs = Skin.Ink(b, 12)
     local c = DIFF[r.difficulty]
     if c then fs:SetTextColor(c[1], c[2], c[3], 1) else tint(fs, "text.primary") end
-    local fw = cw - 8 - rw - (rw > 0 and SP.s or 0)
+    -- (0.9.9.8.1) the recipe's picture in an item slot, like the rows of the tabs; its hover is the game's own tooltip of
+    -- what it makes (the profession window's ShowTip: the open session's item, else its link), then how many you can make
+    local fw = cw - Page.TEXT_X - 4 - rw - (rw > 0 and SP.s or 0)
     fs:SetWidth(fw); fs:SetText(r.name or "")
     local fh = ceil(TH(fs, fw)); fs:SetHeight(fh)
-    fs:SetPoint("TOPLEFT", b, "TOPLEFT", 4, -2)
-    cnt:SetPoint("TOPRIGHT", b, "TOPRIGHT", -4, -2)
-    local rh = max(18, fh + 4)
+    local rh = max(Page.LINE_H, fh + 8)
+    local ty = (fh + 8 >= rh) and 4 or floor((rh - fh) / 2)
+    fs:SetPoint("TOPLEFT", b, "TOPLEFT", Page.TEXT_X, -ty)
+    cnt:SetPoint("TOPRIGHT", b, "TOPRIGHT", -4, -ty)
     b:SetSize(cw, rh)
+    local slot = takeSlot(p, b)
+    slot:SetPoint("TOPLEFT", b, "TOPLEFT", 4, -2)
+    if r.itemID and not r.craft then slotItem(slot, r.itemID, nil, r.icon) else slotPicture(slot, r.icon or PUI.IconFor(PUI.selected)) end
     Skin.Tooltip(b, r.name or "", words)
+    b.panoplyShowTip = function() return Page.CraftTip(b, r, nil, words) end
     b:SetScript("OnEnter", function(self) hl:Show() if self.panoplyShowTip then self.panoplyShowTip() end end)
     b:SetScript("OnLeave", function() if not sel then hl:Hide() end if _G.GameTooltip then GameTooltip:Hide() end end)
     b:SetScript("OnClick", function() PUI:CraftSelect(r.name) end)
-    b.text, b.count, b.panoplyRecipe, b.panoplySelected = fs, cnt, r.name, sel
+    b.text, b.count, b.slot, b.panoplyRecipe, b.panoplySelected = fs, cnt, slot, r.name, sel
     p.craftRows[#p.craftRows + 1] = b
     cy = cy - rh
   end
@@ -1661,18 +1947,23 @@ function Page:DrawCraft(p, fixed, v, X, y, DW, H)
     local h = ceil(TH(t, iw - 4)); t:SetHeight(h)
     iy = iy - h
   else
-    local tex = ic:CreateTexture(nil, "ARTWORK")
-    tex:SetSize(24, 24); tex:SetPoint("TOPLEFT", ic, "TOPLEFT", 4, iy)
     -- (WoW Forever's recipe list can come without a picture; the made item's own is used then, and painted again
-    -- when the game sends the item)
-    if r.itemID and not r.craft then
-      Panoply.Icons:Apply(tex, r.itemID, r.icon, PUI.IconFor(PUI.selected))
-    else tex:SetTexture(r.icon or PUI.IconFor(PUI.selected)) end
-    local nx = 4 + 24 + SP.s
+    -- when the game sends the item; never the "?": the profession's icon meanwhile)
+    local big = takeSlot(p, ic, 28)
+    big:SetPoint("TOPLEFT", ic, "TOPLEFT", 4, iy)
+    if r.itemID and not r.craft then slotItem(big, r.itemID, nil, r.icon) else slotPicture(big, r.icon or PUI.IconFor(PUI.selected)) end
+    local nx = 4 + 28 + SP.s
     local nm = Skin.Text(ic, 14, Kit.Color("text.primary"), nil, "semi")
     nm:SetPoint("TOPLEFT", ic, "TOPLEFT", nx, iy); nm:SetWidth(iw - nx); nm:SetText(r.name or "")
     local nmh = ceil(TH(nm, iw - nx)); nm:SetHeight(nmh)
-    iy = iy - max(24, nmh) - SP.xs
+    -- the hover of the made item: its picture and its name
+    local hit = CreateFrame("Button", nil, ic)
+    hit:SetPoint("TOPLEFT", ic, "TOPLEFT", 4, iy); hit:SetSize(iw - 4, max(28, nmh))
+    hit.panoplyLayoutSkip = true
+    hit:SetScript("OnEnter", function(self) Page.CraftTip(self, r) end)
+    hit:SetScript("OnLeave", function() if _G.GameTooltip then GameTooltip:Hide() end end)
+    p.craftMade = { slot = big, name = nm, hit = hit }
+    iy = iy - max(28, nmh) - SP.xs
     local _, countWords = PUI.CraftCount(r)
     local cnt = Skin.Ink(ic, 11, Kit.Color("text.muted")); cnt:SetText(countWords)
     cnt:SetPoint("TOPLEFT", ic, "TOPLEFT", 4, iy); cnt:SetWidth(iw - 4)
@@ -1685,34 +1976,49 @@ function Page:DrawCraft(p, fixed, v, X, y, DW, H)
     iy = iy - lh - SP.xs
     local inclBank = Panoply.Professions:IncludeBank()
     p.craftAltNotes = {}
-    for _, rg in ipairs(r.reagents or {}) do
+    for j, rg in ipairs(r.reagents or {}) do
       local have, need = tonumber(rg.bags) or 0, tonumber(rg.need) or 1
       local bank = tonumber(rg.bank) or 0
-      local rt = ic:CreateTexture(nil, "ARTWORK"); rt:SetSize(16, 16); rt:SetPoint("TOPLEFT", ic, "TOPLEFT", 4, iy)
-      -- (WoW Forever lists a material by item id only, with no picture: it had none here at all)
-      if rg.itemID then Panoply.Icons:Apply(rt, rg.itemID, rg.icon) elseif rg.icon then rt:SetTexture(rg.icon) end
+      -- (0.9.9.8.1) a material is an item row like the tabs': its slot, its name in its quality colour, have / need at the right,
+      -- and the game's own tooltip of the item under the mouse
       -- (the number is what is in your bags; short only when the stock that counts is short: the bank too with Include bank on)
       local right = Skin.Ink(ic, 12, Kit.Color((have + (inclBank and bank or 0)) >= need and "text.primary" or "state.bad"))
       if right.SetWordWrap then right:SetWordWrap(false) end
       if right.SetJustifyH then right:SetJustifyH("RIGHT") end
       right:SetText(("%d / %d"):format(have, need))
       local rw = ceil(TW(right)) + 2
-      right:SetWidth(rw); right:SetHeight(ceil(TH(right, rw)))
-      right:SetPoint("TOPRIGHT", ic, "TOPLEFT", iw, iy)
-      local nw = iw - 24 - rw - SP.s
+      local rth = ceil(TH(right, rw))
+      right:SetWidth(rw); right:SetHeight(rth)
+      local nw = iw - Page.TEXT_X - rw - SP.s
       local rn = Skin.Ink(ic, 12, Kit.Color("text.primary"))
       rn:SetText((rg.name or ("Item " .. tostring(rg.itemID or "?"))) .. (bank > 0 and (" \194\183 " .. CC.inBank:format(bank)) or ""))
-      rn:SetPoint("TOPLEFT", ic, "TOPLEFT", 24, iy); rn:SetWidth(nw)
+      rn:SetWidth(nw)
       local rnh = ceil(TH(rn, nw)); rn:SetHeight(rnh)
-      p.craftReagents[#p.craftReagents + 1] = { name = rn, count = right, have = have, need = need, bank = bank }
-      iy = iy - max(18, rnh + 2)
+      local rowH = max(Page.LINE_H, rnh + 8)
+      local ty = (rnh + 8 >= rowH) and 4 or floor((rowH - rnh) / 2)
+      rn:SetPoint("TOPLEFT", ic, "TOPLEFT", Page.TEXT_X, iy - ty)
+      right:SetPoint("TOPRIGHT", ic, "TOPLEFT", iw, iy - ((rth + 8 >= rowH) and 4 or floor((rowH - rth) / 2)))
+      local info = rg.itemID and C.ItemInfo and C.ItemInfo(rg.itemID)
+      local qc = info and info.quality and C.QualityColor(info.quality)
+      if qc then rn:SetTextColor(qc[1], qc[2], qc[3], 1) end
+      local slot = takeSlot(p, ic)
+      slot:SetPoint("TOPLEFT", ic, "TOPLEFT", 4, iy - 2)
+      -- (WoW Forever lists a material by item id only, with no picture: the item's own, painted when the game sends it)
+      if rg.itemID then slotItem(slot, rg.itemID, info and info.quality, rg.icon) else slotPicture(slot, rg.icon or PUI.IconFor(PUI.selected)) end
+      local rhit = CreateFrame("Button", nil, ic)
+      rhit:SetPoint("TOPLEFT", ic, "TOPLEFT", 0, iy); rhit:SetSize(iw, rowH)
+      rhit.panoplyLayoutSkip = true
+      rhit:SetScript("OnEnter", function(self) Page.CraftTip(self, r, j) end)
+      rhit:SetScript("OnLeave", function() if _G.GameTooltip then GameTooltip:Hide() end end)
+      p.craftReagents[#p.craftReagents + 1] = { name = rn, count = right, have = have, need = need, bank = bank, slot = slot, hit = rhit }
+      iy = iy - rowH
       -- what your other characters hold of it: a pull note, never counted
       if rg.itemID and #p.craftAltNotes < 3 then
         for _, a in ipairs(Panoply.Professions:AltNotes(rg.itemID, rg.name)) do
           if #p.craftAltNotes < 3 then
             local an = Skin.Ink(ic, 11, Kit.Color("text.muted")); an:SetText(a.text)
-            an:SetPoint("TOPLEFT", ic, "TOPLEFT", 24, iy); an:SetWidth(iw - 24)
-            local anh = ceil(TH(an, iw - 24)); an:SetHeight(anh)
+            an:SetPoint("TOPLEFT", ic, "TOPLEFT", Page.TEXT_X, iy); an:SetWidth(iw - Page.TEXT_X)
+            local anh = ceil(TH(an, iw - Page.TEXT_X)); an:SetHeight(anh)
             p.craftAltNotes[#p.craftAltNotes + 1] = an
             iy = iy - anh - 2
           end
@@ -1812,7 +2118,9 @@ function Page:DrawNext(p, card, n, v, DW, nh, compact)
     for _, f in ipairs(n.facts or {}) do
       if f then
         local m = card:CreateTexture(nil, "OVERLAY"); m:SetSize(12, 12)
-        Skin.SetMark(m, f.ok and "Ready" or "Waiting")
+        -- (0.9.9.8.1: a requirement not met yet had the game's ready-check "waiting" mark, which is a question mark; it is
+        -- the kit's lock now, the one on a locked icon cell)
+        if f.ok then Skin.SetMark(m, "Ready") else Kit.Icon(m, "icon.state.locked", { size = 12 }) end
         m:SetVertexColor(1, 1, 1, f.ok and 1 or 0.7)
         m:SetPoint("TOPLEFT", card, "TOPLEFT", fx, cy - 1)
         local ft = Skin.Ink(card, 11, Kit.Color(f.ok and "text.primary" or "state.bad"))
@@ -1838,7 +2146,8 @@ function Page:DrawNext(p, card, n, v, DW, nh, compact)
     local matRows = {}
     for _, m in ipairs(n.matsList or {}) do
       local ic = card:CreateTexture(nil, "ARTWORK"); ic:SetSize(16, 16)
-      if m.id then Panoply.Icons:Apply(ic, m.id) end
+      -- (while the game has not sent the item: the profession's icon, never the "?")
+      if m.id then Panoply.Icons:Apply(ic, m.id, nil, PUI.IconFor(PUI.selected)) end
       ic:SetPoint("TOPLEFT", card, "TOPLEFT", tx, cy)
       local nm = Skin.Ink(card, 12)
       local info = m.id and C.ItemInfo and C.ItemInfo(m.id)
@@ -1856,7 +2165,20 @@ function Page:DrawNext(p, card, n, v, DW, nh, compact)
       nm:SetWidth(max(40, tw - 20 - cw - SP.s))
       local nh = max(16, ceil(TH(nm, max(40, tw - 20 - cw - SP.s))))
       nm:SetHeight(nh)
-      matRows[#matRows + 1] = { icon = ic, name = nm, count = ct }
+      -- the material's own hover: the game's tooltip of the item (the card's own tooltip is under it)
+      local mh
+      if m.id then
+        mh = CreateFrame("Button", nil, card)
+        mh:SetPoint("TOPLEFT", card, "TOPLEFT", tx, cy); mh:SetSize(tw, nh)
+        mh.panoplyLayoutSkip = true
+        local have, need = m.have, m.need
+        mh:SetScript("OnEnter", function(self)
+          Panoply.Icons:ShowItemTip(self, m.id, { anchor = "ANCHOR_TOP", name = m.name,
+            body = (have and need) and ("Have %d, need %d."):format(have, need) or nil })
+        end)
+        mh:SetScript("OnLeave", function() if _G.GameTooltip then GameTooltip:Hide() end end)
+      end
+      matRows[#matRows + 1] = { icon = ic, name = nm, count = ct, hit = mh, item = m.id }
       cy = cy - nh - 2
     end
     card.matRows = matRows
@@ -1894,6 +2216,10 @@ function Page:DrawNext(p, card, n, v, DW, nh, compact)
   tipArea:SetScript("OnEnter", function(self) if self.panoplyShowTip then self.panoplyShowTip() end end)
   tipArea:SetScript("OnLeave", function() if _G.GameTooltip then GameTooltip:Hide() end end)
   card.tipArea, card.panoplyFullTitle = tipArea, n.title
+  -- (the materials' own hover areas lie over the card's)
+  for _, mr in ipairs(card.matRows or {}) do
+    if mr.hit and mr.hit.SetFrameLevel then mr.hit:SetFrameLevel((tipArea:GetFrameLevel() or 1) + 1) end
+  end
   -- the guide's own step (a train or learn card has one when the guide shows a trainer visit)
   local gstep = n.step or v.nextStep
   if card.go then card.go:SetEnabledLook(gstep ~= nil) end

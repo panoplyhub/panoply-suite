@@ -267,6 +267,9 @@ function Home.Tiles()
         t.itemRef = best.link or best.itemID   -- the tile paints the picture through Panoply.Icons (late items too)
       elseif g.working then
         t.title, t.sub = "Looking...", "The gear engine is still weighing your gear"
+      elseif g.noWeights then
+        -- 0.9.9.8.1: no weights, nothing scored: never "Nothing beats what you wear" then
+        t.title, t.sub = "No gear scores", (g.best and g.best.weightsOff) or "There are no stat weights for this class"
       else
         t.title, t.sub = "None now", "Nothing beats what you wear"
       end
@@ -327,7 +330,12 @@ local function tileFrame(parent)
   t.sub = Skin.Ink(t, 11, Skin.colors.inkSoft)
   t.label = Skin.Label(t, 9, Skin.colors.inkSoft)
   t:SetScript("OnClick", function(self) if self.line then Home.Open(self.line) end end)
-  t:SetScript("OnEnter", function(self) if self.panoplyShowTip then self.panoplyShowTip() end end)
+  -- (0.9.9.8.1, the hover rule) a tile about an item (the next upgrade): the GAME's own tooltip of the item, the tile's words under it
+  t:SetScript("OnEnter", function(self)
+    local l = self.line
+    if l and l.itemRef then Panoply.Icons:ShowItemTip(self, l.itemRef, { anchor = "ANCHOR_TOP", name = self.tip, body = self.tipBody })
+    elseif self.panoplyShowTip then self.panoplyShowTip() end
+  end)
   t:SetScript("OnLeave", function() if _G.GameTooltip then GameTooltip:Hide() end end)
   return t
 end

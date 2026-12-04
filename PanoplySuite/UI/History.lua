@@ -183,7 +183,10 @@ function Hist:ForwardTo() return self.list[self.index + 1] end
 -- carries secure buttons: the game does not let it be hidden; Menu says so in chat).
 function Hist:Restore(e)
   local M, G, Cat = menu(), Panoply.PageSettings, Panoply.Catalog
-  if not M.frame:IsShown() then M.frame:Show() end
+  if not M.frame:IsShown() then
+    if M.MayShow and not M:MayShow(e.page) then return false end   -- in a fight the window waits for its end
+    M.frame:Show()
+  end
   -- the page first: when it cannot be shown now, nothing of what is on screen is changed (the settings panel stays as it is)
   if M.current ~= e.page or not (G and G.open) then M:Select(e.page) end
   if M.current ~= e.page then return false end

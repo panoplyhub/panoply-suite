@@ -1,10 +1,10 @@
-# Panoply Suite 0.9.9.8
+# Panoply Suite 0.9.9.8.1
 
 A personal leveling and professions guide for **WoW Forever**, for Alliance and Horde.
 Since 0.9.7 Panoply Suite is for WoW Forever only.
 
 ## Install
-The download `PanoplySuite-0.9.9.8.zip` holds five folders, and all five go into the game's AddOns folder:
+The download `PanoplySuite-0.9.9.8.1.zip` holds five folders, and all five go into the game's AddOns folder:
 
 | Folder | What it is |
 |---|---|
@@ -16,7 +16,7 @@ The download `PanoplySuite-0.9.9.8.zip` holds five folders, and all five go into
 
 **Windows (10 or 11)**
 1. Quit World of Warcraft (the game itself; the Battle.net app can stay open).
-2. Right-click `PanoplySuite-0.9.9.8.zip`, choose "Extract All...", then "Extract". Open the new folder.
+2. Right-click `PanoplySuite-0.9.9.8.1.zip`, choose "Extract All...", then "Extract". Open the new folder.
 3. Open `World of Warcraft\_forever_\Interface\AddOns` (usually in `C:\Program Files (x86)\`). Create `Interface` and
    `AddOns` if they are missing.
 4. If you are updating, delete the old `PanoplySuite`, `PanoplySuite_QuestData`, `PanoplySuite_RouteData`,
@@ -27,7 +27,7 @@ The download `PanoplySuite-0.9.9.8.zip` holds five folders, and all five go into
 
 **Mac**
 1. Quit World of Warcraft.
-2. Double-click `PanoplySuite-0.9.9.8.zip`. A folder with the five folders appears next to it.
+2. Double-click `PanoplySuite-0.9.9.8.1.zip`. A folder with the five folders appears next to it.
 3. In Finder open `/Applications/World of Warcraft/_forever_/Interface/AddOns`. Create `Interface` and `AddOns` if they
    are missing.
 4. If you are updating, move the old `PanoplySuite`, `PanoplySuite_QuestData`, `PanoplySuite_RouteData`,
@@ -39,7 +39,7 @@ Your settings and progress are kept: they live in the game's `WTF` folder, which
 WoW Forever and installs into `_forever_` only; put nothing into any other game folder. If your Forever folder has
 another name, use whichever folder holds your Forever game.
 
-Updating from an earlier version: versions before 0.9.9.8 also put one or two small stand-in folders into AddOns. Panoply
+Updating from an earlier version: versions before 0.9.9.8.1 also put one or two small stand-in folders into AddOns. Panoply
 Suite no longer uses or ships them, and the installer removes them. You can tell one by two things: its .toc file has the
 line `## X-Panoply-StandIn: 1`, and it has no `Core`, `UI` or `Engine` folder inside. You may delete such a folder. Leave
 every other folder alone, including any add-on you installed yourself.

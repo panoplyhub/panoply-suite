@@ -98,6 +98,8 @@ local FROM_TEXT = {
   tree = "That is the talent tree your plan has the most points in.",
   talents = "That is the talent tree you have put the most points in. Pick a plan in Talents & spells to weigh for it instead.",
   default = "That is the usual leveling spec of your class, until you pick a plan or spend talent points.",
+  setting = "That is the spec you chose for stat weights in the guide's own settings.",
+  custom = "That is the scale you imported and chose in the guide's own settings.",
 }
 CG.NOTE = "The scores are a guide. They weigh the stats your plan uses most and do not know enchants, set bonuses or special effects."
 CG.EMPTY_TEXT = {
@@ -195,7 +197,8 @@ local function fillWorn(p, cw, who)
     local item, score = Panoply.Gear:Worn(who, r.slotId)
     total = total + score
     r:ClearAllPoints(); r:SetPoint("TOPLEFT", wc, "TOPLEFT", PAD, y)
-    local sw, sh = value(r.score, r, inner, 0, item and Panoply.Gear.Num(score) or "")
+    -- (no weights: no number, not "0.0")
+    local sw, sh = value(r.score, r, inner, 0, (item and who.stats) and Panoply.Gear.Num(score) or "")
     local nameW = math.max(20, inner - slotW - sw - SP.s)
     local c = item and qualityColor(item.quality) or Skin.colors.dim
     r.name:SetTextColor(c[1], c[2], c[3], 1)
@@ -204,8 +207,8 @@ local function fillWorn(p, cw, who)
     local h = math.max(sh, nh, lh)
     r:SetSize(inner, h)
     r.panoplyItem = item
-    r.panoplyTipLine = item and ("Worth " .. Panoply.Gear.Num(score) .. " to " .. (who.planName or "you") .. ".") or nil
-    if item then
+    r.panoplyTipLine = (item and who.stats) and ("Worth " .. Panoply.Gear.Num(score) .. " to " .. (who.planName or "you") .. ".") or nil
+    if item and who.stats then
       -- why: the three stats that count most (the engine's breakdown)
       local v = Panoply.Gear:Score(item, who)
       local top = v and Panoply.Gear.BreakdownText(v, 3) or ""
@@ -217,7 +220,7 @@ local function fillWorn(p, cw, who)
   y = y - SP.xs
   wc.rule:ClearAllPoints(); wc.rule:SetPoint("TOPLEFT", wc, "TOPLEFT", PAD, y); wc.rule:SetSize(inner, 1)
   y = y - SP.s
-  local tw, th = value(wc.total, wc, cw - PAD, y, Panoply.Gear.Num(total))
+  local tw, th = value(wc.total, wc, cw - PAD, y, who.stats and Panoply.Gear.Num(total) or "")
   wc.totalLabel:ClearAllPoints(); wc.totalLabel:SetPoint("TOPLEFT", wc, "TOPLEFT", PAD, y)
   local tlw = inner - tw - SP.s
   wc.totalLabel:SetWidth(tlw)
@@ -264,7 +267,7 @@ local function fillUps(p, cw, who)
     end
   end
   if #list == 0 then
-    y = block(uc.empty, uc, PAD, y, inner, CG.EMPTY_TEXT[state ~= "ok" and state or "none"]) - SP.s
+    y = block(uc.empty, uc, PAD, y, inner, (state == "noclass" and who.weightsOff) or CG.EMPTY_TEXT[state ~= "ok" and state or "none"]) - SP.s
   else
     uc.empty:Hide()
   end
@@ -284,7 +287,9 @@ function CG:FillPanel(p)
   p.title:SetWidth(W); p.title:SetText(who.stats and ("Gear for your " .. (CG.CLASS_NAME[who.class] or "class")) or "Gear")
   local hh = TH(p.title, W); p.title:SetHeight(hh)
   y = y - hh - SP.xs
-  y = block(p.sub, p, 0, y, W, who.stats and (who.weighedFor .. ". " .. (FROM_TEXT[who.from or "default"] or "")) or CG.EMPTY_TEXT.noclass) - SP.s
+  -- "Weighed for <plan>. That is ... Weights: <where the numbers come from>." Without weights: the words that say why, and no number
+  y = block(p.sub, p, 0, y, W, who.stats and (who.weighedFor .. ". " .. (FROM_TEXT[who.from or "default"] or "")
+    .. (who.weightsLine and (" " .. who.weightsLine .. ".") or "")) or who.weightsOff or CG.EMPTY_TEXT.noclass) - SP.s
   local st = Panoply.SpecTrainer
   if st and st.OpenPlanner and who.stats then
     local _, bh = Skin.FitButton(p.plan, 120, W)

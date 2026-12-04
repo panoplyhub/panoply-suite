@@ -80,6 +80,7 @@ end
 
 -- true when the highlight should be drawn now: the sequencer is shown (as drawn: a switch flipped in a fight waits) and the player wants it
 function G:Wanted()
+  if CP:IsHidden("rotationHelper") then return false end
   return S():Shown() and self:IsOn() and CP:PlayerClass() ~= nil
 end
 
@@ -205,6 +206,8 @@ function G:Active()
 end
 
 function G:Scan()
+  -- hidden (CP.HIDDEN.rotationHelper): no button is looked at and no border frame is made
+  if CP:IsHidden("rotationHelper") then return false end
   if C.InCombat() then self.dirty = true return false end
   -- the rectangles are read afresh: they can be trusted again (see G:Rebuild)
   self.dirty, self.stale, self.untrusted = false, true, nil
@@ -291,6 +294,7 @@ end
 -- rectangles are marked as not to be trusted: the highlight is hidden (Refresh) rather than left on a place that may now be another button, and
 -- comes back when the fight ends and the map is made again (Scan).
 function G:Rebuild()
+  if CP:IsHidden("rotationHelper") then return end
   self.stale = true
   if C.InCombat() then
     self.dirty, self.untrusted = true, true
@@ -349,6 +353,11 @@ end
 
 -- looks at the next step and the buttons and shows or hides the frames that already exist. Safe in combat: only reads, Show and Hide.
 function G:Refresh()
+  -- hidden (CP.HIDDEN.rotationHelper): nothing is read and no border shows (one left from before the switch is taken away)
+  if CP:IsHidden("rotationHelper") then
+    if self.count > 0 then self:HideAll() end
+    return
+  end
   local combat = C.InCombat()
   if not combat then
     if self.dirty then self:Scan()
@@ -412,22 +421,22 @@ end
 -------------------------------------------------------------------------------
 -- the bars changed: what a button holds is read again (data only); the map is made again soon, out of combat
 local function slotsChanged() G.stale = true S():Queue() end
-Panoply:On("ACTIONBAR_SLOT_CHANGED", slotsChanged)
-Panoply:On("UPDATE_MACROS", slotsChanged)
+CP:OnPart("rotationHelper", "ACTIONBAR_SLOT_CHANGED", slotsChanged)
+CP:OnPart("rotationHelper", "UPDATE_MACROS", slotsChanged)
 local function pagesChanged() G:Rebuild() S():Queue() end
-Panoply:On("UPDATE_BONUS_ACTIONBAR", pagesChanged)
-Panoply:On("ACTIONBAR_PAGE_CHANGED", pagesChanged)
-Panoply:On("UPDATE_SHAPESHIFT_FORM", pagesChanged)
-Panoply:On("UPDATE_OVERRIDE_ACTIONBAR", pagesChanged)
-Panoply:On("DISPLAY_SIZE_CHANGED", function() G:Rebuild() end)
-Panoply:On("UI_SCALE_CHANGED", function() G:Rebuild() end)
-Panoply:On("SPELLS_CHANGED", function() G.stale = true end)
-Panoply:On("PLAYER_ENTERING_WORLD", function()
+CP:OnPart("rotationHelper", "UPDATE_BONUS_ACTIONBAR", pagesChanged)
+CP:OnPart("rotationHelper", "ACTIONBAR_PAGE_CHANGED", pagesChanged)
+CP:OnPart("rotationHelper", "UPDATE_SHAPESHIFT_FORM", pagesChanged)
+CP:OnPart("rotationHelper", "UPDATE_OVERRIDE_ACTIONBAR", pagesChanged)
+CP:OnPart("rotationHelper", "DISPLAY_SIZE_CHANGED", function() G:Rebuild() end)
+CP:OnPart("rotationHelper", "UI_SCALE_CHANGED", function() G:Rebuild() end)
+CP:OnPart("rotationHelper", "SPELLS_CHANGED", function() G.stale = true end)
+CP:OnPart("rotationHelper", "PLAYER_ENTERING_WORLD", function()
   G:Rebuild()
   -- the bars are laid out a moment after the world appears: look once more
   C.After(2, function() G:Rebuild() end)
 end)
-Panoply:On("PLAYER_REGEN_ENABLED", function()
+CP:OnPart("rotationHelper", "PLAYER_REGEN_ENABLED", function()
   if G.dirty or G.styleWait then
     if G.styleWait then G:ApplyStyle() end
     G:Rebuild()
@@ -442,9 +451,10 @@ do
   local Cat = Panoply.Catalog
   if Cat and type(Cat.ACTIONS) == "table" then
     local function open() if CP.Open then CP:Open(nil, "rotation") end end
+    local hidden = function() return CP:IsHidden("rotationHelper") end     -- (the search leaves a hidden part's entries out)
     table.insert(Cat.ACTIONS, { id = "action:seqglow", label = G.LABEL, words = "rotation sequencer highlight glow action bar button next ability class",
-      page = "class", run = open })
+      page = "class", run = open, hidden = hidden })
     table.insert(Cat.ACTIONS, { id = "action:seqglowstyle", label = "Highlight style: Subtle or Strong", words = "rotation sequencer highlight glow action bar border pulse subtle strong class",
-      page = "class", run = open })
+      page = "class", run = open, hidden = hidden })
   end
 end

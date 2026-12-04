@@ -101,9 +101,11 @@ end
 
 -- an ITEM's picture (an id or a link): Panoply.Icons finds it and paints it again when the game sends the item, so a
 -- late-loading item is not left as the game's "?"
+-- (0.9.9.8.1, the hover rule: the picture shows the item's own game tooltip under the mouse)
 function U.ItemIcon(parent, x, y, size, item, desat)
   local t = U.Icon(parent, x, y, size, nil, desat)
   Panoply.Icons:Apply(t, item)
+  Panoply.Icons:Attach(t, item)
   return t
 end
 
@@ -298,7 +300,8 @@ end
 
 -- the plan dropdown's tooltip: what the plan drives, and (WoW Forever, under level 40) where the second spec comes from
 function CP:PlanTip()
-  local body = "The plan drives the talent tree, the spells to buy, the gear weights and the rotation text. Edits save as you make them; editing a ready-made plan keeps your own copy."
+  -- (0.9.9.8.1, the class audit's row H5: the How to play text does not follow the plan, so the tooltip no longer says it does)
+  local body = "The plan is your talent plan: it sets the Talents tab and the talent, trainer and gear rows of the Overview's Now list. The How to play text does not change with it. Edits save as you make them; editing a ready-made plan keeps your own copy."
   local s = ST()
   if C.IsForever() and s and (s:Player().level or 1) < s.DUAL_SPEC_LEVEL then body = body .. "\n\nA second spec can be bought from your trainer at 40." end
   return body
@@ -476,7 +479,8 @@ Menu:RegisterTab("ClassPages", function(p)
   local levels = {}
   for i, label in ipairs(CP.LEVELS) do levels[i] = { text = label, value = i, tip = CP.LEVEL_TIP[i] } end
   p.writtenDD = Kit.Dropdown(p, { page = "class", label = "Written for: ", width = 260, height = 28, tip = "Written for",
-    tipBody = "How the text on this page is written and which parts start open. Nothing is ever hidden by it.",
+    -- (0.9.9.8.1, the class audit's row H11: each level has paragraphs and macros of its own, so "Nothing is ever hidden by it" was untrue)
+    tipBody = "How the text on this page is written and which parts start open. Each level also has some paragraphs and macros of its own, so the Overview and How to play show different ones as you change it.",
     items = levels, get = function() return CP:Experience() end, set = function(n) CP:SetExperience(n) end,
     onChange = function() Menu:RefreshCurrent() end })
   p.pageMore = Skin.Button(p, "...", 34, 28, function(b) CP:OpenPageMenu(b) end, "More", "Read about another class, or reset this page.")
@@ -992,8 +996,14 @@ local function drawSection(p, holder, x, w, v, key)
     end
   end
   close()
+  -- What to press, while the rotation helper is hidden (CP.HIDDEN.rotationHelper): one plain line in its place, and nothing of it
+  if key == "press" and CP:IsHidden("rotationHelper") then
+    local sc = open(nil)
+    sc:Para(CP.ROTATION_SOON)
+    holder.rotationSoon = sc
+    close()
   -- What to press: the next ability display under the words, then your own rotations
-  if key == "press" and CP.Seq and (v.seqState == "on" or v.seqState == "off") then
+  elseif key == "press" and CP.Seq and (v.seqState == "on" or v.seqState == "off") then
     -- (the tab's holder is the sequencer's and the editor's: it is what shows and hides with the tab, and where they keep their parts)
     local sc = open(CP.Seq.TITLE)
     CP.Seq:Fill(sc, holder, v)
@@ -1009,17 +1019,20 @@ end
 
 CP.TABS.howto = {
   -- the next ability display's card is never made in a fight (Sequencer.lua): What to press first drawn in a fight has its words and no card
-  CombatWait = function(v) return v.howto == "press" and (v.seqState == "on" or v.seqState == "off") end,
+  CombatWait = function(v) return v.howto == "press" and not CP:IsHidden("rotationHelper") and (v.seqState == "on" or v.seqState == "off") end,
   Sig = function(v, w)
     local seq = "-"
-    if v.howto == "press" and CP.Seq then
+    if v.howto == "press" and CP:IsHidden("rotationHelper") then
+      v.seqState = nil
+      seq = "soon"
+    elseif v.howto == "press" and CP.Seq then
       v.seqState = v.forceWait and "wait" or CP.Seq:ViewState()
       seq = v.seqState .. tostring(CP.Editor and CP.Editor.mode or "") .. tostring(CP.Seq.advDrawn or false)
     end
     return table.concat({ v.howto, v.level, tostring(v.forever), tostring(v.own), v.band, seq }, "|")
   end,
   Draw = function(p, holder, w, viewH, v)
-    if v.howto == "press" and CP.Seq and not v.seqState then v.seqState = CP.Seq:ViewState() end
+    if v.howto == "press" and CP.Seq and not v.seqState and not CP:IsHidden("rotationHelper") then v.seqState = CP.Seq:ViewState() end
     if not holder.drawn then
       holder.drawn = true
       local key = v.howto
@@ -1065,7 +1078,7 @@ CP.TABS.howto = {
       local tw = w - x
       local ty = -(holder.topH or 0)
       local label = CP:HowtoLabel(key, v.class)
-      local hdr = Kit.SectionHeader(holder, { title = label, help = key == "press" and CP.Seq and CP.Seq:HelpText() or nil })
+      local hdr = Kit.SectionHeader(holder, { title = label, help = key == "press" and CP.Seq and not CP:IsHidden("rotationHelper") and CP.Seq:HelpText() or nil })
       hdr:Layout(tx, ty, tw)
       holder.header = hdr
       holder.cardsY = ty - (hdr:GetHeight() or 22) - SP.s

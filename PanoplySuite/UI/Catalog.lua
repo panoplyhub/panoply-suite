@@ -490,7 +490,7 @@ local pages = {
             function() if Panoply.Map and Panoply.Map.Instances then Panoply.Map.Instances:Toggle() end end) } },
       { key = "mapconn", title = "Connections", exists = function() return Panoply.Modules.byKey.map ~= nil end,
         text = "Where the zones join: exits, boats, zeppelins, the tram, portals and flight points. How they look: Look of the map > Connections.",
-        rows = { mapRow("mapExits", "Zone exits"), mapRow("mapBoats", "Boats"), mapRow("mapZeppelins", "Zeppelins"), mapRow("mapBoatTimer", "Boat and zeppelin countdown"), mapRow("mapTram", "Trams"),
+        rows = { mapRow("mapExits", "Zone exits"), mapRow("mapBoats", "Boats"), mapRow("mapZeppelins", "Zeppelins"), mapRow("mapBoatTimer", "Boat and zeppelin countdown"), mapRow("mapBoatShare", "Share boat times"), mapRow("mapTram", "Trams"),
           mapRow("mapPortals", "Portals"), mapRow("mapFlight", "Flight points you know"), mapRow("mapFlightUnseen", "Flight points not seen yet") } },
       { key = "mapinfo", title = "Info icons", exists = function() return Panoply.Modules.byKey.map ~= nil end,
         text = "Dungeon and raid entrances and graveyards. How they look: Look of the map > Info icons.",
@@ -552,7 +552,8 @@ local pages = {
   { key = "class", nav = "character", oldNames = "class guide class & spec class and spec talents & spells talents spells talent planner spells to buy trainer pet macros rotation how to play gear",
     label = "Class", icon = "MenuClass", body = "ClassPages", module = "spectrainer",
     text = "Your plan, talents, spells to buy, how to play, gear and pet.",
-    help = "Your class on one page: the plan in the header drives the talents, the spells to buy, the gear weights and the advice.",
+    -- (0.9.9.8.1, the class audit's row H6: says exactly what the plan changes today; the How to play text does not follow it)
+    help = "The plan sets the Talents tab and the Now list's talent, trainer and gear rows. How to play is the same for every plan.",
     front = { common = { "specNextCard", "trainerPanel", "trainerLearnNext", "trainerToast", "trainerMountFund", "trainerReserve" } },
     sections = {
       { key = "spec", title = "Talents and trainer", module = "spectrainer",
@@ -1113,7 +1114,10 @@ function Cat:Index()
     end
   end
   for _, a in ipairs(self.ACTIONS) do
-    out[#out + 1] = { kind = "action", page = self.help, label = a.label, words = a.words, key = a.id, run = a.run }
+    -- (an entry of a part that is hidden says so itself: a.hidden(), Modules/ClassPages/Core.lua CP.HIDDEN)
+    if not (type(a.hidden) == "function" and a.hidden()) then
+      out[#out + 1] = { kind = "action", page = self.help, label = a.label, words = a.words, key = a.id, run = a.run }
+    end
   end
   return out
 end

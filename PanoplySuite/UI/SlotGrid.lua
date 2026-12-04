@@ -117,7 +117,16 @@ local function tile(grid)
     if t.marked then stripe:Show() else stripe:Hide() end
   end
   t.Paint = paint
-  t:SetScript("OnEnter", function(self) self.hover = true paint() if self.tip and self.tip ~= "" and self.panoplyShowTip then self.panoplyShowTip() end end)
+  -- 0.9.9.8.1, the hover rule (every item icon shows the item's own tooltip): a tile with a worn item shows the GAME's tooltip of
+  -- that item, and the tile's own words (worn against the upgrade) under it; an empty slot keeps the plain words.
+  t:SetScript("OnEnter", function(self)
+    self.hover = true
+    paint()
+    local d = self.data
+    if d and d.item then
+      Panoply.Icons:ShowItemTip(self, d.item, { anchor = "ANCHOR_TOP", name = self.tip, body = self.tipBody })
+    elseif self.tip and self.tip ~= "" and self.panoplyShowTip then self.panoplyShowTip() end
+  end)
   t:SetScript("OnLeave", function(self) self.hover = false paint() if _G.GameTooltip then GameTooltip:Hide() end end)
   t:SetScript("OnClick", function(self) if grid.onSelect and self.data then grid.onSelect(self.data.key, self.data) end end)
   return t

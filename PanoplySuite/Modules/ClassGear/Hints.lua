@@ -3,7 +3,7 @@
 -- plan. Skin v3: a flat arrow on a dark plate, no glow, nothing animated.
 --
 -- Nothing is scored here any more. Whether an item is an upgrade, and by how much, is the gear engine's answer
--- (Panoply.Gear:Score, Modules/Gear); this file only draws it. The weight tables and the class rules that used to sit beside
+-- (Panoply.Gear:Score, Modules/Gear; since 0.9.9.8.1 its numbers are the bundled guide engine's); this file only draws it. The weight tables and the class rules that used to sit beside
 -- this file are data now (Data/GearWeights.lua, Data/GearRules.lua).
 --
 -- It only draws. It never picks a reward, equips, uses or moves an item. The arrow is our own texture on the
@@ -104,6 +104,17 @@ function CG:TipLine(item)
   return text, c[1], c[2], c[3]
 end
 
+-- The line under it: where the number comes from ("Weights: ... level band 10-19"), in the muted colour. nil when there is
+-- no score line (no weights means no line at all on a tooltip: the pages say why).
+function CG:TipSource()
+  local G = Panoply.Gear
+  if not (G and G.WeightsLine) then return nil end
+  local text, isOff = G:WeightsLine()
+  if not text or isOff then return nil end
+  local c = Skin.colors.inkSoft
+  return text, c[1], c[2], c[3]
+end
+
 function CG:OnItemTooltip(tt, id)
   if not (tt and tt.AddLine) then return end
   -- the link, when the tooltip can give it (a random suffix's stats ride on the link)
@@ -112,6 +123,9 @@ function CG:OnItemTooltip(tt, id)
   local text, r, g, b = self:TipLine(type(link) == "string" and link or id)
   if not text then return end
   tt:AddLine(text, r, g, b)
+  -- 0.9.9.8.1: the source of the number, wrapped (it is longer than the score line)
+  local src, sr, sg, sb = self:TipSource()
+  if src then tt:AddLine(src, sr, sg, sb, true) end
   if tt.Show then tt:Show() end   -- the game resizes a tooltip when it is shown
 end
 

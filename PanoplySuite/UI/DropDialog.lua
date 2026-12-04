@@ -86,13 +86,15 @@ function DD:Fill(list)
       -- the item picture is always the game's own icon; an item the game has not loaded yet is painted when it is sent
       if it.itemID then Panoply.Icons:Apply(ir.icon, it.link or it.itemID, it.icon)
       else Panoply.Icons:Release(ir.icon) ir.icon:SetTexture(it.icon or Skin.UNKNOWN_ITEM) end
+      -- (0.9.9.8.1, the hover rule: the item's own game tooltip on its picture)
+      Panoply.Icons:Attach(ir.icon, it.link or it.itemID, { name = it.name })
       ir.text:SetText((it.count or 1) > 1 and ("%s x%d"):format(it.name, it.count) or it.name)
       ir.icon:Show(); ir.text:Show()
       r.items[#r.items + 1] = ir
     end
   end
   for i = #list + 1, #self.rows do local r = self.rows[i] r.entry = nil r.icon:Hide() r.check:Hide() r.check.label:Hide() r.why:Hide() end
-  for i = n + 1, #self.itemRows do local r = self.itemRows[i] r.icon:Hide() r.text:Hide() end
+  for i = n + 1, #self.itemRows do local r = self.itemRows[i] r.icon:Hide() r.text:Hide() Panoply.Icons:Attach(r.icon, nil) end
   f.note:SetText("")
 end
 

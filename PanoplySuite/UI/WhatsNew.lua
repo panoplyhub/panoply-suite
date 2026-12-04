@@ -25,6 +25,15 @@ local SP, TH = Skin.SP, Skin.TextHeight
 
 WN.NOTES = {
   { version = "0.7.3.6", lines = {} },
+  { version = "0.9.9.8.1", lines = {
+    { "Fixed: the Panoply Suite window stayed open when a fight started. It now closes for the fight and comes back after it.", "home", "Show me", general = true },
+    { "The search box takes a whole word again, and a click on an item shows a big price chart with prices and dates.", "auctions", "Show me" },
+    { "Boat and zeppelin times now come from real rides, yours and your guild's and group's. A dock says Learning until its boat is timed. What the map shows has a live preview.", "map", "Show me" },
+    { "Rotation help and My rotations are hidden while they are rebuilt for WoW Forever. Your saved rotations are kept, and it comes back.", "class", "Show me" },
+    { "Spells lists WoW Forever's own trainer spells and prices, and gear scores use stat weights made for WoW Forever.", "class", "Show me" },
+    { "The question marks are gone: every step, material and recipe shows its own icon. Point at an item icon, here and on other pages, to see the game's own tooltip for it.", "professions", "Show me" },
+    { "Panoply Hub shows only the pages that work today, and a talent plan sent from it now shows up in the game.", "home", "Show me", general = true },
+  } },
   { version = "0.9.9.8", lines = {
     { "The old Hearthpath add-on folder is no longer used. The installer removes it; if you update by hand, you can delete it from your AddOns folder.", "help", "Open Help", general = true },
   } },

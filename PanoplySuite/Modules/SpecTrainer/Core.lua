@@ -696,7 +696,20 @@ function ST:ReadyMade(classFile)
       local k = tal.name:lower()
       index.name[k] = (index.name[k] == nil) and id or false
     end
+    -- 0.9.9.8.1: a build the research never finished (the data says so itself: `unresolved`, or a `count` that is not 51 points) was
+    -- never offered and cannot be, whatever tree is in use. While Modules/ClassPages/Core.lua CP.HIDDEN.unfinishedBuilds hides them
+    -- they are set aside here (self.unfinishedBuilds[class]: key, name, why) and are NOT in droppedBuilds, so the Builds tab does not
+    -- count them as builds that "do not fit your talent tree". They stay in the data file.
+    self.unfinishedBuilds = self.unfinishedBuilds or {}
+    local unfinished = {}
+    self.unfinishedBuilds[classFile] = unfinished
+    local CPh = Panoply.ClassPages
+    local hideUnfinished = not (CPh and CPh.HIDDEN and CPh.HIDDEN.unfinishedBuilds == false)
     for _, b in ipairs(type(list) == "table" and list or {}) do
+     local why = type(b) == "table" and (b.unresolved or (type(b.count) == "number" and b.count ~= self.POINTS and ("%d points, not %d"):format(b.count, self.POINTS))) or nil
+     if why and hideUnfinished then
+      unfinished[#unfinished + 1] = { key = b.key, name = b.name or tostring(b.key), why = tostring(why), source = b.source }
+     else
       -- a point is { talent name, rank, spell id } (Data/ForeverBuilds.lua) or a node id: found on the tree in use by its spell, else by
       -- its name (the same talent on the game's tree and on the static one), and each point must be the talent's next rank
       local pts, bad, count = {}, nil, {}
@@ -765,6 +778,7 @@ function ST:ReadyMade(classFile)
                           -- (the data says some points were named by Panoply, not by the page: the card's tooltip says so)
                           inferred = (type(b.inferred) == "string" and b.inferred ~= "") and b.inferred or nil }
       end
+     end
     end
     -- ONE build per spec, the one with a level by level order, else the newer
     -- page date, else the data's order; a build marked distinct (genuinely different: Paladin Protection's two, Enhancement's mana focus)
@@ -880,7 +894,86 @@ function ST:TrainerTable()
   return (type(t) == "table" and type(t.classes) == "table") and t or nil
 end
 
+-------------------------------------------------------------------------------
+-- WoW Forever's class trainer list (hotfix 0.9.9.8.1)
+-------------------------------------------------------------------------------
+-- The list is NOT Panoply's and is not copied into Panoply's files: it is the bundled guide engine's
+-- GuideEngine/PanoplyGuide/QoL/ClassSpells.lua (made from the WoW Forever server's class training lists: spell, level, cost, rank,
+-- previous rank, race), and it is read only through the engine's own functions in GuideEngine/PanoplyGuide/QoL/Spells.lua:
+--   Spells.Data(class)          every row of a class, unpacked: { id, cost, rank, prev, races, level }
+--   Spells.NewAt(level, class)  what the trainer has that is new for the character playing at exactly that level
+-- Whose the engine is and its licence: NOTICE.md. This is the ONE place Panoply reaches for it.
+--
+-- Which list feeds the spell plan: "forever" (shipped), or "classic" while Modules/ClassPages/Core.lua CP.HIDDEN.classicTrainerList
+-- is set to false (the Classic 1.12 table of PanoplySuite_QuestData, kept behind that switch).
+function ST:TrainerListKind()
+  local CP = Panoply.ClassPages
+  if CP and CP.HIDDEN and CP.HIDDEN.classicTrainerList == false then return "classic" end
+  return "forever"
+end
+
+-- The engine's spell reader (the QoL.Spells table of its private table), or nil when the engine is not running.
+function ST:EngineSpells()
+  local B = rawget(_G, "PanoplySuiteBundle")
+  local f = type(B) == "table" and type(B.Folder) == "function" and B.Folder("PanoplyGuide") or nil
+  local q = f and type(f.ns) == "table" and f.ns.QoL or nil
+  local sp = type(q) == "table" and q.Spells or nil
+  return (type(sp) == "table" and type(sp.Data) == "function") and sp or nil
+end
+
+-- WoW Forever's trainer rows of a class as the engine unpacks them, by level then spell id, and the engine's own record of the class
+-- (byId, for a rank's previous rank). nil when the engine is not running or has no list for the class: then there is no spell plan,
+-- and the page says so (ST.NO_LIST); the Classic table is never used in its place.
+function ST:ForeverList(classFile)
+  local sp = self:EngineSpells()
+  if not (sp and classFile) then return nil end
+  local ok, d = pcall(sp.Data, classFile)
+  if not ok or type(d) ~= "table" or type(d.byLevel) ~= "table" then
+    Panoply:Debug("spec", "the WoW Forever trainer list could not be read", tostring(classFile), tostring(d))
+    return nil
+  end
+  self.foreverLists = self.foreverLists or {}
+  local c = self.foreverLists[classFile]
+  if c and c.d == d then return c.rows, d end
+  local rows = {}
+  for _, list in pairs(d.byLevel) do
+    for _, e in ipairs(list) do rows[#rows + 1] = e end
+  end
+  if #rows == 0 then return nil end
+  table.sort(rows, function(a, b) if a.level ~= b.level then return a.level < b.level end return a.id < b.id end)
+  self.foreverLists[classFile] = { d = d, rows = rows }
+  return rows, d
+end
+
+-- What the engine itself says the trainer has that is new for the character playing at exactly this level: { { id, rank, cost } }
+-- (its Spells.NewAt: the character's race, not known yet, a higher rank only when the rank below is known or can be learned by then).
+-- nil when the engine is not running.
+function ST:ForeverNewAt(level, classFile)
+  local sp = self:EngineSpells()
+  if not (sp and type(sp.NewAt) == "function") then return nil end
+  local ok, list = pcall(sp.NewAt, level, classFile)
+  return ok and type(list) == "table" and list or nil
+end
+
+-- Is there a trainer list for this class at all?
+function ST:HasSpellList(classFile)
+  if self:TrainerListKind() == "classic" then
+    local td = self:TrainerTable()
+    return td ~= nil and td.classes[classFile or self:ClassFile() or ""] ~= nil
+  end
+  return self:ForeverList(classFile or self:ClassFile()) ~= nil
+end
+ST.NO_LIST = "WoW Forever's trainer list could not be read here, so there is no spell plan. The Trainer Helper still lists what the trainer teaches."
+ST.NO_LIST_CLASSIC = "Panoply Suite Quest Data is not installed, so there is no spell plan. The trainer panel still lists what the trainer teaches."
+function ST:NoListLine() return self:TrainerListKind() == "classic" and ST.NO_LIST_CLASSIC or ST.NO_LIST end
+-- where the Spells tab's prices come from, in the list's own words
+function ST:PriceLine()
+  if self:TrainerListKind() == "classic" then return "Prices are what the trainer charges; until you visit one they come from Panoply Suite's own table." end
+  return "Spells, levels and prices are WoW Forever's class trainer list. A price you have seen at a trainer is shown in place of the listed one."
+end
+
 function ST:SpellNameById(classFile, sid)
+  if self:TrainerListKind() ~= "classic" then return C.SpellName(sid) end
   local td = self:TrainerTable()
   for _, r in ipairs(td and td.classes[classFile] or {}) do if r[5] == sid then return r[2] end end
   return nil
@@ -1397,7 +1490,14 @@ end
 -- Trainer verdicts: Skip only when the plan says so; anything unknown is Recommended.
 -------------------------------------------------------------------------------
 -- Returns "rec" | "opt" | "skip", and a tag or reason (may be nil).
+function ST.AdviceHidden()
+  local CP = Panoply.ClassPages
+  return CP ~= nil and CP.HIDDEN ~= nil and CP.HIDDEN.spellAdvice == true
+end
 function ST:Verdict(spellName, plan)
+  -- hidden (Modules/ClassPages/Core.lua CP.HIDDEN.spellAdvice): no spell is called optional or skipped, every one is plainly to buy.
+  -- The lists (Specs.lua) and everything that draws them are kept.
+  if ST.AdviceHidden() then return "rec" end
   plan = plan or (self:VerdictPlan())
   if not plan or not spellName then return "rec" end
   local own, cls = plan.spells or {}, plan.classSpells or {}
@@ -1436,10 +1536,75 @@ function ST:TalentSpellNames(classFile)
   return out, bySpell
 end
 
+-- The foot of a rank chain in the engine's list: the spell a row's ranks start from when that first rank is not a trainer row
+-- itself (a talent's own spell, or a spell the character starts with). nil when the chain starts at a trainer row.
+local function chainFoot(d, e)
+  local seen = 0
+  while e and e.prev and e.prev ~= 0 and seen < 20 do
+    local below = d.byId[e.prev]
+    if not below then return e.prev end
+    e, seen = below, seen + 1
+  end
+  return nil
+end
+
+-- WoW Forever's trainer rows for this character (ST:ForeverList), in the shape ST:ClassSpells gives: race-matched, talent-gated,
+-- named and pictured by the game (the list holds spell ids only). A row the game cannot name is left out and counted
+-- (self.unnamedSpells), never shown under a made-up name.
+function ST:ForeverClassSpells(opts)
+  local p = opts.player or self:Player()
+  local cls = p.classFile
+  local list, d = self:ForeverList(cls)
+  if not list then return {} end
+  local gate, gateSpell = self:TalentSpellNames(cls)
+  local live = opts.liveRanks or self:LiveRanks(cls) or {}
+  local plan = opts.plan
+  local seen = self:CDB().trainerSeen or {}
+  self.spellNames, self.spellIcons = self.spellNames or {}, self.spellIcons or {}
+  local names, icons = self.spellNames, self.spellIcons
+  local out, unnamed = {}, 0
+  for _, e in ipairs(list) do
+    local ok = true
+    if e.races ~= 0 and p.raceID then ok = hasBit(e.races, p.raceID) end
+    local name = ok and names[e.id] or nil
+    if ok and not name then
+      name = C.SpellName(e.id)
+      names[e.id] = name      -- (a spell's name does not change in a play session; one the game has not named yet is asked again)
+    end
+    if ok and not name then ok, unnamed = false, unnamed + 1 end
+    if ok then
+      -- a spell a talent teaches: the trainer has its higher ranks only once the character has the talent
+      local foot = chainFoot(d, e)
+      local tal = gate[name] or gateSpell[e.id] or (foot and gateSpell[foot]) or nil
+      if tal then
+        local have = (live[tal.id] or 0) > 0
+        if not have and plan then
+          for i = 1, math.min(#plan.points, math.max(0, e.level - self.FIRST_LEVEL + 1)) do if plan.points[i] == tal.id then have = true break end end
+        end
+        ok = have
+      end
+    end
+    if ok then
+      local rank = e.rank > 0 and ("Rank %d"):format(e.rank) or ""
+      local s = seen[name .. "|" .. rank]
+      -- prevOut: the rank below is not a trainer row (a talent's own spell, a spell the character starts with, or a rank the trainer
+      -- list does not hold). For what can be bought today the engine asks that such a rank is known (its Spells.NewAt); Visits.lua
+      -- asks the same of the Now visit.
+      if icons[e.id] == nil then icons[e.id] = C.SpellIcon(e.id) or false end
+      out[#out + 1] = { level = e.level, name = name, rank = rank, cost = s and s.cost or e.cost, spell = e.id, icon = icons[e.id] or nil,
+        prev = e.prev ~= 0 and e.prev or nil, prevOut = (e.prev ~= 0 and d.byId[e.prev] == nil) or nil }
+    end
+  end
+  self.unnamedSpells = unnamed
+  return out
+end
+
 -- Trainer table rows for this character: race-matched, talent-gated. opts.plan: count talent
 -- spells the plan will have by then. Each: { level, name, rank, cost, spell, icon }.
+-- Which list: ST:TrainerListKind() (WoW Forever's own, as shipped; the Classic 1.12 table below is kept behind its switch).
 function ST:ClassSpells(opts)
   opts = opts or {}
+  if self:TrainerListKind() ~= "classic" then return self:ForeverClassSpells(opts) end
   local p = opts.player or self:Player()
   local cls = p.classFile
   local td = self:TrainerTable()

@@ -108,9 +108,12 @@ function CS:Layout(f, x, top, inner)
       Panoply.Icons:Apply(r.icon, e.link or e.itemID, e.icon)
       r.icon:ClearAllPoints(); r.icon:SetPoint("TOPRIGHT", box, "TOPRIGHT", 0, -y - 1)
       r.icon:Show()
+      -- (0.9.9.8.1, the hover rule: the item's own game tooltip on its picture)
+      Panoply.Icons:Attach(r.icon, e.link or e.itemID, { name = e.name })
     else
       Panoply.Icons:Release(r.icon)
       r.icon:Hide()
+      Panoply.Icons:Attach(r.icon, nil)
     end
     y = y + math.max(18, lh) + 2
     local ww = inner - 27 - 2
@@ -123,6 +126,7 @@ function CS:Layout(f, x, top, inner)
     local r = self.rows[i]
     r.entry = nil
     r.check:Hide(); r.check.label:Hide(); r.icon:Hide(); r.why:Hide()
+    Panoply.Icons:Attach(r.icon, nil)
   end
   local note = GC.note
   if note and note ~= "" then
