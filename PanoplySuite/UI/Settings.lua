@@ -29,8 +29,6 @@ SUI.items = {
   { "autoExtendPlan", "Keep planning", "When a written guide ends, goes on to the next one by itself." },
   { "autoReplan", "Fix the route by itself", "Re-plans when the route no longer fits: you dropped a quest, out-levelled it, went somewhere else, or a quest giver did not offer the next quest." },
   { "dropOnReplan", "Offer to drop unneeded quests on Replan", "After Replan, lists the quests your new route doesn't use (with their quest items) and asks before dropping any. Nothing is dropped unless you confirm." },
-  -- The guide's own questions about the Clean up list (Engine/GuideCleanup.lua), one box at a time
-  { "cleanupPopups", "Ask before cleaning up leftovers", "When your guide has left a quest behind, asks in a box whether to drop it, and then whether to destroy the quest items only it used. One question at a time; nothing goes unless you click Yes. A No is remembered. Off: use the Clean up list in the guide window yourself." },
   { "autoSkipTrivial", "Skip grey quests", "Does not auto-accept grey (too easy) quests unless they are on your route." },
   { "autoSelectSingleReward", "Take the only reward", "When a quest has a single reward, takes it automatically." },
   { "profTracker", "Profession tracker", "A small window under the guide with your next profession step, even while you level." },

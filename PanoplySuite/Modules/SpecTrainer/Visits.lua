@@ -80,9 +80,83 @@ end
 function ST.RankCovered(list, r, level, known)
   if not (list and r.n) then return nil end
   for _, o in ipairs(list) do
-    if o.n and o.n > r.n and o.level <= level and known(o.spell) == true then return o end
+    if o.n and o.n > r.n and o.level <= level and known(o.spell, o.name, o.n) == true then return o end
   end
   return nil
+end
+
+-- The character's spellbook (the player's own, not the pet's) as { [spell name] = the highest rank number in it, 0 for a spell with no
+-- rank }, or nil when the game cannot list it. Read only; every value through C.Readable.
+local function bookRanks()
+  local G = C.G
+  local num, lineInfo, itemInfo = G("C_SpellBook.GetNumSpellBookSkillLines"), G("C_SpellBook.GetSpellBookSkillLineInfo"), G("C_SpellBook.GetSpellBookItemInfo")
+  if type(num) ~= "function" or type(lineInfo) ~= "function" or type(itemInfo) ~= "function" then return nil end
+  local E = _G.Enum
+  local bank = (E and E.SpellBookSpellBank and E.SpellBookSpellBank.Player) or 0
+  local spellType = (E and E.SpellBookItemType and E.SpellBookItemType.Spell) or 1
+  local subtext = G("C_Spell.GetSpellSubtext") or _G.GetSpellSubtext
+  local ok, n = pcall(num)
+  n = ok and tonumber(C.Readable(n)) or nil
+  if not n then return nil end
+  local out = {}
+  for i = 1, n do
+    local okL, line = pcall(lineInfo, i)
+    if okL and type(line) == "table" then
+      local off = tonumber(C.Readable(line.itemIndexOffset)) or 0
+      for k = off + 1, off + (tonumber(C.Readable(line.numSpellBookItems)) or 0) do
+        local okI, info = pcall(itemInfo, k, bank)
+        if okI and type(info) == "table" and C.Readable(info.itemType) == spellType then
+          local id = tonumber(C.Readable(info.spellID))
+          local name = C.Readable(info.name)
+          if type(name) ~= "string" and id then name = C.SpellName(id) end
+          if type(name) == "string" and name ~= "" then
+            local sub = C.Readable(info.subName)
+            if (type(sub) ~= "string" or sub == "") and id and type(subtext) == "function" then
+              local okS, v = pcall(subtext, id)
+              sub = okS and C.Readable(v) or nil
+            end
+            local rk = ST.RankNumber(sub) or 0
+            if (out[name] or -1) < rk then out[name] = rk end
+          end
+        end
+      end
+    end
+  end
+  return out
+end
+
+-- Does the character have a trainer row's spell? (0.9.9.9: the spells answer said "something to learn" at every level for classes
+-- whose trainer teaches a weapon or armour skill.) Returns a function(id, name, rank) -> true / false / nil, for one look (the spellbook is read once, when first
+-- needed). True when ANY of the game's own answers says so:
+--   1. its spellbook check by the row's spell id (C.KnowsSpell);
+--   2. IsPlayerSpell by the id: on WoW Forever the spellbook check says no for the weapon and armour skills a trainer teaches (Parry, Dual
+--      Wield, Mail, Plate Mail) that the character has, and IsPlayerSpell answers (the bundled guide engine reads both, the same way:
+--      GuideEngine/PanoplyGuide/QoL/Spells.lua known(), Core/Compat.lua Compat.IsPlayerSpell);
+--   3. the spellbook by name and rank: a trainer row whose id is the trainer's teaching spell, not the spell the character gets (the
+--      Paladin's Judgement: the list's row is 10321, the Paladin's spell is 20271 in WoW Forever's SkillLineAbility table), is known when
+--      the spellbook holds a spell of that name at that rank or higher (a row with no rank: a spell of that name).
+-- Otherwise false only when the game really said no (the spellbook check or IsPlayerSpell answered false); nil when it could not tell
+-- (no call, a failed call, a hidden answer), and a row the game could not tell about is never listed as "to learn". A spellbook without
+-- the name is not a "no" by itself (a client in another language names spells otherwise).
+function ST:Knower()
+  local book, read = nil, false
+  return function(id, name, rank)
+    local k = C.KnowsSpell(id)
+    if k == true then return true end
+    local f = _G.IsPlayerSpell
+    if type(f) == "function" and id then
+      local ok, v = pcall(f, id)
+      v = ok and C.Readable(v)
+      if v == true then return true end
+      if ok and v == false then k = false end
+    end
+    if type(name) == "string" then
+      if not read then read, book = true, bookRanks() end
+      local have = book and book[name]
+      if have and have >= (tonumber(rank) or 0) then return true end
+    end
+    return k
+  end
 end
 
 -- nil, or the plain reason a rank is skipped by the rank rule; always nil unless ST.RANK_RULE is "catchup" (the one place it is read).
@@ -102,7 +176,7 @@ end
 -- The plan by trainer visit.
 -- opts: player (default ST:Player()), plan (the plan whose optional / skip lists decide; default ST:VerdictPlan()), gate (the plan whose
 -- talents open the spells a talent teaches; default the plan you follow, and none when you follow none: then only the talents you have
--- count), to (last level, default 60), known (function(spellId) -> true / false / nil, default C.KnowsSpell).
+-- count), to (last level, default 60), known (function(spellId, name, rank number) -> true / false / nil, default ST:Knower()).
 -- Returns { level, money, plan, how, visits = { visit }, now, next, buy = { n, cost }, skip = { n, cost }, opt = { n, cost }, from, to, table }
 -- where a visit is { level, now = true for the one you could do today, rows, buy = { n, cost }, skip = {..}, opt = {..} } and a row is
 -- { level, name, rank, cost, spell, icon, n, kind = "buy" | "opt" | "skip", why }.
@@ -113,7 +187,7 @@ function ST:SpellPlan(opts)
   if not plan then plan, how = self:VerdictPlan() end
   local gate = opts.gate or self:Tracked()
   local to = opts.to or self.LAST_LEVEL
-  local known = opts.known or C.KnowsSpell
+  local known = opts.known or self:Knower()
   local level = p.level or 1
   local rows = self:ClassSpells({ player = p, plan = gate })
   local index = self:RankIndex(rows)
@@ -128,10 +202,11 @@ function ST:SpellPlan(opts)
       -- what you could learn today and do not know; a stronger rank you know already covers the lower ones
       local wanted = true
       if here then
-        wanted = known(r.spell) == false and not ST.RankCovered(index[r.name], r, level, known)
+        wanted = known(r.spell, r.name, r.n) == false and not ST.RankCovered(index[r.name], r, level, known)
         -- (WoW Forever's list: a rank whose rank below the trainer does not sell is to buy today only when that rank is known, as the
         -- guide engine's own level-up notice has it; for a later visit it is listed)
-        if wanted and r.prevOut and known(r.prev) ~= true then wanted = false end
+        -- the rank below by its id, and by the spellbook's name and rank (the list's ranks are one chain: the rank below is n - 1)
+        if wanted and r.prevOut and known(r.prev, r.name, r.n and r.n - 1) ~= true then wanted = false end
       end
       if wanted then
         local visitLevel = math.max(r.level, level)      -- the visit this spell is in

@@ -44,6 +44,16 @@ Log.MERGE_YARDS = 15    -- one spot: as the Gathering module merges nodes (Modul
 Log.CORPSE_KEEP = 1800  -- seconds a corpse's GUID is kept (a corpse is gone long before)
 Log.LATE = 1            -- seconds after a loot window closes in which its slot and money events still count (auto-loot order: UNVERIFIED)
 Log.WALL_MIN = 1000000000   -- a saved time below this is computer uptime from an older version, not the wall clock
+-- Group loot: a slot the game shows LOCKED (GetLootSlotInfo's 6th answer: an item being rolled for, or one another
+-- player is to get) can clear from the window when ANOTHER player wins it. Its drop still counts for the mob's drop rate, but the
+-- farm's haul only counts it when the game's own loot line says it reached YOUR bags ("You receive loot: ..." / "You receive item:
+-- ..." in CHAT_MSG_LOOT, the game's LOOT_ITEM_SELF* texts) within Log.ROLL_WAIT seconds. What cannot be told: a locked slot the
+-- game does NOT mark locked (UNVERIFIED on WoW Forever until a group test), and which roll a "You receive" line belongs to when the
+-- same item is rolled twice at once (the oldest waiting one is taken).
+Log.ROLL_WAIT = 180
+Log.SELF_LOOT = { "LOOT_ITEM_SELF_MULTIPLE", "LOOT_ITEM_PUSHED_SELF_MULTIPLE", "LOOT_ITEM_SELF", "LOOT_ITEM_PUSHED_SELF" }   -- (several first)
+Log.SELF_LOOT_EN = { LOOT_ITEM_SELF = "You receive loot: %s.", LOOT_ITEM_SELF_MULTIPLE = "You receive loot: %sx%d.",
+  LOOT_ITEM_PUSHED_SELF = "You receive item: %s.", LOOT_ITEM_PUSHED_SELF_MULTIPLE = "You receive item: %sx%d." }
 
 local R = C.Readable
 local function num(v) v = R(v) return type(v) == "number" and v or nil end
@@ -263,14 +273,15 @@ function Log.ReadLoot()
   n = okN and num(n) or 0
   local out = {}
   for i = 1, math.min(n, 30) do
-    local ok, _, name, qty, _, quality = ask(_G.GetLootSlotInfo, i)
+    local ok, _, name, qty, _, quality, locked = ask(_G.GetLootSlotInfo, i)
     local okL, link = ask(_G.GetLootSlotLink, i)
     local item = okL and str(link) and tonumber(str(link):match("item:(%d+)")) or nil
     qty = ok and num(qty) or nil
     local okT, kind = ask(_G.GetLootSlotType, i)
     kind = okT and num(kind) or nil
     if item and qty and qty > 0 then
-      out[i] = { item = item, qty = qty, name = ok and str(name) or nil, quality = ok and num(quality) or nil, sources = slotSources(i, qty) }
+      out[i] = { item = item, qty = qty, name = ok and str(name) or nil, quality = ok and num(quality) or nil, sources = slotSources(i, qty),
+        locked = ok and R(locked) == true or nil }
     elseif kind == 2 then   -- LOOT_SLOT_MONEY: the coin comes through PLAYER_MONEY; the slot still names its corpse
       out[i] = { coin = true, sources = slotSources(i, 0) }
     end
@@ -367,7 +378,54 @@ function Log:OnSlotCleared(i)
     L.loose.d = L.loose.d or {}
     L.loose.d[s.item] = (L.loose.d[s.item] or 0) + s.qty
   end
+  if s.locked then   -- (rolled for, or another player's: the haul waits for the game's "You receive" line, Log:OnChatLoot)
+    self.pending = self.pending or {}
+    self.pending[#self.pending + 1] = { item = s.item, qty = s.qty, t = uptime() }
+    return
+  end
   if FF.Session then FF.Session:Loot(s.item, s.qty) end
+end
+
+-- the game's own "You receive loot: [item]" line (the player's, in the client's language) -> item id, quantity | nil
+local selfPatterns
+local function toPattern(f)
+  local p = f:gsub("%%%d?%$?s", "\001"):gsub("%%%d?%$?d", "\002")
+  p = p:gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1")
+  return "^" .. p:gsub("\001", "(.+)"):gsub("\002", "(%%d+)") .. "$"
+end
+function Log.SelfLoot(msg)
+  msg = str(msg)
+  if not msg then return nil end
+  if not selfPatterns then
+    selfPatterns = {}
+    for _, key in ipairs(Log.SELF_LOOT) do
+      local f = rawget(_G, key)
+      if type(f) ~= "string" then f = Log.SELF_LOOT_EN[key] end
+      selfPatterns[#selfPatterns + 1] = toPattern(f)
+    end
+  end
+  for _, pat in ipairs(selfPatterns) do
+    local link, n = msg:match(pat)
+    local id = link and tonumber(link:match("item:(%d+)"))
+    if id then return id, tonumber(n) or 1 end
+  end
+  return nil
+end
+-- a waiting rolled item that reached the player's bags: counted for the farm now; the ones nobody claimed in ROLL_WAIT are dropped
+function Log:OnChatLoot(msg)
+  local list = self.pending
+  if not (list and #list > 0) then return end
+  local now = uptime()
+  for i = #list, 1, -1 do if now - (list[i].t or 0) > Log.ROLL_WAIT then table.remove(list, i) end end
+  local id, n = Log.SelfLoot(msg)
+  if not id then return end
+  for i, p in ipairs(list) do
+    if p.item == id then
+      table.remove(list, i)
+      if FF.Session then FF.Session:Loot(id, n or p.qty) end
+      return true
+    end
+  end
 end
 
 -- coin: what the money grew by while the window was open goes to the window's one mob, else to `loose`
@@ -468,6 +526,7 @@ Panoply:On("UNIT_SPELLCAST_SUCCEEDED", function(_, ...) Log:OnSucceeded(...) end
 Panoply:On("LOOT_OPENED", function() Log:OnLootOpened() end)
 Panoply:On("LOOT_SLOT_CLEARED", function(_, slot) Log:OnSlotCleared(slot) end)
 Panoply:On("LOOT_CLOSED", function() Log:OnLootClosed() end)
+Panoply:On("CHAT_MSG_LOOT", function(_, msg) Log:OnChatLoot(msg) end)
 Panoply:On("PLAYER_MONEY", function() Log:OnMoney() end)
 Panoply:On("PLAYER_ENTERING_WORLD", function() Log:OnWorld() end)
 Panoply:On("ZONE_CHANGED_NEW_AREA", function() Log:OnWorld() end)

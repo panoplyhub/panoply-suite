@@ -1,6 +1,8 @@
--- Spec & Trainer away from the trainer: the level-up message and the Trainer line
--- on the Guide page. Nothing here buys anything; the only action is pointing the
--- Panoply Suite arrow at a trainer, and only when you click for it.
+-- Spec & Trainer away from the trainer: the Trainer line on the Guide page. Nothing here buys anything; the only action is pointing
+-- the Panoply Suite arrow at a trainer, and only when you click for it.
+-- 0.9.9.9 (no pop-ups on level up): nothing opens the trainer message any more, on level up or after a fight. The
+-- portrait "!" (Modules/Reminders, the spells-to-buy line) carries the news. ST:ShowToast is kept as drawing code only: nothing in the
+-- add-on calls it (the layout scenes and their tests draw it), and its setting (trainerToast, with trainerArrowOffer) is gone.
 local ADDON, Panoply = ...
 local ST = Panoply.SpecTrainer
 local C, Skin = Panoply.Compat, Panoply.Skin
@@ -33,7 +35,7 @@ local function trainerWhere(t)
 end
 
 -------------------------------------------------------------------------------
--- The level-up message (our own small card: Panoply.Toast has no buttons)
+-- The trainer message (our own small card: Panoply.Toast has no buttons). Never opened by the add-on since 0.9.9.9 (see the top).
 -------------------------------------------------------------------------------
 -- Text for the message after reaching `level`, or nil when nothing new is waiting.
 function ST:ToastText(level)
@@ -64,8 +66,7 @@ function ST:ToastText(level)
 end
 
 function ST:ShowToast(level)
-  if not (Panoply.db and Panoply.db.trainerToast ~= false) then return nil end
-  if C.InCombat() then self.pendingToast = level or true return nil end
+  if C.InCombat() then return nil end
   local head, body, t = self:ToastText(level)
   if not head then return nil end
   local f = self.toast
@@ -86,7 +87,7 @@ function ST:ShowToast(level)
     self.toast = f
   end
   local buttons = {}
-  if t and Panoply.db.trainerArrowOffer ~= false then
+  if t then
     buttons[#buttons + 1] = { "Point the arrow there", "Sets the Panoply Suite arrow to " .. t.name .. ". Your route is not changed.",
       function() ST:PointToTrainer(); f:Hide() end }
   end
@@ -100,18 +101,9 @@ function ST:ShowToast(level)
   return f
 end
 
-ST:On("PLAYER_LEVEL_UP", function(_, level)
-  level = tonumber(level)
-  -- the new level's spells and the talent hint; both wait for the end of a fight
-  C.After(1, function()
-    ST:ShowToast(level)
-    if ST.LevelUpTalent then ST:LevelUpTalent(level) end
-    ST:RefreshMenu()
-  end)
-end)
-ST:On("PLAYER_REGEN_ENABLED", function()
-  if ST.pendingToast then local l = ST.pendingToast ST.pendingToast = nil ST:ShowToast(l ~= true and l or nil) end
-  if ST.pendingCard then ST.pendingCard = nil if ST.ShowNextCard then ST:ShowNextCard() end end
+-- a level up: the pages that show the trainer's news are drawn again (no pop-up: 0.9.9.9)
+ST:On("PLAYER_LEVEL_UP", function()
+  C.After(1, function() ST:RefreshMenu() end)
 end)
 ST:On("PLAYER_MONEY", function() ST:RefreshMenu() if ST.atTrainer then ST:Refresh() end end)
 -- LEARNED_SPELL_IN_SKILL_LINE (both clients); LEARNED_SPELL_IN_TAB is in neither API dump

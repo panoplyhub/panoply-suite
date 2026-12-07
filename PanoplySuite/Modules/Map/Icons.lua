@@ -366,7 +366,7 @@ function I:NewPin(parent)
   end
   -- the flight pin's status: a green check (on your list) or a dim "?" (not seen yet)
   p.badge = p:CreateTexture(nil, "OVERLAY"); p.badge:SetTexture(Skin.TEX.CircleMask); p.badge:Hide()
-  p.check = p:CreateTexture(nil, "OVERLAY", nil, 1); p.check:SetTexture(Skin.TEX.Check); p.check:Hide()
+  p.check = p:CreateTexture(nil, "OVERLAY", nil, 1); Skin.SetMark(p.check, "Check"); p.check:Hide()   -- the game's own check mark (as on every check box), followed on an icon-style switch
   p.q = Skin.Text(p, 9, Skin.colors.text, "OVERLAY"); p.q:SetText("?"); p.q:Hide()
   if p.q.SetJustifyH then p.q:SetJustifyH("CENTER") end
   if p.q.SetWordWrap then p.q:SetWordWrap(false) end

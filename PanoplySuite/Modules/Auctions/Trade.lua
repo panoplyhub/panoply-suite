@@ -247,7 +247,20 @@ end
 -------------------------------------------------------------------------------
 -- Shopping lists (account wide, Panoply.db.auctionLists) and recent searches
 -------------------------------------------------------------------------------
-local function clean(s) return (tostring(s or ""):gsub("[%c^]", " "):gsub("^%s+", ""):gsub("%s+$", ""):sub(1, T.MAX_TERM)) end
+-- (trimmed again after the cut, so cleaning a cleaned name changes nothing: a name cut at a space does not end in one)
+-- No "|" ever survives into a name: the game reads "|c" (a colour), "|T" (a picture), "|H" (a link) and "|n" (a new line) in any text it draws, so
+-- a pasted or typed name must not carry them. The codes are taken out whole (a "|TInterface\Icons\X:16|t" leaves nothing, "|cffff0000FREE|r" leaves
+-- "FREE"), then any "|" left over (a cut or unfinished code) goes too. The text read is cut first so a huge hostile text costs little.
+T.MAX_RAW = 1000
+function T.StripCodes(s)
+  s = tostring(s or ""):sub(1, T.MAX_RAW)
+  if not s:find("|", 1, true) then return s end
+  s = s:gsub("|T[^|]*|t", ""):gsub("|A[^|]*|a", ""):gsub("|H[^|]*|h", ""):gsub("|h", "")
+  s = s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|n", " ")
+  return (s:gsub("|", ""))
+end
+local function clean(s) return (T.StripCodes(s):gsub("[%c^]", " "):gsub("^%s+", ""):gsub("%s+$", ""):sub(1, T.MAX_TERM):gsub("%s+$", "")) end
+T.CleanTerm = clean         -- the text a list stores for a name (BuyList.lua adds items by it)
 function T.Lists() Panoply.db.auctionLists = Panoply.db.auctionLists or {} return Panoply.db.auctionLists end
 function T.NewList(name)
   local L = T.Lists()

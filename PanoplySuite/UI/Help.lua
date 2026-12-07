@@ -70,7 +70,7 @@ end
 -- Get started: three rows, each an icon, a title, one muted line and one button.
 function Help.Rows()
   local n = Panoply.Wizard and #Panoply.Wizard:Steps() or 4
-  local v = Help.Version():match("^(%d+%.%d+%.%d+)") or Help.Version()
+  local v = Help.Version()
   return {
     { key = "setup", icon = "icon.help.setup", title = "Run setup", button = "Run setup",
       desc = ("%s short questions. Nothing changes until you press Start guiding."):format(NUM[n] or tostring(n)),
@@ -372,7 +372,9 @@ Menu:RegisterTab("Help", function(p)
   end
   local ab = CreateFrame("Frame", nil, st)
   ab.panoplyGapOK = true
-  ab.title = Skin.Name(ab, 15, Skin.colors.heading)
+  -- the shared look: a block's heading is the kit's section header (gold, a thin rule under it), not a bare heading line
+  ab.head = Kit.SectionHeader(ab, { title = "" })
+  ab.title = ab.head.title
   ab.version = Skin.Ink(ab, 12, Skin.colors.goldBright)
   ab.lines = {}
   for i = 1, #Help.About().lines do ab.lines[i] = Skin.Ink(ab, 12, Skin.colors.inkSoft) end
@@ -514,7 +516,7 @@ Menu:RegisterTab("Help", function(p)
     local function put(fs, gap)
       ay = ay - place(fs, ab, 0, ay, w) - gap
     end
-    put(ab.title, SP.s)
+    ay = ay - ab.head:Layout(0, ay, w) - SP.s
     put(ab.version, SP.m)
     local about = Help.About()
     for i, l in ipairs(ab.lines) do
@@ -660,7 +662,7 @@ end, function(p)
     c.button.tipBody = r.body
   end
   local about = Help.About()
-  p.about.title:SetText(about.title)
+  p.about.head:SetTitle(about.title)
   p.about.version:SetText(about.version)
   for i, l in ipairs(about.lines) do p.about.lines[i]:SetText(l) end
   p.about.box:SetText(about.address)

@@ -17,7 +17,10 @@ Menu.W, Menu.H = 900, 616          -- 616: the pages keep the room they had at 6
 Menu.NAV_X = 236             -- where Back sits in the top bar (Forward is beside it), after the window's name
 Menu.BOX_X = 236 + 24 + 4 + 24 + 8   -- and the All settings box after them
 Menu.AREA_BOTTOM = 28        -- the page area ends this far above the window's bottom edge (the resize grip sits in the corner under it)
-Menu.LIST_W = 200
+-- The list's width. FULL_W is the full menu's (icons + names). Menu.LIST_W, "the width the list takes beside the page", answers
+-- Menu:ListW(): 200 in the full menu, the rail's 48 in thin and auto (UI/MenuNav.lua). It is not a stored field.
+Menu.FULL_W = 200
+setmetatable(Menu, { __index = function(t, k) if k == "LIST_W" then return t:ListW() end end })
 -- names the older code and the slash commands still use
 Menu.ALIAS = { Leveling = "guide", Professions = "professions", Partner = "partner", Help = "help", Hall = "hall",
   -- (Bags opens the Bags page, it opened Muster before there was one, and still does where there is none)
@@ -39,6 +42,7 @@ end
 
 -------------------------------------------------------------------------------
 -- Saved data: PanoplySuiteDB.menu = { order = { page keys }, hidden = { key = true }, last = "guide",
+--   mode = "thin" | "full" | "auto" (0.9.9.9, UI/MenuNav.lua: Menu:GetMode, default "auto"),
 --   sections = { key = "play" | "character" | "account" | "setup" } }   (a NEW key: only the pages the player moved
 --   to another section than their own; Cat.NAV_SECTIONS)
 -------------------------------------------------------------------------------
@@ -222,11 +226,11 @@ function Menu:Create()
   local list = CreateFrame("Frame", nil, f)
   list:SetPoint("TOPLEFT", f, "TOPLEFT", 10, -(hb + 6))
   list:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 10, 12)
-  list:SetWidth(self.LIST_W)
+  list:SetWidth(self:ListW())
   self.list = list
   self:BuildList(list)
   -- the page: a header (icon, name, line, switch, gear) and the body under it
-  local bodyX = 10 + self.LIST_W + 10
+  local bodyX = 10 + self:ListW() + 10
   local area = CreateFrame("Frame", nil, f)
   area:SetPoint("TOPLEFT", f, "TOPLEFT", bodyX, -(hb + 6))
   area:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -12, Menu.AREA_BOTTOM)     -- clear of the resize grip in the corner
@@ -257,7 +261,11 @@ function Menu:Create()
     if front and front ~= f and front.IsShown and front:IsShown() and front.IsMouseOver and front:IsMouseOver() then return end
     if button == "Button4" then H:Back() else H:Forward() end
   end)
+  -- the menu modes (UI/MenuNav.lua): auto's hover watch, the list drawn for the mode each time the window shows
+  self:BuildModeWatch(f)
+  f:HookScript("OnShow", function() if Menu.MODES_VISIBLE then Menu:LayoutList() end end)
   f:SetScript("OnHide", function()
+    if Menu.MODES_VISIBLE and Menu.Rail then Menu.Rail:Reset() end
     Panoply.Windows:MainHidden()
     Panoply:Fire("MENU_HIDDEN")
     if _G.GameTooltip then GameTooltip:Hide() end
@@ -306,7 +314,7 @@ Menu.MIN_W, Menu.MIN_H = 860, 520        -- 860 wide: the Guide page's cards and
 -- 860 window always gave it. So a page rebuilt for the Narrow band lets the window be dragged narrower while it shows, and the window
 -- widens again by itself for a page that needs the room (Menu:FitWindow). Beside the settings drawer a page that does not say is
 -- laid out down to DRAWER_PAGE_MIN (every page but the Guide wraps and scrolls; the Guide says 628).
-Menu.PAGE_MIN_W = Menu.MIN_W - (10 + Menu.LIST_W + 10) - 12
+Menu.PAGE_MIN_W = Menu.MIN_W - (10 + Menu.FULL_W + 10) - 12
 Menu.DRAWER_PAGE_MIN = 380
 function Menu:PageMinWidth(page, drawer)
   local w = page and tonumber(page.minWidth)
@@ -315,7 +323,7 @@ function Menu:PageMinWidth(page, drawer)
 end
 -- the least width of the window while this page shows
 function Menu:MinWidthFor(page)
-  return (10 + Menu.LIST_W + 10) + 12 + self:PageMinWidth(page)
+  return (10 + Menu.FULL_W + 10) + 12 + self:PageMinWidth(page)     -- the full menu's list: a window is no narrower in thin (the page gets the room)
 end
 -- The window as wide as the page that is showing needs: the width the player gave it with the grip (when there is none: the
 -- width it has), never under the page's least. Called when the page changes. Nothing is saved: the player's own size stays what
@@ -367,7 +375,7 @@ function Menu:Resized(w, h, done)
     end
   end
   self.W, self.H = w, h
-  local bodyX = 10 + self.LIST_W + 10
+  local bodyX = 10 + self:ListW() + 10
   self.bodyW, self.areaH = w - bodyX - 12, h - (self.hb or 50) - 6 - Menu.AREA_BOTTOM
   self.area:SetSize(self.bodyW, self.areaH)
   -- the All settings box keeps clear of the close button
@@ -503,7 +511,8 @@ function Menu:LayoutHeader()
   if not (h and page) then return end
   local SP = Skin.SP
   local W = self.bodyW
-  local spec = { icon = page.icon, label = page.label, text = page.text, hasGear = self:HasGear(page),
+  -- (a page whose settings are a tab of its own, the Map page's "Map settings", has no cog: UI/Gear.lua page.settingsTab)
+  local spec = { icon = page.icon, label = page.label, text = page.text, hasGear = self:HasGear(page) and not page.settingsTab,
     reset = { can = Panoply.Kit.HasState(page.key) } }
   local on, word = self:SwitchState(page)
   if on ~= nil then spec.switch = { on = on, word = word } end
@@ -706,7 +715,20 @@ function Menu:SelectPage(key)
   local p = self:ShowBody(page.body)
   -- The window is as wide as this page needs (it lays the page out itself when it changes the width)
   if not self:FitWindow() then self:RefreshCurrent() end
+  self:ResumeInPage()
   return p
+end
+
+-- A page whose settings are a tab of its own (the Map page's "Map settings": UI/Gear.lua page.settingsTab) came back on that tab
+-- (opened from the left list, the search closed without a pick, Edit pages ended): its settings come back with it. Not while the
+-- search's results or Edit pages hold the page's place.
+function Menu:ResumeInPage()
+  local G, page = Panoply.PageSettings, self.pageDef
+  if not (G and G.InPage and G:InPage(page)) or G.open or G.opening then return end
+  if not (self.frame and self.frame:IsShown()) or self.current ~= page.key or self.editing then return end
+  if self.results and self.results:IsShown() then return end
+  if Panoply.Kit.GetTab(page.key) ~= page.settingsTab then return end
+  G:Open(page)
 end
 
 -- In a fight the main window is not on screen (0.9.9.8.1: left open it stayed over the fight, and with a page that
@@ -726,6 +748,13 @@ function Menu:MayShow(key)
 end
 function Menu:OnCombat(inCombat)
   local f = self.frame
+  -- auto's open list never carries over a fight (UI/MenuNav.lua); the mode drop-down goes too, and the list gives the keyboard back
+  -- while that is still allowed
+  if Menu.MODES_VISIBLE then
+    if self.Rail then self.Rail:Reset() end
+    if self.modeMenu then self.modeMenu:Hide() end
+    self:SyncEsc()
+  end
   if inCombat then
     if not (Menu.HIDE_IN_COMBAT and f and f:IsShown()) then return end
     -- The lockdown is on already. It never is when the game tells the start of a fight (the window cannot be opened in one:
@@ -781,7 +810,8 @@ end
 
 -- sections that moved to another page's gear: { old section = new page }
 Menu.MOVED_GEAR = { bags = "bags", borders = "bags", gearhints = "bags" }
--- the gear of a page, opened at a section and (when a search named it) a row
+-- the gear of a page, opened at a section and (when a search named it) a row. A page whose settings are a tab of its own (the Map
+-- page: page.settingsTab) opens on that tab: no second screen (UI/Gear.lua Gear:Open)
 function Menu:OpenGear(pageKey, sectionKey, rowKey, advanced)
   self:Create()
   if not self.frame:IsShown() then
@@ -803,6 +833,7 @@ function Menu:OpenGear(pageKey, sectionKey, rowKey, advanced)
 end
 
 function Menu:ToggleGear()
+  -- a page whose settings are its own tab: they open on that tab (and close to the page's other tab)
   if Panoply.PageSettings.open then Panoply.PageSettings:Close() else
     local page = self.pageDef
     if page and page.gear then Panoply.PageSettings:Open(Cat[page.gear[1]], page.gear[2]) else Panoply.PageSettings:Open(page) end
@@ -1442,6 +1473,19 @@ Menu:RegisterTab("Guide", function(p)
     local SP, TH = Skin.SP, Skin.TextHeight
     local W = self.width
     local band = K.Band(W)
+    -- (no line half shown at the edge, as on Bags and the settings: where each row starts, so the scroll area covers a row the
+    -- bottom edge would cut, whole, instead of fading half of it)
+    local area = self.panoplyArea
+    if area and not area.panoplyStops then
+      area.panoplyStops = function(a)
+        local objs = { self.modeDD, self.guideDD, self.followsDD, self.questsBtn, self.moreBtn, self.confirm, self.nextCard, self.screenCard,
+          self.routeCard, n.typeIcon, n.head, n.num, n.why, n.where, n.trip, n.progLabel, n.levelBar, n.levelBar.text, n.pace, n.session,
+          n.routeBar, n.routeLabel, n.ngText, n.dgName, s.autoLabel, r.head, r.sub, r.doneLine, r.paused, r.hint, r.showAll }
+        for _, list in ipairs({ n.lines, n.buttons, s.toggles, s.auto, n.routePips }) do for _, o in ipairs(list) do objs[#objs + 1] = o end end
+        for _, row in ipairs(r.rows) do objs[#objs + 1] = row.text end
+        return Skin.ScrollStops(a, objs)
+      end
+    end
     self.band = band
     local gap = SP.m
     local v = self.view or {}

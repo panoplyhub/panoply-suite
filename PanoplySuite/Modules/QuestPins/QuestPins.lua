@@ -12,6 +12,7 @@ local QP = Panoply.Modules:Register({
     qpWorldMap = true, qpMinimap = true, qpObjectives = true, qpLowLevel = false, qpLevelsAbove = 2,
     qpRepeatable = false, qpGroup = false,
     qpTooltips = true, qpDropStart = false, qpParty = true,
+    qpCurrentStep = true,         -- the white ring and the larger icon where the guide's current step is
     -- Quest givers, hand-ins and objectives each have a size and an opacity
     -- on the world map and on the minimap (Panoply.Look); 100% is how big and how solid they have always been drawn
     qpGiverWmSize = 1, qpGiverWmAlpha = 1, qpGiverMmSize = 1, qpGiverMmAlpha = 1,
@@ -45,6 +46,16 @@ QP.SCALE_MIN, QP.SCALE_MAX = Panoply.Look.SIZE_MIN, Panoply.Look.SIZE_MAX
 QP.KIND_THING = { give = "giver", low = "giver", soon = "giver", turnin = "turnin", incomplete = "turnin", obj = "objective" }
 QP.RING_SCALE = 1.45         -- the current-step ring around a target pin
 QP.TARGET_SCALE = 1.3
+-- One place, one icon (0.9.9.9: a tester saw two icons on top of each other). A quest giver who also takes in a quest you carry, two
+-- quests handed in to one person, two people who stand on one spot: each drew its own icon exactly on top of the other, and the one below
+-- could not be reached by the mouse. Quest-giver and hand-in icons less than SAME_SPOT_PX apart (on the world map at its standard size,
+-- 1000 x 667) are one icon: the most useful kind shows (SPOT_RANK: a quest ready to hand in, then one to pick up, a low-level one, one
+-- that opens soon, a hand-in not finished yet: the order of the game's own marks over a person's head) and its hover lists every quest
+-- of it. Objective markers are not merged (they mark where mobs and items are, not a person). The minimap measures "one place" in its own
+-- pixels (QP:MinimapNear), so people who stand apart keep their own icons there.
+QP.SAME_SPOT_PX = 4
+QP.SPOT_W, QP.SPOT_H = 1000, 667
+QP.SPOT_RANK = { turnin = 5, give = 4, low = 3, soon = 2, incomplete = 1 }
 QP.BUDGET_MS = 0.6            -- work per frame for the sliced jobs (leaves room for one table resize under 1 ms)
 QP.MINIMAP_INTERVAL = 0.1     -- 10 Hz
 QP.MAX_DOTS = 12              -- per objective
@@ -392,6 +403,9 @@ function QP:ComputeMap(map)
       end
     end
   end
+  -- the world map draws the merged pins; the minimap merges the raw ones in its own pixels (MinimapRefresh)
+  local raw = pins
+  pins = self:MergeSpots(raw)
   -- draw order: objectives under turn-ins under givers
   local order = { obj = 1, incomplete = 2, turnin = 3, soon = 4, low = 5, give = 6 }
   table.sort(pins, function(a, b)
@@ -399,6 +413,92 @@ function QP:ComputeMap(map)
     if a.y ~= b.y then return a.y < b.y end
     return a.x < b.x
   end)
+  return pins, raw
+end
+
+-- Quest-giver and hand-in pins at one place become one pin. The pin that shows is the most useful one (SPOT_RANK); it keeps its own place,
+-- kind and holder, and gets parts = { { kind, quests, npc, obj, unverified }, ... } (its own first) and every quest of the parts in quests.
+-- A part that adds no quest (the same quest at two spots of one person) is dropped, and so is its "position may be off" mark. Objective
+-- pins pass unchanged. near(head, pin) says whether two pins are at one place: the world map's rule (less than SAME_SPOT_PX apart at
+-- 1000 x 667) unless the minimap hands in its own (QP:MinimapNear). The pins handed in are not changed: a head that takes in another pin
+-- is a copy, so the world map's list and the minimap's raw list never share a merged pin. Returns the merged list, and from[copy] = the
+-- head pin it was copied from (the minimap places a merged icon where that pin stands).
+local function partOf(p) return { kind = p.kind, quests = p.quests, npc = p.npc, obj = p.obj, unverified = p.unverified } end
+local function headCopy(h)
+  local c = {}
+  for k, v in pairs(h) do c[k] = v end
+  c.parts = { partOf(h) }
+  local qs = {}
+  for k, q in ipairs(h.quests or {}) do qs[k] = q end
+  c.quests = qs
+  return c
+end
+function QP:WorldNear(a, b)
+  local dx, dy = (a.x - b.x) * self.SPOT_W, (a.y - b.y) * self.SPOT_H
+  return dx * dx + dy * dy < self.SAME_SPOT_PX * self.SAME_SPOT_PX
+end
+function QP:MergeSpots(pins, near)
+  local rank = self.SPOT_RANK
+  near = near or function(h, p) return self:WorldNear(h, p) end
+  local order, out, heads, from = {}, {}, {}, {}
+  for i, p in ipairs(pins) do order[i] = p end
+  table.sort(order, function(a, b)
+    local ra, rb = rank[a.kind] or 0, rank[b.kind] or 0
+    if ra ~= rb then return ra > rb end
+    if a.y ~= b.y then return a.y < b.y end
+    if a.x ~= b.x then return a.x < b.x end
+    return (a.quests and a.quests[1] or 0) < (b.quests and b.quests[1] or 0)
+  end)
+  for i, p in ipairs(order) do
+    if not rank[p.kind] then
+      out[#out + 1] = p
+    else
+      local hd
+      for _, h in ipairs(heads) do if near(h.pin, p) then hd = h break end end
+      if not hd then
+        heads[#heads + 1] = { pin = p, at = #out + 1 }
+        out[#out + 1] = p
+      else
+        local into = out[hd.at]
+        if into == hd.pin then into = headCopy(hd.pin) out[hd.at] = into from[into] = hd.pin end
+        local have = {}
+        for _, q in ipairs(into.quests) do have[q] = true end
+        local new = {}
+        for _, q in ipairs(p.quests or {}) do if not have[q] then new[#new + 1] = q have[q] = true end end
+        if #new > 0 then
+          local part = partOf(p)
+          part.quests = new
+          into.parts[#into.parts + 1] = part
+          for _, q in ipairs(new) do into.quests[#into.quests + 1] = q end
+          if p.unverified then into.unverified = true end
+        end
+      end
+    end
+    if i % 40 == 0 then slice(self) end
+  end
+  return out, from
+end
+
+-- The minimap's rule for "one place" (0.9.9.9 review): its icons are far larger than the world map's for the same ground (at its closest
+-- zoom 15 yards are about 15 of its pixels, under 5 on the world map), so the world map's rule would put two people who stand apart on one
+-- icon at one of them. Two minimap icons are one only when they would lie on each other there: their middles less than MM_SAME_FRAC of an
+-- icon apart in the minimap's own pixels at its current zoom (the same share of an icon as SAME_SPOT_PX is of the world map's 23 px icon),
+-- or when they are one person or object at one place by the world map's rule (the '!' and the '?' of one person). at[pin] = { sx, sy }.
+QP.MM_SAME_FRAC = QP.SAME_SPOT_PX / QP.SIZE.wm.icon
+function QP:MinimapIconPx(p) return self.SIZE.mm.icon * Panoply.Look.Size(self:Thing(p), "mm") end
+function QP:MinimapNear(h, p, at)
+  if ((h.npc and h.npc == p.npc) or (h.obj and h.obj == p.obj)) and self:WorldNear(h, p) then return true end
+  local a, b = at[h], at[p]
+  if not (a and b) then return false end
+  local lim = self.MM_SAME_FRAC * math.max(self:MinimapIconPx(h), self:MinimapIconPx(p))
+  local dx, dy = a[1] - b[1], a[2] - b[2]
+  return dx * dx + dy * dy < lim * lim
+end
+
+-- The pins of a map before merging (the minimap merges them itself). A list PinsFor did not take from the cache is used as it is.
+function QP:RawPinsFor(map, pins)
+  local c = map and self.mapPins[map]
+  if c and c.pins == pins and c.raw then return c.raw end
   return pins
 end
 
@@ -411,8 +511,8 @@ function QP:PinsFor(map, sync)
   local gen = self.gen
   local j = self:Queue("map:" .. map, function()
     if not self.index then return end
-    local pins = self:ComputeMap(map)
-    if gen == self.gen then self.mapPins[map] = { gen = gen, pins = pins } end
+    local pins, raw = self:ComputeMap(map)
+    if gen == self.gen then self.mapPins[map] = { gen = gen, pins = pins, raw = raw } end
   end)
   j.after = function() if self.gen == gen then self:Redraw() end end
   if sync then self:Finish() local c2 = self.mapPins[map] return c2 and c2.pins end
@@ -436,10 +536,17 @@ function QP:Targets()
   return t
 end
 local ROLE = { give = "give", low = "give", soon = "give", turnin = "turnin", incomplete = "turnin", obj = "obj" }
+-- (a merged pin: each part's quests in their own role; MergeSpots)
 function QP:IsTarget(p, targets)
-  for _, qid in ipairs(p.quests) do if targets[qid .. ":" .. ROLE[p.kind]] then return true end end
+  for _, part in ipairs(p.parts or { p }) do
+    for _, qid in ipairs(part.quests) do if targets[qid .. ":" .. ROLE[part.kind]] then return true end end
+  end
   return false
 end
+-- The white ring and the larger icon of the guide's current step (setting qpCurrentStep, on unless the player turns it off). Off: those
+-- icons are drawn exactly like the others; on the minimap they still come first when there are more icons than it shows.
+function QP:RingOn() return Panoply.db.qpCurrentStep ~= false end
+QP.RING_WHY = "White ring: your guide's current step is here."
 
 -------------------------------------------------------------------------------
 -- Pin frames (pooled)
@@ -538,7 +645,7 @@ end
 function QP:PinSize(p, where, targets)
   local s = self.SIZE[where]
   local size = (p.kind == "obj" and s.dot or s.icon) * Panoply.Look.Size(self:Thing(p), where)
-  if targets and self:IsTarget(p, targets) then size = size * self.TARGET_SCALE p.target = true else p.target = nil end
+  if targets and self:RingOn() and self:IsTarget(p, targets) then size = size * self.TARGET_SCALE p.target = true else p.target = nil end
   return size
 end
 
@@ -616,13 +723,22 @@ function QP:MinimapRefresh()
       local rot = C.MinimapRotates()
       local facing = rot and (C.Facing() or 0) or 0
       local targets = self:Targets()
-      local cand = {}
-      for _, p in ipairs(pins) do
+      -- the map's pins before merging, inside the circle, merged by the minimap's own rule (MinimapNear): each person keeps an icon at
+      -- his own spot unless the two icons would lie on each other here
+      local at, inside = {}, {}
+      for _, p in ipairs(self:RawPinsFor(m, pins)) do
         local sx, sy, d = self:MinimapProject(px, py, p.x, p.y, w, h, radius, half, rot, facing)
-        if sx then cand[#cand + 1] = { p = p, sx = sx, sy = sy, d = d, target = self:IsTarget(p, targets) and true or false } end
+        if sx then at[p] = { sx, sy, d } inside[#inside + 1] = p end
+      end
+      local merged, from = self:MergeSpots(inside, function(a, b) return self:MinimapNear(a, b, at) end)
+      local cand = {}
+      for _, p in ipairs(merged) do
+        local a = at[from[p] or p]
+        local first = self:IsTarget(p, targets) and true or false
+        cand[#cand + 1] = { p = p, sx = a[1], sy = a[2], d = a[3], first = first, target = first and self:RingOn() }
       end
       table.sort(cand, function(a, b)
-        if a.target ~= b.target then return a.target end
+        if a.first ~= b.first then return a.first end
         if a.d ~= b.d then return a.d < b.d end
         return (a.p.kind or "") < (b.p.kind or "")
       end)
@@ -734,55 +850,143 @@ function QP:QuestTitle(qid)
 end
 
 local function tip(name, text) local c = Skin.RGB(name) return { text, c[1], c[2], c[3] } end
-local function addLine(GT, text, r, g, b) if GT.AddLine then GT:AddLine(text, r, g, b) end end
+local function addLine(GT, l)
+  if l.right then
+    if GT.AddDoubleLine then GT:AddDoubleLine(l[1], l.right[1], l[2], l[3], l[4], l.right[2], l.right[3], l.right[4]) end
+  elseif GT.AddLine then GT:AddLine(l[1], l[2], l[3], l[4]) end
+end
+
+-- The hover names every quest of the icon (0.9.9.9 review: it stopped at 6 and said "+N more", and since one place became one icon a
+-- busy place hid quests that used to have their own icon). Up to TIP_FULL quests: each quest with its objectives, then who gives it or
+-- takes it in (as before). More: grouped by person, short lines: each person's line ("Quest giver: X", "Turn in to: X, ready"), then
+-- that person's quests one to a line, and two to a line when one to a line would make the hover taller than TIP_MAX_LINES lines (the
+-- busiest place in the quest data, 38 hand-ins at one place in Arathi Highlands, then takes 17 lines and fits a 1024 x 668 screen at
+-- 1.3x text). The first line names the icon's own person or quest, the place a click sets the waypoint to (OnPinClick).
+QP.TIP_FULL = 6
+QP.TIP_MAX_LINES = 24
+local GIVE_KIND = { give = true, low = true, soon = true }
+function QP:QuestLine(qid, part)
+  local name, lvl, q = self:QuestTitle(qid)
+  local _, col = Panoply.Difficulty.Color(lvl)
+  local text = ("[%d] %s"):format(lvl, name)
+  local soon = part.kind == "soon" or (part.kind == "give" and self:GiverState(qid) == "soon")
+  return text, col, soon, q and q.reqLevel or lvl
+end
+function QP:PartLabel(part, who, busy)
+  if GIVE_KIND[part.kind] then
+    return who and tip("qpTipLabel", "Quest giver: " .. who) or nil
+  elseif part.kind == "turnin" then
+    if busy then return tip("qpTipReady", who and ("Turn in to: " .. who .. ", ready") or "Ready to turn in") end
+    return who and tip("qpTipLabel", "Turn in to: " .. who) or nil
+  elseif part.kind == "incomplete" then
+    if busy then return tip("qpTipDim", who and ("Turn in to: " .. who .. ", not finished yet") or "Not finished yet") end
+    return who and tip("qpTipDim", "Turn in to: " .. who) or nil
+  elseif part.kind == "obj" then
+    local an = self:AreaName({ kind = part.area, id = part.areaId })
+    return an and tip("qpTipLabel", (part.area == "kill" and "Kill: " or part.area == "item" and "Collect: " or "Use: ") .. an) or nil
+  end
+end
+
+-- the busy hover: the title line and the other lines, for every quest of the icon, grouped by person: the parts of one person in one
+-- role (gives, takes in ready, takes in not finished) are one group, in the order the icon holds them (the icon's own person first); in a
+-- group the quests by level, then name. Two quests of one name and level in one group are one line, "x2" (the data has such pairs, e.g.
+-- a battleground quest and its repeatable copy). pairUp = two quests to a line.
+local ROLE_OF = { give = "give", low = "give", soon = "give", turnin = "turnin", incomplete = "incomplete", obj = "obj" }
+function QP:BusyTip(parts, qd, pairUp)
+  local groups, byKey = {}, {}
+  for _, part in ipairs(parts) do
+    local k = ROLE_OF[part.kind] .. ":" .. (part.npc and ("n" .. part.npc) or part.obj and ("o" .. part.obj) or ("p" .. #groups))
+    local g = byKey[k]
+    if not g then g = { part = part, items = {} } byKey[k] = g groups[#groups + 1] = g end
+    for _, qid in ipairs(part.quests) do
+      local text, col, soon, req = self:QuestLine(qid, part)
+      if soon then text = text .. (" (from level %d)"):format(req) end
+      local _, lvl = self:QuestTitle(qid)
+      g.items[#g.items + 1] = { text = text, col = col, lvl = lvl, first = #g.items == 0 and g.part == parts[1] }
+    end
+  end
+  local out, title = {}, nil
+  for _, g in ipairs(groups) do
+    local part = g.part
+    local who = (part.npc and qd:NpcName(part.npc)) or (part.obj and qd:ObjectName(part.obj))
+    local head = self:PartLabel(part, who, true)
+    if head then if title then out[#out + 1] = head else title = head end end
+    -- the icon's own first quest stays first (a click goes to its place); the rest by level, then name
+    table.sort(g.items, function(a, b)
+      if a.first ~= b.first then return a.first end
+      if a.lvl ~= b.lvl then return a.lvl < b.lvl end
+      return a.text < b.text
+    end)
+    local lines, seen = {}, {}
+    for _, it in ipairs(g.items) do
+      local l = seen[it.text]
+      if l then l.n = l.n + 1 l[1] = it.text .. " x" .. l.n
+      else l = { it.text, it.col[1], it.col[2], it.col[3], n = 1 } seen[it.text] = l lines[#lines + 1] = l end
+    end
+    local row
+    for _, l in ipairs(lines) do
+      if not title then title = l
+      elseif pairUp and row then row.right = l row = nil
+      else out[#out + 1] = l row = pairUp and l or nil end
+    end
+  end
+  return title, out
+end
 
 function QP:ShowPinTip(f)
   local p, GT = f.pin, _G.GameTooltip
   if not (p and GT) then return end
   local qd = QD()
   GT:SetOwner(f, "ANCHOR_RIGHT")
-  local who = (p.npc and qd:NpcName(p.npc)) or (p.obj and qd:ObjectName(p.obj))
   local lines = {}
-  local shown = 0
-  for i, qid in ipairs(p.quests) do
-    if i > 6 then lines[#lines + 1] = tip("qpTipDim", ("+%d more"):format(#p.quests - 6)) break end
-    local name, lvl, q = self:QuestTitle(qid)
-    local _, col = Panoply.Difficulty.Color(lvl)
-    if shown == 0 then GT:SetText(("[%d] %s"):format(lvl, name), col[1], col[2], col[3])
-    else lines[#lines + 1] = { ("[%d] %s"):format(lvl, name), col[1], col[2], col[3] } end
-    shown = shown + 1
-    if p.kind == "soon" or (p.kind == "give" and self:GiverState(qid) == "soon") then
-      lines[#lines + 1] = tip("qpTipDim", ("Available at level %d"):format(q and q.reqLevel or lvl))
-    end
-    if Panoply.State.log[qid] then
-      for j, o in ipairs(Panoply.State:Objectives(qid) or {}) do
-        if not p.idx or p.kind ~= "obj" or j == p.idx then
-          local done = o.finished
-          lines[#lines + 1] = tip(done and "qpTipDone" or "qpTipText", "  " .. tostring(o.text or ("Objective " .. j)))
+  local total = 0
+  local parts = p.parts or { p }
+  for _, part in ipairs(parts) do total = total + #part.quests end
+  local unverified = false
+  for _, part in ipairs(parts) do if part.unverified then unverified = true end end
+  local footer = {}
+  if C.IsForever() and (unverified or p.unverified or (qd.RedrawnZone and qd:RedrawnZone(p.map))) then
+    footer[#footer + 1] = { "WoW Forever redrew this zone: the position may be off.", 1, 0.6, 0.2 }
+  end
+  -- where the ring comes from (it can be switched off: Map > Quest icons)
+  if p.target then footer[#footer + 1] = tip("qpTipLabel", self.RING_WHY) end
+  footer[#footer + 1] = { "Click: set a waypoint here", 0.5, 0.85, 1 }
+  local title
+  if total > self.TIP_FULL then
+    title, lines = self:BusyTip(parts, qd, false)
+    if #lines + 1 + #footer > self.TIP_MAX_LINES then title, lines = self:BusyTip(parts, qd, true) end
+    GT:SetText(title[1], title[2], title[3], title[4])
+  else
+    -- each part: its quests, then what it is: who gives it, who takes it in
+    for _, part in ipairs(parts) do
+      local who = (part.npc and qd:NpcName(part.npc)) or (part.obj and qd:ObjectName(part.obj))
+      for _, qid in ipairs(part.quests) do
+        local text, col, soon, req = self:QuestLine(qid, part)
+        if not title then title = { text, col[1], col[2], col[3] } GT:SetText(text, col[1], col[2], col[3])
+        else lines[#lines + 1] = { text, col[1], col[2], col[3] } end
+        if soon then lines[#lines + 1] = tip("qpTipDim", ("Available at level %d"):format(req)) end
+        if Panoply.State.log[qid] then
+          for j, o in ipairs(Panoply.State:Objectives(qid) or {}) do
+            if not part.idx or part.kind ~= "obj" or j == part.idx then
+              local done = o.finished
+              lines[#lines + 1] = tip(done and "qpTipDone" or "qpTipText", "  " .. tostring(o.text or ("Objective " .. j)))
+            end
+          end
+          local QPty = Panoply.QuestParty
+          if QPty then for _, l in ipairs(QPty:Lines(qid, part.kind == "obj" and part.idx or nil)) do lines[#lines + 1] = { "  " .. l[1], l[2], l[3], l[4] } end end
         end
       end
-      local QPty = Panoply.QuestParty
-      if QPty then for _, l in ipairs(QPty:Lines(qid, p.kind == "obj" and p.idx or nil)) do lines[#lines + 1] = { "  " .. l[1], l[2], l[3], l[4] } end end
+      if #part.quests > 0 then
+        local label = self:PartLabel(part, who, false)
+        if label then lines[#lines + 1] = label end
+        if part.kind == "turnin" then lines[#lines + 1] = tip("qpTipReady", "Ready to turn in")
+        elseif part.kind == "incomplete" then lines[#lines + 1] = tip("qpTipDim", "Not finished yet") end
+      end
     end
   end
-  if p.kind == "give" or p.kind == "low" or p.kind == "soon" then
-    if who then lines[#lines + 1] = tip("qpTipLabel", "Quest giver: " .. who) end
-  elseif p.kind == "turnin" then
-    if who then lines[#lines + 1] = tip("qpTipLabel", "Turn in to: " .. who) end
-    lines[#lines + 1] = tip("qpTipReady", "Ready to turn in")
-  elseif p.kind == "incomplete" then
-    if who then lines[#lines + 1] = tip("qpTipDim", "Turn in to: " .. who) end
-    lines[#lines + 1] = tip("qpTipDim", "Not finished yet")
-  elseif p.kind == "obj" then
-    local an = self:AreaName({ kind = p.area, id = p.areaId })
-    if an then lines[#lines + 1] = tip("qpTipLabel", (p.area == "kill" and "Kill: " or p.area == "item" and "Collect: " or "Use: ") .. an) end
-  end
-  if C.IsForever() and (p.unverified or (qd.RedrawnZone and qd:RedrawnZone(p.map))) then
-    lines[#lines + 1] = { "WoW Forever redrew this zone: the position may be off.", 1, 0.6, 0.2 }
-  end
-  lines[#lines + 1] = { "Click: set a waypoint here", 0.5, 0.85, 1 }
-  for _, l in ipairs(lines) do addLine(GT, l[1], l[2], l[3], l[4]) end
-  self.lastTip = { owner = f, lines = lines }
+  for _, l in ipairs(footer) do lines[#lines + 1] = l end
+  for _, l in ipairs(lines) do addLine(GT, l) end
+  self.lastTip = { owner = f, title = title, lines = lines }
   GT:Show()
 end
 
@@ -878,6 +1082,8 @@ end
 QP:Listen("STEP_CHANGED", function() QP:Redraw() end)
 
 local function optChanged() if QP.active then QP:Invalidate("option") QP:Redraw() end end
+-- the ring switch changes only how the frames look: nothing is recomputed
+Panoply.optionHooks.qpCurrentStep = function() if QP.active then QP:Redraw() end end
 for _, k in ipairs({ "qpWorldMap", "qpObjectives", "qpLowLevel", "qpLevelsAbove", "qpRepeatable", "qpGroup" }) do
   Panoply.optionHooks[k] = optChanged
 end
@@ -913,6 +1119,7 @@ QP.options = {
   { type = "check", key = "qpWorldMap", label = "Show quest icons on the world map", tip = "Yellow ! where you can pick up a quest, ? where you hand one in. Click an icon to set a waypoint there." },
   { type = "check", key = "qpMinimap", label = "Show quest icons on the minimap", tip = "The same icons on your minimap, for things inside its circle." },
   { type = "check", key = "qpObjectives", label = "Show objectives", tip = "Target markers where the mobs, objects or items for quests in your log are. Hover one to see which objective it is." },
+  { type = "check", key = "qpCurrentStep", label = "White ring on the guide's current step", tip = "A white ring and a larger icon where your guide's current step is. Off: those icons look like the others." },
   { type = "check", key = "qpLowLevel", label = "Show low-level quests", tip = "Also show grey quests that are far below your level (they give little experience)." },
   { type = "slider", key = "qpLevelsAbove", label = "Show quests up to N levels above me", min = 0, max = 5, step = 1, fmt = "%d levels", tip = "A grey ! shows quests you can take after a few more levels. 0 turns them off." },
   { type = "check", key = "qpRepeatable", label = "Show repeatable quests", tip = "Quests you can do again and again." },
@@ -930,7 +1137,7 @@ end
 
 -- the settings of this module that a profile holds (Engine/Profiles.lua)
 if Panoply.Profiles then
-  Panoply.Profiles:AddKeys({ "qpDropStart", "qpGroup", "qpLevelsAbove", "qpLowLevel", "qpMinimap", "qpObjectives", "qpParty",
+  Panoply.Profiles:AddKeys({ "qpCurrentStep", "qpDropStart", "qpGroup", "qpLevelsAbove", "qpLowLevel", "qpMinimap", "qpObjectives", "qpParty",
     "qpRepeatable", "qpTooltips", "qpWorldMap",
     "qpGiverWmSize", "qpGiverWmAlpha", "qpGiverMmSize", "qpGiverMmAlpha", "qpTurninWmSize", "qpTurninWmAlpha", "qpTurninMmSize", "qpTurninMmAlpha",
     "qpObjectiveWmSize", "qpObjectiveWmAlpha", "qpObjectiveMmSize", "qpObjectiveMmAlpha" })

@@ -1,14 +1,21 @@
 -- The Map page of the one Panoply Suite window.
 -- The page shows and controls what the map already does; nothing here is a second copy of a setting.
+-- 0.9.9.9: ONE map settings, on this page. Two tabs at the top (the kit's tabs):
+--   Go to          Go to (the search and the chips) and Where you're going, one under the other.
+--   Map settings   every setting of the map, in one list (it is the page's settings, UI/Gear.lua with page.settingsTab: the search,
+--                  Reset this page and Undo reach it; there is no cog and no second screen): What the map shows (this file's panel
+--                  "shows", below), the Look of the map (UI/LookPanel.lua), then the other sections (Map tools, Info icons, Places,
+--                  Map favorites, Quest icons, Quest tooltips, Gathering spots, Waypoints). A row What the map shows draws is not drawn
+--                  again below it (MP:FrontKeys). The world map's Places and Layers pop-ups open this tab (Menu:OpenGear("map")).
 --
 --   Go to (full width, every band)   the same search as the map toolbar's Go to (Navigate.lua N:Search); a result is gone to (N:Go: the
 --                                    trip is planned and the arrow points there). Under it the chips Home, Favourites (this
 --                                    character's Go to favourites), Recents.
---   What the map shows (left)        A live sample first (Sample.lua: a sample of every mark that is switched on, on a piece of world
+--   What the map shows               A live sample first (Sample.lua: a sample of every mark that is switched on, on a piece of world
 --                                    map and of minimap; it stays in view while the section scrolls). Places: one row a kind (icon, name, how many in this zone, On/Off, + for its look); Info and
 --                                    connections; Display (fog, route trail with its line legend, toolbar, places on the minimap, and
 --                                    the layers of other parts: quest icons, gathering spots, saved spots, map favorites); Rares.
---   Where you're going (right)       Trip (the Go to stops in order, the legs to the first), Waypoints (dropped pins NOT on the trip,
+--   Where you're going               Trip (the Go to stops in order, the legs to the first), Waypoints (dropped pins NOT on the trip,
 --                                    by where they came from), Saved spots, Dungeons.
 -- The terms, each defined in its section's ?: a Saved spot is a place you keep, a Waypoint a temporary target for the arrow,
 -- a Trip an ordered set of stops the router plans and talks you through. One list, two views: Trip and Waypoints are
@@ -52,7 +59,13 @@ MP.WORDS = {
   noSpots = "No saved spots.",
   wayOff = "Waypoints are off.",
   mapOff = "The map tools are off: nothing below is drawn until they are on.",
+  tabGoTo = "Go to a place, your trip, your waypoints, your saved spots and the dungeons.",
+  tabSettings = "Every setting of the map in one place: what the world map and the minimap show, how it all looks, the toolbar and the rest.",
 }
+-- the page's two tabs (the kit's tabs; the last one used is remembered); the second is the page's settings (UI/Gear.lua settingsTab)
+MP.TABS = { { key = "goto", label = "Go to", tip = "Go to", tipBody = MP.WORDS.tabGoTo },
+  { key = "settings", label = "Map settings", tip = "Map settings", tipBody = MP.WORDS.tabSettings } }
+MP.SETTINGS_TAB = "settings"
 -- the kinds of the Info and connections section, and the Display rows (keys the toolbar's Layers menu and the gear also write)
 MP.INFO = { { "mapEntrances", "Dungeon and raid entrances" }, { "mapGraves", "Graveyards" }, { "mapExits", "Zone exits" },
   { "mapBoats", "Boats" }, { "mapZeppelins", "Zeppelins" },
@@ -393,6 +406,8 @@ end
 Menu:RegisterTab("Map", function(p)
   MP.page = p
   p.cv = canvas(p)
+  p.tabs = Kit.Tabs(p, { page = "map", items = MP.TABS, default = "goto", style = "underline",
+    onSelect = function(key) MP:ShowTab(key) end })
   p.search = Skin.Input(p, 300, 26, MP.WORDS.searchPH)
   p.search.panoplyGapOK = true
   p.search:SetScript("OnTextChanged", function(b)
@@ -429,30 +444,61 @@ Menu:RegisterTab("Map", function(p)
   function p:Layout() return MP:Draw(self) end
 end, function(p) end, { scroll = true })
 
+-- the tab showing: Go to, or the page's settings
+function MP:Tab()
+  local p = self.page
+  if p and p.tabs then return p.tabs:Current() end
+  return Kit.GetTab("map") == self.SETTINGS_TAB and self.SETTINGS_TAB or "goto"
+end
+
+local function settingsOpen()
+  local G, Cat = Panoply.PageSettings, Panoply.Catalog
+  return G and G.open and G.page == Cat.map
+end
+
+-- a click on a tab (or Back putting one back): Map settings opens the page's settings under the tab row; Go to puts them away
+function MP:ShowTab(key)
+  local G, Cat = Panoply.PageSettings, Panoply.Catalog
+  Kit.SetTab("map", key)
+  if key == self.SETTINGS_TAB then
+    if not settingsOpen() and Cat.map then G:Open(Cat.map) end
+  elseif settingsOpen() then
+    G:Close(true)
+  end
+end
+
 function MP:Draw(p)
   local cv = p.cv
   cv:Begin()
-  -- the live sample card follows the page's scrolling (Sample.lua PV:Stick)
-  if self.Sample and p.panoplyArea and not p.panoplyArea.panoplyOnScroll then
-    p.panoplyArea.panoplyOnScroll = function(_, v) MP.Sample:Stick(p, v) end
-  end
   local Wd = p.width or 600
   local band = Kit.Band(Wd)
   self.band = band
-  local y = self:DrawGoTo(p, 2, 0, Wd - 4)
-  y = y + SP.l
-  if band == "wide" then
-    local gap = SP.l
-    local lw = floor((Wd - 4 - gap) * 0.4)
-    local rw = Wd - 4 - gap - lw
-    local yl = self:DrawShows(p, 2, y, lw)
-    local yr = self:DrawGoing(p, 2 + lw + gap, y, rw)
-    return max(yl, yr) + SP.m
+  -- the tab row at the top of the page, every band
+  local th = p.tabs:Layout(2, 0, Wd - 4)
+  self.tabsH = th + SP.m
+  local y = self.tabsH
+  if self:Tab() == self.SETTINGS_TAB then
+    -- Map settings: the page's settings take the room under the tab row (UI/Gear.lua); nothing of Go to is drawn
+    p.search:Hide(); p.addBox:Hide(); p.popout:Hide()
+    if p.tripLine then p.tripLine:Hide() end
+    if self.Sample then self.Sample:Hide(p) end
+    if p.panoplyArea and p.panoplyArea.SetVerticalScroll and (p.panoplyArea:GetVerticalScroll() or 0) > 0 then p.panoplyArea:SetVerticalScroll(0) end
+    -- (the page coming back on this tab brings its settings back: Menu:ResumeInPage, called by the doors that bring a page back)
+    return y
   end
-  y = self:DrawShows(p, 2, y, Wd - 4)
+  -- Go to: the settings are put away if they still show (Reset view forgets the tab: the page is back as it first opens)
+  if settingsOpen() and not Panoply.PageSettings.opening then Panoply.PageSettings:Close(true) end
+  if self.Sample then self.Sample:Hide(p) end
+  y = self:DrawGoTo(p, 2, y, Wd - 4)
   y = self:DrawGoing(p, 2, y + SP.l, Wd - 4)
   return y + SP.m
 end
+
+-- the page's settings tab, for UI/Gear.lua: where it starts under the page header, and the page's other tab
+Panoply.PageSettings.INPAGE.map = {
+  top = function() return MP.tabsH or 0 end,
+  leave = function() Kit.SetTab("map", "goto") end,
+}
 
 -- Go to: the search box, its results, and the chips Home, Favourites, Recents
 function MP:DrawGoTo(p, x, y, w)
@@ -524,9 +570,13 @@ function MP:SwitchRow(cv, x, y, w, label, on, onClick, tip, iconPath, extra)
     tx = x + 22
   end
   local h = cv:Text(tx, y + 6, w - (tx - x) - right - SP.s, 12, "text.primary", label, { name = true })
-  cv:Switch(x + w - sww, y + 1, on, onClick, label, tip)
-  return max(MP.ROW_H, h + 10)
+  local s = cv:Switch(x + w - sww, y + 1, on, onClick, label, tip)
+  return max(MP.ROW_H, h + 10), s
 end
+
+-- the control of a setting as this draw placed it (What the map shows records them while it draws, so the menu's search can land on
+-- one: Gear:FindFront). y is where its row starts in the panel.
+function MP:Rec(key, w, y) if self.recTo then self.recTo[key] = { w = w, y = y } end end
 
 -- Left: what the map shows
 function MP:DrawShows(p, x, y, w)
@@ -568,13 +618,17 @@ function MP:DrawShows(p, x, y, w)
   for _, r in ipairs(self.INFO) do
     y = y + cv:CardRow(y, w)
     if r.sub then p.mapBoatY = y end                -- (where the boat countdown's rows start: the previews scroll to them)
-    y = y + self:SwitchRow(cv, ix, y, iw, r[2], d[r[1]] and true or false, toggle(r[1]), nil)
+    local rh, sw = self:SwitchRow(cv, ix, y, iw, r[2], d[r[1]] and true or false, toggle(r[1]), nil)
+    self:Rec(r[1], sw, y)
+    y = y + rh
     if r.note and d[r[1]] then y = y + cv:Text(ix + 12, y, iw - 12, 11, "text.muted", self.WORDS[r.note], { wrap = true }) + SP.xs end
     -- a switch that belongs to this one: under it, set in, while this one is on (a key not saved yet counts as on, as it ships)
     local s = r.sub
     if s and d[r[1]] then
       local key = s[1]
-      y = y + self:SwitchRow(cv, ix + 12, y, iw - 12, s[2], d[key] ~= false, function() Panoply:SetOption(key, d[key] == false) redraw() end, nil)
+      local sh, ssw = self:SwitchRow(cv, ix + 12, y, iw - 12, s[2], d[key] ~= false, function() Panoply:SetOption(key, d[key] == false) redraw() end, nil)
+      self:Rec(key, ssw, y)
+      y = y + sh
       if s.note then y = y + cv:Text(ix + 12, y, iw - 12, 11, "text.muted", self.WORDS[s.note], { wrap = true }) + SP.xs end
     end
   end
@@ -587,7 +641,8 @@ function MP:DrawShows(p, x, y, w)
     if not r.module or (Panoply.Modules and Panoply.Modules.byKey[r.module]) then
       y = y + cv:CardRow(y, w0)
       local extra = r.help and 22 or 0
-      local rh = self:SwitchRow(cv, x, y, w, r[2], d[r[1]] and true or false, toggle(r[1]), nil, nil, extra)
+      local rh, sw = self:SwitchRow(cv, x, y, w, r[2], d[r[1]] and true or false, toggle(r[1]), nil, nil, extra)
+      self:Rec(r[1], sw, y)
       if r.help then
         local sww = cv:SwitchWidth(d[r[1]] and true or false)
         cv:Help(x + w - sww - 20, y + 5, r[2], self.WORDS[r.help])
@@ -637,14 +692,16 @@ function MP:DrawKind(cv, x, y, w, t, zone, Pl)
   if countText ~= "" then cv:Text(x + 22 + nameW - cw + 4, y + 7, cw - 4, 11, "text.muted", countText) end
   local rx = x + w - sww - 24
   if t.key == "placeTrainClass" then
-    cv:Button(rx - classW - ownerW, y + 2, d.placeClassAll and "All classes" or "My class", toggle("placeClassAll"), "Trainers",
+    local cb = cv:Button(rx - classW - ownerW, y + 2, d.placeClassAll and "All classes" or "My class", toggle("placeClassAll"), "Trainers",
       "My class: only your own class's trainers. All classes: every class's.", 40, 120)
+    self:Rec("placeClassAll", cb, y)
   end
   if t.owner then
     cv:Icon(rx - 24, y + 3, "Settings", 20, function() MP:OpenOwner(t.owner) end, t.label .. " settings",
       "Opens the settings of the page these places come from.")
   end
-  cv:Switch(rx, y + 1, on, toggle(t.key), t.label, t.tip)
+  local ksw = cv:Switch(rx, y + 1, on, toggle(t.key), t.label, t.tip)
+  self:Rec(t.key, ksw, y)
   local id = "kind:" .. t.key
   local open = self:IsOpen(id, false)
   cv:Icon(x + w - 20, y + 3, open and "-" or "+", 20, function() MP:Toggle(id, false) end, open and "Hide the look" or "Show the look",
@@ -657,7 +714,9 @@ function MP:DrawKind(cv, x, y, w, t, zone, Pl)
       pct(L.Size("place", "mm")), pct(L.Alpha("place", "mm")), self.WORDS.looks)
     if t.key == "placeTradeCamp" and #(Pl:Dynamic("placeTradeCamp")) == 0 then line = line .. " No checked position of the trade camps is known yet, so none is drawn." end
     y = y + cv:Text(x + 22, y, w - 22, 11, "text.muted", line, { wrap = true }) + SP.xs
-    cv:Button(x + 22, y, "Change the look", function() Menu:OpenGear("map", "look") end, "Change the look", "Opens Look of the map, at Places.")
+    -- (lands on the Look of the map with Places chosen, its world map size outlined: the same tab, further down)
+    cv:Button(x + 22, y, "Change the look", function() Menu:OpenGear("map", "look", Panoply.Look.Key("place", "wm", "size")) end,
+      "Change the look", "Goes to Look of the map, at Places.")
     y = y + 22 + SP.s
   end
   return y
@@ -668,8 +727,10 @@ function MP:DrawRares(cv, x, y, w, zone)
   if not (R and Pl and M.KindOK("placeRare")) then return y end
   y = y + cv:Sub(x, y, w, "Rares", self.WORDS.rares) + SP.xs
   local d = db()
-  y = y + self:SwitchRow(cv, x, y, w, "Tell me when one is near", d.rareAlert and true or false, toggle("rareAlert"),
+  local rh, rsw = self:SwitchRow(cv, x, y, w, "Tell me when one is near", d.rareAlert and true or false, toggle("rareAlert"),
     "A short notice when the game shows you a rare creature. Nothing is targeted or searched for you.")
+  self:Rec("rareAlert", rsw, y)
+  y = y + rh
   local list = zone and R:ZoneList(zone) or {}
   if #list == 0 then
     return y + cv:Text(x, y, w, 11, "text.muted", zone and ("No rare creatures are known in " .. (C.MapName(zone) or "this zone") .. ".") or "Your zone is not known here.") + SP.s
@@ -876,6 +937,135 @@ function MP:DrawDungeons(p, x, y, w)
   cv:Button(x, y, "Open the Dungeons window", function() Ins:Toggle() end, "Dungeons window", self.WORDS.dungeons)
   return y + 22 + SP.s
 end
+
+-------------------------------------------------------------------------------
+-- What the map shows, as the first panel of the Map settings tab (UI/Gear.lua page.front.first = "shows")
+-------------------------------------------------------------------------------
+-- The rows it draws: the sections under it leave them out (UI/Catalog.lua Cat:FrontKeys reads page.front.keys), so no setting is on
+-- the tab twice. Every kind of place (a kind that does not apply here, a Mage's Beasts to tame, is in neither), the class trainers'
+-- My class / All classes, Info and connections (the sharing of boat times included: its row is under the countdown while that is on),
+-- Display, and the rare creatures' notice.
+function MP:FrontKeys()
+  local out = {}
+  for _, t in ipairs(M.PLACE_TYPES or {}) do out[t.key] = true end
+  out.placeClassAll = true
+  for _, r in ipairs(self.INFO) do
+    out[r[1]] = true
+    if r.sub then out[r.sub[1]] = true end
+  end
+  for _, r in ipairs(self.DISPLAY) do out[r[1]] = true end
+  out.rareAlert = true
+  return out
+end
+
+local Shows = {}
+Shows.__index = Shows
+MP.ShowsPanel = Shows
+
+-- draws the section in the panel's width and returns its height
+function Shows:Draw()
+  local sf = self.frame
+  sf.cv:Begin()
+  self.byKey = {}
+  MP.recTo = self.byKey
+  local y = MP:DrawShows(sf, 0, 0, self.W)
+  MP.recTo = nil
+  local h = ceil(y + SP.s)
+  sf:SetHeight(h)
+  self.height = h
+  self:OnScroll(self.lastScroll or 0)
+  return h
+end
+
+-- the settings view scrolled: the live sample rides at the top of the view until its section ends (v is the view's top, measured
+-- from this panel's top)
+-- In a short view (a small screen) the card would leave too little room for the switches it shows: there it scrolls with them.
+MP.RIDE_ROOM = 240        -- the room the view keeps for rows under a riding card
+-- true when the card rides at the top of the settings view (the view is tall enough)
+function Shows:Rides()
+  local G = Panoply.PageSettings
+  local sc = G and G.sheet and G.sheet.scroll
+  local viewH = sc and sc.ViewH and sc:ViewH() or 0
+  local card = self.frame.mapSample
+  return card ~= nil and card.h ~= nil and viewH >= card.h + MP.RIDE_ROOM
+end
+function Shows:OnScroll(v)
+  self.lastScroll = v
+  if not MP.Sample then return end
+  MP.Sample:Stick(self.frame, self:Rides() and max(0, v or 0) or 0)
+end
+
+-- where the panel's rows start, for the settings view's edge (Skin.ScrollArea stops): a card's rows start at its top and at the line
+-- above each row; a row's own pieces (its icon, words, switch) sit a few points lower each, so they are not row starts (the edge would
+-- cover the row from its lowest piece and leave its top shown). Outside the cards: every piece drawn but the riding card.
+function Shows:StopObjs()
+  local pools = self.frame.cv.pools
+  local out, backs = {}, {}
+  for _, kind in ipairs({ "listBack", "listLine" }) do
+    local pl = pools[kind]
+    for i = 1, (pl and pl.n or 0) do
+      out[#out + 1] = pl[i]
+      if kind == "listBack" and pl[i]:IsVisible() and pl[i]:GetTop() then backs[#backs + 1] = pl[i] end
+    end
+  end
+  local function inCard(o)
+    local t = o.IsVisible and o:IsVisible() and o.GetTop and o:GetTop()
+    if not t then return false end
+    for _, b in ipairs(backs) do
+      local bt, bb = b:GetTop(), b:GetBottom()
+      if bt and bb and t < bt - 0.5 and t > bb then return true end
+    end
+    return false
+  end
+  for kind, pl in pairs(pools) do
+    if kind ~= "listBack" and kind ~= "listLine" and kind ~= "T" then
+      for i = 1, pl.n do if not inCard(pl[i]) then out[#out + 1] = pl[i] end end
+    end
+  end
+  return out
+end
+
+function Shows:Refresh()
+  local was = self.height
+  self:Draw()
+  if math.abs((self.height or 0) - (was or 0)) > 0.5 and self.onResize then self.onResize() end
+end
+
+-- the control of a setting this panel drew. Its row's place is given from where the panel was built (the gear adds how far the panel
+-- moved since). A row under the live sample is placed just under the card while the card rides at the top of the view. With the boat
+-- countdown off, the sharing of boat times (which works only with it) lands on the countdown's own switch.
+function Shows:Widget(key)
+  local r = self.byKey[key]
+  if not r and key == "mapBoatShare" then r = self.byKey.mapBoatTimer end
+  if not (r and r.w) then return nil end
+  local v = self.frame.mapSample
+  local under = (self:Rides() and v.y and r.y >= v.y + v.h) and (v.h + SP.s) or 0
+  r.w.panoplyRowY = self.top0 + r.y - under
+  return r.w
+end
+
+function Shows:Reveal() end
+
+-- every control the panel drew (the tests and the layout checks)
+function Shows:All()
+  local out = {}
+  for _, r in pairs(self.byKey) do if r.w then out[#out + 1] = r.w end end
+  return out
+end
+
+Panoply.PageSettings.PANELS.shows = {
+  Build = function(parent, W, y, page)
+    local sf = CreateFrame("Frame", nil, parent)
+    sf:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, y)
+    sf:SetWidth(W)
+    sf.width = W
+    sf.cv = canvas(sf)
+    local o = setmetatable({ frame = sf, W = W, top0 = -y, byKey = {} }, Shows)
+    MP.shows = o
+    o:Draw()
+    return o
+  end,
+}
 
 -- a waypoint change, a setting or a death redraws the page while it shows
 for _, ev in ipairs({ "WAYPOINTS_CHANGED", "DEATH_LOGGED" }) do Panoply:Listen(ev, function() redraw() end) end

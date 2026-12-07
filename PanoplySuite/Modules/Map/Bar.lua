@@ -518,7 +518,7 @@ function B:OpenPlaces(owner)
     f.checks, f.heads = {}, {}
     f.settings = Skin.Button(f, "Map settings", 120, 24, function()
       f:Hide()
-      if Panoply.Menu and Panoply.Menu.OpenGear then Panoply.Menu:OpenGear("map") end
+      if Panoply.Menu and Panoply.Menu.OpenGear then Panoply.Menu:OpenGear("map", "look", Panoply.Look.Key("place", "wm", "size")) end
     end, "Map settings", "Open the Map page's settings: the size, colour and opacity of the places are there.")
     -- The player's own map favorites, listed in their window (Modules/Map/FavWindow.lua)
     f.favs = Skin.Button(f, "Favorites", 120, 24, function()

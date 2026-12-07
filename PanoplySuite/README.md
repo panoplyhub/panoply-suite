@@ -1,10 +1,10 @@
-# Panoply Suite 0.9.9.8.1
+# Panoply Suite 0.9.9.9
 
 A personal leveling and professions guide for **WoW Forever**, for Alliance and Horde.
 Since 0.9.7 Panoply Suite is for WoW Forever only.
 
 ## Install
-The download `PanoplySuite-0.9.9.8.1.zip` holds five folders, and all five go into the game's AddOns folder:
+The download `PanoplySuite-0.9.9.9.zip` holds five folders, and all five go into the game's AddOns folder:
 
 | Folder | What it is |
 |---|---|
@@ -16,7 +16,7 @@ The download `PanoplySuite-0.9.9.8.1.zip` holds five folders, and all five go in
 
 **Windows (10 or 11)**
 1. Quit World of Warcraft (the game itself; the Battle.net app can stay open).
-2. Right-click `PanoplySuite-0.9.9.8.1.zip`, choose "Extract All...", then "Extract". Open the new folder.
+2. Right-click `PanoplySuite-0.9.9.9.zip`, choose "Extract All...", then "Extract". Open the new folder.
 3. Open `World of Warcraft\_forever_\Interface\AddOns` (usually in `C:\Program Files (x86)\`). Create `Interface` and
    `AddOns` if they are missing.
 4. If you are updating, delete the old `PanoplySuite`, `PanoplySuite_QuestData`, `PanoplySuite_RouteData`,
@@ -27,7 +27,7 @@ The download `PanoplySuite-0.9.9.8.1.zip` holds five folders, and all five go in
 
 **Mac**
 1. Quit World of Warcraft.
-2. Double-click `PanoplySuite-0.9.9.8.1.zip`. A folder with the five folders appears next to it.
+2. Double-click `PanoplySuite-0.9.9.9.zip`. A folder with the five folders appears next to it.
 3. In Finder open `/Applications/World of Warcraft/_forever_/Interface/AddOns`. Create `Interface` and `AddOns` if they
    are missing.
 4. If you are updating, move the old `PanoplySuite`, `PanoplySuite_QuestData`, `PanoplySuite_RouteData`,
@@ -39,7 +39,7 @@ Your settings and progress are kept: they live in the game's `WTF` folder, which
 WoW Forever and installs into `_forever_` only; put nothing into any other game folder. If your Forever folder has
 another name, use whichever folder holds your Forever game.
 
-Updating from an earlier version: versions before 0.9.9.8.1 also put one or two small stand-in folders into AddOns. Panoply
+Updating from an earlier version: versions before 0.9.9.9 also put one or two small stand-in folders into AddOns. Panoply
 Suite no longer uses or ships them, and the installer removes them. You can tell one by two things: its .toc file has the
 line `## X-Panoply-StandIn: 1`, and it has no `Core`, `UI` or `Engine` folder inside. You may delete such a folder. Leave
 every other folder alone, including any add-on you installed yourself.
@@ -82,7 +82,7 @@ click **Start guiding**. Run it again any time with `/panoply setup` or from Hel
       the Blacksmithing Armorsmith/Weaponsmith choice at 200 (optional, never forced).
     - **Together**: your partner's professions and next profession step, and how your professions
       help each other.
-    Buttons on the left switch between Cheapest and Fastest, From my skill and From scratch,
+    Buttons on the left switch between From your skill and From skill 1,
     and how profession steps join your guide.
   - **Partner** (Level together): turn levelling together on or off, see how your partner is
     doing, and sync the two of you to the same step. See "Playing together" below.
@@ -147,7 +147,6 @@ first step. A pick made during a fight waits until the fight is over.
 | `/panoply prof tailoring` | Plan a profession (no name opens the Professions tab) |
 | `/panoply prof track blacksmithing` | Guide that profession's steps |
 | `/panoply prof mode interleave` / `only` / `off` | Same as `/panoply guide both` / `professions` / `leveling` |
-| `/panoply prof cheapest` / `fastest` | How profession plans pick recipes |
 | `/panoply prof now` / `later` | Show the profession step in the guide now / hide it for 15 minutes |
 | `/panoply prof tracker` | Show or hide the profession tracker |
 | `/panoply price "Item" 15` | Set your own Auction House price in copper for profession plans |

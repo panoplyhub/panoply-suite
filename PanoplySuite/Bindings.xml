@@ -23,4 +23,6 @@
   <Binding name="CLICK PanoplySuiteMark2:LeftButton"/>
   <Binding name="CLICK PanoplySuiteMark1:LeftButton"/>
   <Binding name="CLICK PanoplySuiteMarkClear:LeftButton"/>
+  <Binding name="CLICK PanoplySuiteBuffButton:LeftButton" header="PANOPLYCLASS"/>
+  <Binding name="CLICK PanoplySuitePetFeedButton:LeftButton"/>
 </Bindings>

@@ -12,7 +12,7 @@ local M = {
   mark = { "m", "Mark it and send the pet", "#showtooltip Hunter's Mark\n/petattack\n/cast Hunter's Mark", "Sends your pet at your target and casts Hunter's Mark. Sending the pet is an order, not a spell, so both happen on one press." },
   sting = { "m", "Sting and send the pet", "#showtooltip Serpent Sting\n/petattack\n/cast Serpent Sting", "For enemies not worth a Hunter's Mark: the pet goes in and Serpent Sting goes on." },
   back = { "m", "Pet, come back", "/petfollow", "Calls your pet off and back to your side." },
-  pet = { "m", "Call, heal or revive the pet", "#showtooltip\n/cast [mod:shift][@pet,dead] Revive Pet; [nopet] Call Pet; Mend Pet", "No pet out: calls it. Pet out: heals it. Pet dead: revives it. If it died and vanished, hold Shift to revive." },
+  pet = { "m", "Call, heal or revive the pet", "#showtooltip\n/cast [@pet,dead] Revive Pet; [nopet] Call Pet; Mend Pet", "No pet out: calls it. Pet out: heals it. Pet dead: revives it. If it died and vanished, cast Revive Pet from your spellbook." },
   clip = { "m", "Wing Clip", "#showtooltip Wing Clip\n/startattack\n/cast Wing Clip", "For when an enemy reaches you: starts your melee attack and slows it so you can walk away." },
   conc = { "m", "Concussive Shot under the mouse", "#showtooltip Concussive Shot\n/cast [@mouseover,harm,nodead][] Concussive Shot", "Slows the enemy under your mouse without changing your target; otherwise your target." },
   feign = { "m", "Feign Death", "#showtooltip Feign Death\n/stopattack\n/petfollow\n/cast Feign Death", "Stops your attack and calls the pet back first, so nothing you are doing breaks the trick." },
@@ -20,7 +20,6 @@ local M = {
   assist = { "m", "Assist and send the pet", "/assist [@mouseover,help][help]\n/petattack", "Point at the tank (or target them) and press: you take their target and the pet goes in." },
   rapid = { "m", "Rapid Fire with a trinket", "#showtooltip Rapid Fire\n/use 13\n/cast Rapid Fire", "Uses the trinket in your top trinket slot, then Rapid Fire. The trinket is not a spell, so both go on one press." },
   tranq = { "m", "Tranquilizing Shot under the mouse", "#showtooltip Tranquilizing Shot\n/cast [@mouseover,harm,nodead][] Tranquilizing Shot", "Removes a boss's Frenzy without dropping your target.", "e" },
-  aspect = { "m", "Hawk, or Monkey with Shift", "#showtooltip Aspect of the Hawk\n/cast [mod:shift] Aspect of the Monkey; Aspect of the Hawk", "A plain press puts on Aspect of the Hawk for damage. Hold Shift for Aspect of the Monkey, the dodge Aspect for when enemies reach you." },
   trap = { "m", "Freezing Trap", "#showtooltip Freezing Trap\n/cast Freezing Trap", "Sets the trap at your feet. Put it down a few steps from where the enemy will walk, then shoot the other enemy; the trapped one is held until the trap breaks." },
   multi = { "m", "Multi-Shot under the mouse", "#showtooltip Multi-Shot\n/cast [@mouseover,harm,nodead][] Multi-Shot", "Shoots the enemy under your mouse (and the ones beside it) without changing your target; otherwise your target. Keep it off a trapped enemy." },
   disengage = { "m", "Disengage", "#showtooltip Disengage\n/cast Disengage", "Lowers your threat on the enemy in melee with you. It is not a jump; press it when the tank has lost the enemy to you." },
@@ -140,9 +139,9 @@ CP:Register("HUNTER", {
 
   macros = {
     [1] = { { "h", "Three to start with" }, M.mark, M.back, M.pet },
-    [2] = { { "h", "For the road" }, M.mark, M.sting, M.back, M.pet, M.clip, M.aspect },
-    [3] = { { "h", "For dungeons" }, M.mark, M.back, M.pet, M.conc, M.feign, M.assist, M.multi, M.trap, M.aspect },
-    [4] = { { "h", "A raid set" }, M.assist, M.off, M.feign, M.conc, M.focusConc, M.tranq, M.rapid, M.pet, M.multi, M.trap, M.aspect, M.disengage },
+    [2] = { { "h", "For the road" }, M.mark, M.sting, M.back, M.pet, M.clip },
+    [3] = { { "h", "For dungeons" }, M.mark, M.back, M.pet, M.conc, M.feign, M.assist, M.multi, M.trap },
+    [4] = { { "h", "A raid set" }, M.assist, M.off, M.feign, M.conc, M.focusConc, M.tranq, M.rapid, M.pet, M.multi, M.trap, M.disengage },
   },
 
   group = {

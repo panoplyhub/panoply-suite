@@ -30,7 +30,7 @@ end
 
 -- A scrolling list with a pool of rows. makeRow(parent) builds one row once; fill(row, item, i) shows an item.
 function Panel.List(parent, w, h, rowH, makeRow)
-  local L = { rows = {}, rowH = rowH, w = w }
+  local L = { rows = {}, rowH = rowH, w = w, maxH = h }
   local sf = Skin.ScrollArea(parent)
   -- A list shows whole rows only. Its height is cut down to a whole
   -- number of rows, so the last row is never half drawn at the list's edge; the rest scroll. The layout checker holds every list
@@ -45,8 +45,8 @@ function Panel.List(parent, w, h, rowH, makeRow)
       local r = self.rows[i]
       if not r then r = makeRow(sf.content) self.rows[i] = r end
       r:ClearAllPoints()
-      r:SetPoint("TOPLEFT", sf.content, "TOPLEFT", 0, -(i - 1) * rowH)
-      r:SetSize(w - 12, rowH)
+      r:SetPoint("TOPLEFT", sf.content, "TOPLEFT", 0, -(i - 1) * self.rowH)
+      r:SetSize(w - 12, self.rowH)
       r.item = it
       fill(r, it, i)
       r:Show()
@@ -59,7 +59,7 @@ function Panel.List(parent, w, h, rowH, makeRow)
       if #items > 0 then
         if not self.back then self.back = Kit.ListBack(sf.content, 0, 0, 10, 10) end
         self.back:ClearAllPoints(); self.back:SetPoint("TOPLEFT", sf.content, "TOPLEFT", 0, 0)
-        self.back:SetSize(math.max(1, w - 12), #items * rowH)
+        self.back:SetSize(math.max(1, w - 12), #items * self.rowH)
         self.back:Show()
       elseif self.back then self.back:Hide() end
       for i, r in ipairs(self.rows) do
@@ -74,8 +74,15 @@ function Panel.List(parent, w, h, rowH, makeRow)
         if i < #items then r.panoplyLine:Show() else r.panoplyLine:Hide() end
       end
     end
-    sf:SetContentHeight(#items * rowH)
+    sf:SetContentHeight(#items * self.rowH)
     self.count = #items
+  end
+  -- Taller (or back to normal) rows, in the same room: still whole rows only (Shopping: a long name on two lines)
+  function L:SetRowHeight(hh)
+    if hh == self.rowH then return end
+    self.rowH = hh
+    sf:SetHeight(math.max(hh, math.floor(self.maxH / hh) * hh))
+    sf.panoplyWholeRows = hh
   end
   return L
 end

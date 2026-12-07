@@ -15,8 +15,8 @@ local ST = Panoply.Modules:Register({
   desc = "Your talent plan, the next talent at each level, and what your trainers have for you and what it costs.",
   defaults = {
     trainerPanel = true, trainerLearnNext = true, trainerShowSkip = true, trainerProfPanel = true,
-    trainerToast = true, trainerArrowOffer = true, trainerMenuLine = true,
-    specNextCard = true, specOutline = true,
+    trainerMenuLine = true,
+    specOutline = true,
     trainerMoneyWarn = true, trainerMountFund = true, trainerReserve = 0,
   },
 })
@@ -140,7 +140,7 @@ ST.NO_TREE_LINE = "This class's talent tree shows when you log in as it."
 --     grid and left out, as is a copy of a talent already on the grid and a node on a square already taken. Its gates and groups are those
 --     the static tree gives the nodes of the same spec and row (none when that row has no static node: no gate is guessed); its arrows the
 --     game's.
--- UNVERIFIED on the live client: the exact shapes of these answers; when anything needed is missing the static tree is kept.
+-- When anything needed is missing, or an answer has another shape than this reads, the static tree is kept.
 -------------------------------------------------------------------------------
 ST.LIVE_SNAP = 20
 function ST:LiveTree(classFile)
@@ -696,7 +696,7 @@ function ST:ReadyMade(classFile)
       local k = tal.name:lower()
       index.name[k] = (index.name[k] == nil) and id or false
     end
-    -- 0.9.9.8.1: a build the research never finished (the data says so itself: `unresolved`, or a `count` that is not 51 points) was
+    -- a build the research never finished (the data says so itself: `unresolved`, or a `count` that is not 51 points) was
     -- never offered and cannot be, whatever tree is in use. While Modules/ClassPages/Core.lua CP.HIDDEN.unfinishedBuilds hides them
     -- they are set aside here (self.unfinishedBuilds[class]: key, name, why) and are NOT in droppedBuilds, so the Builds tab does not
     -- count them as builds that "do not fit your talent tree". They stay in the data file.
@@ -895,7 +895,7 @@ function ST:TrainerTable()
 end
 
 -------------------------------------------------------------------------------
--- WoW Forever's class trainer list (hotfix 0.9.9.8.1)
+-- WoW Forever's class trainer list
 -------------------------------------------------------------------------------
 -- The list is NOT Panoply's and is not copied into Panoply's files: it is the bundled guide engine's
 -- GuideEngine/PanoplyGuide/QoL/ClassSpells.lua (made from the WoW Forever server's class training lists: spell, level, cost, rank,
@@ -1490,9 +1490,22 @@ end
 -- Trainer verdicts: Skip only when the plan says so; anything unknown is Recommended.
 -------------------------------------------------------------------------------
 -- Returns "rec" | "opt" | "skip", and a tag or reason (may be nil).
+-- The Spells tab shows WoW Forever's own advice (Data/ForeverAdvice.lua) as "you can skip this" with the reason
+-- on each row, every spell still listed. It is hidden when the player switches "Show Panoply's advice" off (PanoplySuiteCharDB
+-- .classSpellAdvice = false), and the Classic 1.12 lists stay hidden behind CP.HIDDEN.spellAdvice (only read with the Classic table).
 function ST.AdviceHidden()
+  if Panoply.cdb and Panoply.cdb.classSpellAdvice == false then return true end
   local CP = Panoply.ClassPages
-  return CP ~= nil and CP.HIDDEN ~= nil and CP.HIDDEN.spellAdvice == true
+  if CP ~= nil and CP.HIDDEN ~= nil and CP.HIDDEN.spellAdvice == true then
+    local ok, kind = pcall(ST.TrainerListKind, ST)
+    return not ok or kind == "classic"
+  end
+  return false
+end
+function ST:SetAdviceShown(on)
+  if not Panoply.cdb then return false end
+  if on == false then Panoply.cdb.classSpellAdvice = false else Panoply.cdb.classSpellAdvice = nil end
+  return true
 end
 function ST:Verdict(spellName, plan)
   -- hidden (Modules/ClassPages/Core.lua CP.HIDDEN.spellAdvice): no spell is called optional or skipped, every one is plainly to buy.
@@ -1500,11 +1513,46 @@ function ST:Verdict(spellName, plan)
   if ST.AdviceHidden() then return "rec" end
   plan = plan or (self:VerdictPlan())
   if not plan or not spellName then return "rec" end
+  -- on WoW Forever's own trainer list the advice is WoW Forever's (Data/ForeverAdvice.lua), per spec; the Classic lists below
+  -- were written for the Classic 1.12 table and are read only with that table
+  if self:TrainerListKind() ~= "classic" then return self:ForeverVerdict(spellName, plan) end
   local own, cls = plan.spells or {}, plan.classSpells or {}
   if own.skip and own.skip[spellName] then return "skip", own.skip[spellName] end
   if own.optional and own.optional[spellName] then return "opt", own.optional[spellName] end
   if cls.skip and cls.skip[spellName] then return "skip", cls.skip[spellName] end
   if cls.optional and cls.optional[spellName] then return "opt", cls.optional[spellName] end
+  return "rec"
+end
+
+-- The spec a plan stands for (its tree with the most points), else the character's own talents' tree, else nil: 1-3.
+function ST:AdviceSpec(plan)
+  local cls = (plan and plan.class) or self:ClassFile()
+  local function most(spent)
+    local best, bi = 0, nil
+    for i = 1, 3 do local n = type(spent) == "table" and tonumber(spent[i]) or 0 if n > best then best, bi = n, i end end
+    return bi
+  end
+  if plan and type(plan.points) == "table" and #plan.points > 0 then
+    local ok, _, spent = pcall(self.RanksAt, self, cls, plan.points)
+    local i = ok and most(spent)
+    if i then return i end
+  end
+  local ok, _, spent = pcall(self.LiveRanks, self, cls)
+  return ok and most(spent) or nil
+end
+
+-- WoW Forever's advice (Data/ForeverAdvice.lua): the spec's own lists, then the class's. "rec" | "opt" | "skip", and the reason.
+function ST:ForeverVerdict(spellName, plan)
+  local A = Panoply.ForeverAdvice
+  local cls = (plan and plan.class) or self:ClassFile()
+  local a = A and A[cls or ""]
+  if not a then return "rec" end
+  local spec = self:AdviceSpec(plan)
+  local sp = spec and a.specs and a.specs[spec] or {}
+  if sp.skip and sp.skip[spellName] then return "skip", sp.skip[spellName] end
+  if sp.optional and sp.optional[spellName] then return "opt", sp.optional[spellName] end
+  if a.skip and a.skip[spellName] then return "skip", a.skip[spellName] end
+  if a.optional and a.optional[spellName] then return "opt", a.optional[spellName] end
   return "rec"
 end
 

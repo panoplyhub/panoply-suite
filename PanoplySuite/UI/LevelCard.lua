@@ -1,4 +1,6 @@
--- The level-up card. When the character gains a level, one small card says what the new level
+-- The level-up card. 0.9.9.9 (no pop-ups on level up; it sat behind the game's own level-up banner): it never
+-- opens by itself any more, on level up or after a fight. It opens only when the player asks for it: "Show the card now" (the Misc
+-- page's gear) and /panoply levelup. Its switch (levelCard) is gone. One small card says what the level
 -- brings, each line from data the add-on already has (nothing is invented here; a line with nothing to say is left out):
 --   SPELLS       the spells your plan buys at the trainer now, and what they cost      (Spec & Trainer: ST:Waiting)
 --   NEXT TALENT  the talent your plan takes next, from the level talents start (10)     (Spec & Trainer: ST:Next)
@@ -8,7 +10,7 @@
 -- topic)) and to "At your level" (Panoply.AtLevel:Open()) when those are in this build, and to the pages this build always
 -- had when they are not (Class & Spec, the talent planner, the bag window, the dungeon maps). A button with nowhere to
 -- go is not shown, and a page that fails to open never breaks the card.
--- The card waits for the end of a fight. It sits at the top middle of the screen when nothing else is there; when the
+-- Asked for in a fight, the card waits for the end of it. It sits at the top middle of the screen when nothing else is there; when the
 -- trainer message or the next-talent card (Spec & Trainer) are up it goes beside them, or under them, wherever it fits
 -- without covering them or the game's talent window; on a screen with no room at all it waits until they are gone
 -- (LC:Place). It can be dragged, and goes away on "Got it" or by itself after a while.
@@ -26,8 +28,6 @@ LC.GAP, LC.EDGE = 10, 8       -- room kept to another card, and to the edge of t
 LC.WAIT_S, LC.WAIT_TRIES = 1, 180   -- no room yet: look again this often, this many times, then let this level's card go
 LC.STAY_S = 60                -- seconds it stays when the mouse is not on it
 LC.MAX_NAMES = 3              -- names listed on a line before "and 2 more"
-
-Panoply.defaults.account.levelCard = true
 
 -- "A", "A and B", "A, B and C", "A, B, C and 2 more"
 function LC.Names(list, max)
@@ -364,11 +364,10 @@ function LC:Place()
   return true
 end
 
--- Show the card for `level` (the level you are when none is given). force: asked for by hand (the setting and "nothing
--- to tell" do not stop it). Returns the card and its data, or nil when it is not shown now (switched off, nothing to
--- tell, in a fight, or no room yet: the last two show it later by themselves).
+-- Show the card for `level` (the level you are when none is given). force: asked for by hand ("nothing to tell" does not stop it).
+-- Returns the card and its data, or nil when it is not shown now (nothing to tell, in a fight, or no room yet: the last two show it
+-- later by themselves). Only the player's own click or command calls it (0.9.9.9).
 function LC:Show(level, force, try)
-  if not force and not (Panoply.db and Panoply.db.levelCard ~= false) then return nil end
   if C.InCombat() then self.pending = { level = level, force = force } return nil end
   local d = self:Data(level)
   if not force and #d.rows == 0 then return nil end
@@ -397,11 +396,6 @@ function LC:Hide()
   if self.frame then self.frame:Hide() end
 end
 
-Panoply:On("PLAYER_LEVEL_UP", function(_, level)
-  level = tonumber(level)
-  -- a moment later: the new level's spells and talent point are known by then (the trainer message waits the same way)
-  C.After(1.5, function() LC:Show(level) end)
-end)
 Panoply:On("PLAYER_REGEN_ENABLED", function()
   local p = LC.pending
   if p then LC.pending = nil LC:Show(p.level, p.force) end

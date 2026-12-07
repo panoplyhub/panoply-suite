@@ -4,7 +4,7 @@ local ADDON, Panoply = ...
 Panoply = Panoply or {}
 
 Panoply.name    = "Panoply Suite"
-Panoply.version = "0.9.9.8.1"
+Panoply.version = "0.9.9.9"
 Panoply.prefix  = "HPATH1"          -- addon message prefix (<=16 chars)
 Panoply.debugLog = {}
 
@@ -185,7 +185,8 @@ Panoply.defaults = {
     autoExtendPlan = true,   -- when a plan runs out, plan the next few levels automatically
     autoReplan = true,       -- re-plan when the plan no longer fits (abandon, level, moved, not offered)
     dropOnReplan = true,     -- after Replan, offer to drop quests the new route doesn't use (asks first)
-    cleanupPopups = true,    -- NEW key: the guide asks by itself, one box at a time, before dropping a leftover quest or destroying its quest item (Engine/GuideCleanup.lua)
+    -- cleanupPopups has no default any more: the clean-up list never asks by itself (Engine/GuideCleanup.lua). A saved value stays in the
+    -- file as it is and is never read.
     syncPartner = "",        -- optional name; empty = any group member running Panoply Suite
     arrowShown = true,
     questArea = true,        -- A NEW key: WoW Forever, near a quest's objectives the arrow points at the game's quest area (Engine/QuestArea.lua)
@@ -203,6 +204,11 @@ Panoply.defaults = {
     alertMailCOD = true, alertRestedFull = true, alertAuctionScan = true, alertTrainNow = true, alertStepGroup = true,
     alertAuctionMail = true, alertCooldownReady = true,   -- Muster's two new kinds (NEW keys)
     alertPlanWaiting = true,  -- Plans' "A plan is waiting" (a NEW key, like the others)
+    -- Reminders (0.9.9.9, Modules/Reminders): where the small ! sits ("portrait" | "minimap"), how long "Not now" hides a line
+    -- ("hour" | "day" | "session"), and one switch for each reminder that is not an alert (the four that are use the alert keys above).
+    -- reminderProfessionBehind is ON (its rule: more than 25 points below 5 x the level). NEW keys.
+    reminderPlace = "portrait", reminderSnoozeFor = "hour", reminderTracking = true, reminderGearUpgrade = true,
+    reminderRepair = true, reminderPetUnhappy = true, reminderProfessionBehind = true,
     windowScale = 1.0,       -- Window size: every Panoply Suite window of its own (Small / Normal / Large on a page set it to 80 / 100 / 130%)
     arrowScale = 1.0,        -- how big the arrow is (Guide gear; the Guide's Small / Normal / Large set it too)
     windowAlpha = 0.95,
@@ -225,7 +231,8 @@ Panoply.defaults = {
     profTracker = false,     -- floating profession-step tracker next to the guide. Off in the standard settings,
                              -- so "Start fresh" opens no window the other setup choices don't (an account that has it on keeps it)
     profPlanFrom = "current", -- Professions tab: plan from your current skill or "scratch"
-    profIncludeBank = false, -- "Include bank" (the Professions page and the profession window): off = only your bags count as stock
+    profIncludeBank = false, -- kept so an account saved by 0.9.9.9 loads; it does nothing since 0.9.9.9 (one stock rule: bags + bank + mail always count as "have")
+    profMoreDetail = false,  -- Professions page: More detail (the WoW Forever line, the campsite list, rare finds, other professions)
     questingMode = "guide",  -- no longer a choice: the levelling guide is always on (any saved value is set back to "guide" at load)
     questingAsked = false,   -- saved name kept; the one-time note it belonged to is gone
     thanksSeen = false,      -- the one-page thank-you (UI/Wizard.lua) was shown on this account; never again
@@ -269,8 +276,9 @@ Panoply.defaults = {
                              -- a section that is not here is closed, so every section starts closed
     notTaken = {},           -- quests whose pick-up the guide moved past untaken (too hard then, or skipped): { [questID] = true };
                              -- their later Finish / Collect / Kill / Hand in goals stay hidden until the quest is in the log (Engine/Steps.lua)
-    cleanupDeclined = {},    -- NEW key: the leftover quests and quest items this character answered No about when the guide asked
-                             -- (Engine/GuideCleanup.lua): { ["q:<questID>"] = true, ["i:<itemID>"] = true }; never asked about again
+    cleanupDeclined = {},    -- the leftover quests and quest items this character answered No about in an earlier version, when the clean-up
+                             -- list still asked (Engine/GuideCleanup.lua): { ["q:<questID>"] = true, ["i:<itemID>"] = true }. Read only: they start
+                             -- unticked in the list; nothing writes this any more
     -- Bag overhaul (a NEW key): the category this character gave each bag, bank bag and guild bank tab
     -- ({ [container or tab] = category }), and the guild bank tabs' names as last seen (Modules/Bags/Categories.lua)
     bagCategories = { bags = {}, bank = {}, guild = {}, guildNames = {} },

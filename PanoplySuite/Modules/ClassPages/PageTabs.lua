@@ -3,7 +3,7 @@
 --
 --   Talents   the talent planner (Modules/SpecTrainer/Planner.lua), drawn inside the tab: Next point, the three trees (left-click adds the
 --             plan's next rank, right-click takes the last one back), the goal of each tree, Level by level. Edits are kept at once.
---             (0.9.9.8.1: the rows are WoW Forever's own trainer list, and the skipped / optional advice is hidden: CP.HIDDEN in Core.lua)
+--             (the rows are WoW Forever's own trainer list; the advice on them shows unless the player switches it off)
 --   Spells    a timeline instead of 20+ closed rows: Now and Next visit open, each later trainer level one compact row with its spells'
 --             icons ("Level 18 · 60s"), a click opens its names and costs. Skipped ranks are greyed and struck through, with the reason
 --             in the tooltip. "Level 15 to 60: 94g 30s" in the header; the nearest class trainer (and pet trainer) at the top.
@@ -106,7 +106,7 @@ CP.BUILDS_HELP = "Talent builds from public guides. A build shows only when ever
 -- Where the builds come from, as NOTICE.md credits them: "Builds as published by TimeSaver (timesaver.gg), which credits Maxroll,
 -- Wowhead, Method and Icy Veins. Read on 22 November 2026." The site and the day are the data file's own
 -- (Modules/SpecTrainer/Data/ForeverBuilds.lua `source`); without them only the plain first words are said.
--- (0.9.9.8.1 item 8h: the tab says where the builds come from. This line is the ONE place a player reads the sites' names; a
+-- (the tab says where the builds come from. This line is the ONE place a player reads the sites' names; a
 -- build's own card still says "From a public guide", Modules/SpecTrainer/BuildCard.lua.)
 CP.MONTHS = { "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December" }
 function CP:BuildsSourceLine()
@@ -141,7 +141,7 @@ CP.TABS.builds = {
     local y = 0
     local hdr = Kit.SectionHeader(holder, { title = "Talent builds", help = CP.BUILDS_HELP })
     y = y - hdr:Layout(0, y, w) - SP.s
-    -- where the builds come from, under the title (0.9.9.8.1: it was two words at the foot of the list, out of view)
+    -- where the builds come from, under the title
     local srcH, srcFs = U.Text(holder, 0, y, w, 11, "text.muted", CP:BuildsSourceLine(), true)
     p.buildsSource = srcFs
     y = y - srcH - SP.s
@@ -246,9 +246,40 @@ CP.spellFilter = ""
 
 -- the words of a row: "Serpent Sting Rank 2" and what it costs
 local function rowName(r) return r.name .. ((r.rank and r.rank ~= "") and (" " .. r.rank) or "") end
+-- All / Buy / Skip (CP.spellKind); a row "you can skip" is an optional or skipped one while the advice shows
+CP.spellKind = "all"
+local function skippable(r) return r.kind == "skip" or r.kind == "opt" end
 local function matches(r)
   local f = (CP.spellFilter or ""):lower()
-  return f == "" or rowName(r):lower():find(f, 1, true) ~= nil
+  if f ~= "" and not rowName(r):lower():find(f, 1, true) then return false end
+  if CP.spellKind == "buy" then return not skippable(r) end
+  if CP.spellKind == "skip" then return skippable(r) end
+  return true
+end
+CP.SKIP_TAG = "you can skip this"
+CP.SPELLS_FOOTER = "Spells, levels and prices: WoW Forever's trainer list, inside Panoply. Not yet compared with a real trainer window; when you open your trainer, Panoply uses the game's own list instead. 'You can skip this' is Panoply's advice for %s, with the reason on each line. Blue tags are plain facts from the list. Every spell stays listed; buying is up to you."
+-- the next rank of each spell in the plan (a fact from the list): name -> { { n, level } }, by rank
+function CP:RankFacts(sp)
+  local by = {}
+  for _, v in ipairs(sp and sp.visits or {}) do
+    for _, r in ipairs(v.rows) do
+      if r.n then by[r.name] = by[r.name] or {} table.insert(by[r.name], { n = r.n, level = r.level }) end
+    end
+  end
+  for _, l in pairs(by) do table.sort(l, function(a, b) return a.n < b.n end) end
+  self.rankFacts = by
+  return by
+end
+-- "rank 3 at level 28" when the next rank of this row's spell comes 2 levels or fewer after it, else nil
+function CP:RankFact(r)
+  local l = r.n and self.rankFacts and self.rankFacts[r.name]
+  for _, o in ipairs(l or {}) do
+    if o.n > r.n then
+      if o.level - r.level <= 2 then return ("rank %d at level %d"):format(o.n, o.level) end
+      return nil
+    end
+  end
+  return nil
 end
 
 -- The tab's data: { sp, total, head, trainers = { class = text, pet = text|nil, words = { blocks } } }
@@ -278,56 +309,53 @@ function CP:SpellsData()
   return d
 end
 
--- a strike-through line over a font string (skipped ranks)
-local function strike(parent, fs, w)
-  local t = parent:CreateTexture(nil, "OVERLAY")
-  Skin.Solid(t, Kit.Color("text.muted"), 0.9)
-  t:SetHeight(1)
-  t:SetPoint("LEFT", fs, "LEFT", 0, 0)
-  t:SetWidth(max(4, min(w, ceil(TW(fs)) + 2)))
-  t.panoplyStrike = true
-  return t
-end
-
--- one spell, open: icon, name and rank, cost; a skipped one greyed and struck, the reason in its tooltip
+-- one spell, open: icon (the game's spell tooltip under the mouse), name and rank, cost; with the advice on, a row you can skip says so
+-- with a gold tag and the reason on the row itself (never struck through, never hidden); a blue tag is a fact from the list
 local function spellRow(holder, x, y, w, r, list)
-  local ic = U.Icon(holder, x, y, CP.SPELL_ICON, r.icon or 134400, r.kind == "skip")
-  local cost
-  if r.kind ~= "skip" then
-    local _cw, _ch
-    _cw, _ch, cost = U.Word(holder, 0, y - 1, 12, "text.primary", ST().Money(r.cost), 120)
-    cost:ClearAllPoints(); cost:SetPoint("TOPRIGHT", holder, "TOPLEFT", x + w, y - 1)
-    if cost.SetJustifyH then cost:SetJustifyH("RIGHT") end
-  end
+  local ic = U.SpellIcon(holder, x, y, CP.SPELL_ICON, r.name, r.spell, nil, nil, r.icon)
+  local _cw, _ch, cost = U.Word(holder, 0, y - 1, 12, "text.primary", ST().Money(r.cost), 120)
+  cost:ClearAllPoints(); cost:SetPoint("TOPRIGHT", holder, "TOPLEFT", x + w, y - 1)
+  if cost.SetJustifyH then cost:SetJustifyH("RIGHT") end
   local nx = x + CP.SPELL_ICON + SP.s
   local room = w - (nx - x) - 80
-  local token = r.kind == "skip" and "text.muted" or "text.primary"
-  local nh, fs = U.Text(holder, nx, y - 1, room, 12, token, rowName(r) .. (r.kind == "opt" and "  (optional)" or ""), false)
-  local st
-  if r.kind == "skip" then st = strike(holder, fs, room) end
-  -- the tooltip: the reason a rank is skipped or optional
-  if r.why and r.why ~= "" then
-    local hot = CreateFrame("Frame", nil, holder)
-    hot.panoplyGapOK = true
-    hot:SetPoint("TOPLEFT", holder, "TOPLEFT", x, y)
-    hot:SetSize(w - 70, max(CP.SPELL_ICON, nh))
-    if hot.EnableMouse then hot:EnableMouse(true) end
-    Skin.Tooltip(hot, rowName(r), (r.kind == "skip" and "Skipped: " or "Optional: ") .. r.why)
-    hot:SetScript("OnEnter", function(self) if self.panoplyShowTip then self.panoplyShowTip() end end)
-    hot:SetScript("OnLeave", function() if _G.GameTooltip then GameTooltip:Hide() end end)
-    hot.panoplyWhy = r.why
+  local nw, nh, fs = U.Word(holder, nx, y - 1, 12, "text.primary", rowName(r), room)
+  local tx, lineH = nx + nw + SP.s, max(CP.SPELL_ICON, nh)
+  local tag, fact
+  local skip = skippable(r) and not ST().AdviceHidden()
+  local function chip(token, words)
+    local c = Kit.StatusChip(holder, token, words)
+    local cw, ch = c:Set(token, words)
+    if tx + cw > nx + room then tx = nx lineH = lineH + ch + 2 end
+    c:SetPoint("TOPLEFT", holder, "TOPLEFT", tx, y - (lineH > max(CP.SPELL_ICON, nh) and (lineH - ch) or 0))
+    tx = tx + cw + SP.s
+    return c
   end
-  list[#list + 1] = { row = r, icon = ic, name = fs, strike = st, cost = cost }
-  return max(CP.SPELL_ICON, nh) + SP.xs
+  if skip then tag = chip("state.warn", CP.SKIP_TAG) tag.panoplyTag = CP.SKIP_TAG end
+  local f = CP:RankFact(r)
+  if f then fact = chip("accent.secondary", f) fact.panoplyFact = f end
+  local rh = lineH
+  local why
+  if skip and r.why and r.why ~= "" then
+    local wh
+    wh, why = U.Text(holder, nx, y - lineH - 2, room, 11, "text.muted", r.why, true)
+    rh = lineH + 2 + wh
+  end
+  list[#list + 1] = { row = r, icon = ic, name = fs, cost = cost, tag = tag, fact = fact, why = why }
+  return rh + SP.xs
 end
 
 -- the words at the right of a visit's title: what the plan buys there (the number the Overview's "spells to buy now" gives), then
 -- how many rows of the list are optional, so the count and the rows under it agree: "5 spells, 82s · 2 optional"
 function CP:VisitSummary(v)
   local s = ST()
-  local words = v.buy.n > 0 and ("%d %s, %s"):format(v.buy.n, plural(v.buy.n, "spell"), s.Money(v.buy.cost)) or "nothing to buy"
-  local opt = v.opt and v.opt.n or 0
-  if opt > 0 then words = words .. (" \194\183 %d optional"):format(opt) end
+  local n = v.buy.n + (v.opt and v.opt.n or 0) + (v.skip and v.skip.n or 0)
+  local cost = v.buy.cost + (v.opt and v.opt.cost or 0) + (v.skip and v.skip.cost or 0)
+  if n == 0 then return "nothing to buy" end
+  local words = ("%d %s, %s"):format(n, plural(n, "spell"), s.Money(cost))
+  if n > v.buy.n and not s.AdviceHidden() then
+    words = words .. (v.buy.n > 0 and (" \194\183 following the advice: %d %s, %s"):format(v.buy.n, plural(v.buy.n, "spell"), s.Money(v.buy.cost))
+      or " \194\183 following the advice: nothing to buy")
+  end
   return words
 end
 
@@ -348,7 +376,7 @@ local function openVisit(holder, x, y, w, title, v, list, extra)
   local sums = holder.page.visitSummaries
   sums[#sums + 1] = { visit = v, text = summary, fs = sfs }
   y = y - th - SP.s
-  -- the visit's spells sit on one card, a thin line between them (the kit's group of rows: UI/KitParts.lua, 0.9.9.8.1)
+  -- the visit's spells sit on one card, a thin line between them (the kit's group of rows: UI/KitParts.lua)
   local L = Kit.LIST
   local cardTop = y
   local cx, cw = x + L.pad, w - 2 * L.pad
@@ -373,7 +401,8 @@ CP.TABS.spells = {
     if not stOn() then return "off" end
     local d = CP:SpellsData()
     v.spells = d
-    local t = { d.head, tostring(d.trainer and d.trainer.name), tostring(d.pet), tostring(d.petTrainer and d.petTrainer.name), CP.spellFilter or "", tostring(d.sp.level) }   -- not the gold: the tab never shows it, and a new copy was built on every coin
+    local t = { d.head, tostring(d.trainer and d.trainer.name), tostring(d.pet), tostring(d.petTrainer and d.petTrainer.name), CP.spellFilter or "", tostring(d.sp.level),
+      CP.spellKind or "all", tostring(ST().AdviceHidden()) }   -- not the gold: the tab never shows it, and a new copy was built on every coin
     for _, vis in ipairs(d.sp.visits) do
       t[#t + 1] = (vis.now and "N" or "V") .. vis.level .. (Kit.GetOpen("class", "spells/level" .. vis.level, false) and "o" or "c")
       for _, r in ipairs(vis.rows) do t[#t + 1] = r.kind .. r.name .. (r.rank or "") .. r.cost end
@@ -391,7 +420,8 @@ CP.TABS.spells = {
     p.spellRows, p.laterRows, p.visitSummaries = list, {}, {}
     local y = 0
     -- the header: the running total, and what the list follows
-    local hdr = Kit.SectionHeader(holder, { title = d.head, help = s:PlanIntro(sp) .. "\n\n" .. s:PriceLine() .. (s.AdviceHidden() and "" or " Skipped and optional spells are not counted.") })
+    CP:RankFacts(sp)
+    local hdr = Kit.SectionHeader(holder, { title = d.head, help = s:PlanIntro(sp) .. "\n\n" .. s:PriceLine() .. (s.AdviceHidden() and "" or " The total follows the advice; every spell stays listed.") })
     y = y - hdr:Layout(0, y, w) - SP.s
     p.spellsHead = hdr
     if not sp.table then
@@ -432,7 +462,35 @@ CP.TABS.spells = {
     box:SetScript("OnEnterPressed", function(b) CP.spellFilter = b:GetText() or "" if b.ClearFocus then b:ClearFocus() end Menu:RefreshCurrent() end)
     box:SetScript("OnEscapePressed", function(b) CP.spellFilter = "" b:SetText("") if b.ClearFocus then b:ClearFocus() end Menu:RefreshCurrent() end)
     p.spellSearch = box
-    y = y - 24 - SP.m
+    -- All / Buy / Skip, with counts, and the advice switch
+    do
+      local all, skipN = 0, 0
+      for _, vis in ipairs(sp.visits) do for _, r in ipairs(vis.rows) do all = all + 1 if skippable(r) then skipN = skipN + 1 end end end
+      local adviceOn = not s.AdviceHidden()
+      local kinds = { { "all", ("All %d"):format(all) } }
+      if adviceOn then kinds[2] = { "buy", ("Buy %d"):format(all - skipN) } kinds[3] = { "skip", ("Skip %d"):format(skipN) } end
+      if not adviceOn and CP.spellKind ~= "all" then CP.spellKind = "all" end
+      local chips = {}
+      for _, k in ipairs(kinds) do
+        local tb = Skin.Tab(holder, k[2], 60, function() CP.spellKind = k[1] Menu:RefreshCurrent() end, k[2],
+          k[1] == "all" and "Every spell the trainer has for you." or k[1] == "buy" and "The spells Panoply's advice says to buy." or "The spells Panoply's advice says you can skip, each with its reason.")
+        tb:SetActive((CP.spellKind or "all") == k[1])
+        tb.panoplyPicker, tb.panoplyKind = true, k[1]
+        Skin.FitButton(tb, 50, 120)
+        chips[#chips + 1] = tb
+      end
+      local bx = min(260, w) + SP.m
+      local fits = bx + 3 * 90 + 200 <= w
+      local cy = fits and y or (y - 24 - SP.s)
+      local cbh = Skin.FlowButtons(holder, chips, fits and bx or 0, cy, w - (fits and bx or 0) - 190, SP.s, 50)
+      local cb = Skin.Check(holder, "Show Panoply's advice", { get = function() return not s.AdviceHidden() end,
+        set = function(v) s:SetAdviceShown(v) end }, function() Menu:RefreshCurrent() end,
+        "On: a spell you can skip says so, with the reason on its row. Off: the plain list. Every spell stays listed either way.")
+      local cw = cb:FitLabel(170)
+      cb:SetPoint("TOPLEFT", holder, "TOPLEFT", w - cw, cy - 3)
+      p.spellKinds, p.adviceCheck = chips, cb
+      y = (fits and y or cy) - max(24, cbh) - SP.m
+    end
     -- Now
     local nowV = sp.now
     local function pointMe(yy)
@@ -478,8 +536,8 @@ CP.TABS.spells = {
           local rowB = CreateFrame("Button", nil, holder)
           rowB.panoplyGapOK = true
           rowB:SetPoint("TOPLEFT", holder, "TOPLEFT", L.pad, y)
-          local label = ("Level %d \194\183 %s"):format(vis.level, vis.buy.n > 0 and s.Money(vis.buy.cost) or "nothing to buy")
-          local lw, lh = U.Word(rowB, 0, -2, 12, "text.primary", label, 150, true)
+          local label = ("Level %d \194\183 %s"):format(vis.level, CP:VisitSummary(vis))
+          local lw, lh = U.Word(rowB, 0, -2, 12, "text.primary", label, floor(w * 0.5), true)
           local ix = max(110, lw + SP.m)
           local icons = {}
           local perRow = max(1, floor((w - ix) / (CP.SPELL_ICON + 3)))
@@ -487,8 +545,9 @@ CP.TABS.spells = {
           for _, r in ipairs(vis.rows) do
             if matches(r) then
               local col, line = n % perRow, floor(n / perRow)
-              local t = U.Icon(rowB, ix + col * (CP.SPELL_ICON + 3), -line * (CP.SPELL_ICON + 3), CP.SPELL_ICON, r.icon or 134400, r.kind == "skip")
-              t.panoplySkip = r.kind == "skip" or nil
+              -- each icon: the spell's own picture and the game's tooltip for that spell under the mouse
+              local t = U.SpellIcon(rowB, ix + col * (CP.SPELL_ICON + 3), -line * (CP.SPELL_ICON + 3), CP.SPELL_ICON, r.name, r.spell, nil, nil, r.icon)
+              t.panoplySkip = (skippable(r) and not s.AdviceHidden()) or nil
               icons[#icons + 1] = t
               n = n + 1
             end
@@ -497,7 +556,7 @@ CP.TABS.spells = {
           local rh = max(lh + 4, lines * (CP.SPELL_ICON + 3))
           rowB:SetSize(w, rh)
           local names = {}
-          for _, r in ipairs(vis.rows) do names[#names + 1] = rowName(r) .. (r.kind == "skip" and " (skipped)" or "") end
+          for _, r in ipairs(vis.rows) do names[#names + 1] = rowName(r) .. ((skippable(r) and not s.AdviceHidden()) and (" (" .. CP.SKIP_TAG .. ")") or "") end
           Skin.Tooltip(rowB, ("Level %d"):format(vis.level), table.concat(names, "\n") .. "\n\nClick to " .. (open and "close" or "show names and costs") .. ".")
           rowB:SetScript("OnEnter", function(self) if self.panoplyShowTip then self.panoplyShowTip() end end)
           rowB:SetScript("OnLeave", function() if _G.GameTooltip then GameTooltip:Hide() end end)
@@ -516,6 +575,17 @@ CP.TABS.spells = {
         Kit.ListBack(holder, 0, laterTop, w0, (laterTop - y) + L.padY)
         y = y - L.padY
       end
+    end
+    -- where the list and the advice come from
+    do
+      local specName
+      local okA, spec = pcall(s.AdviceSpec, s, sp.plan)
+      local names = CP:SpecNames(CP:PlayerClass())
+      specName = okA and spec and names[spec] or "your class"
+      y = y - SP.s
+      local fh, ffs = U.Text(holder, 0, y, w, 11, "text.muted", CP.SPELLS_FOOTER:format(specName), true)
+      p.spellsFooter = ffs
+      y = y - fh - SP.s
     end
     holder.panoplyH = -y + SP.s
     return holder.panoplyH
@@ -606,7 +676,7 @@ CP.TABS.gear = {
       p.weighedLink = link
       y = y - (link:GetHeight() or 14) - SP.s
     end
-    -- 0.9.9.8.1: where the numbers come from, said where the scores show ("Weights: ... level band 40-49"; the gear engine's line)
+    -- where the numbers come from, said where the scores show ("Weights: ... level band 40-49"; the gear engine's line)
     p.weightsLine = nil
     local src = g.best and g.best.weightsLine
     if src and not g.noWeights then

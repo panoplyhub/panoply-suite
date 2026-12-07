@@ -13,7 +13,6 @@ Cat.HELP = {
   partyQuestChat = "In a party, says in party chat when you finish an objective or a quest is ready. Off by default.",
   -- (routeSource and autoReplan are off the Guide page with the planner; their lines went with them)
   dropOnReplan = "After a new plan, offers to drop quests the route does not use. It always asks first.",
-  cleanupPopups = "Asks before dropping a quest your guide left behind or destroying its quest items. A No is remembered.",
   routeSteps = "Adds Fly to or Take the boat to steps to your route when they save time.",
   trailWorldMap = "Draws the dotted route trail on the world map.",
   trailMinimap = "Draws the dotted route trail on the minimap.",
@@ -115,7 +114,7 @@ Cat.UI_HELP = {
   large = "Large: 130% of the normal size, as far as your screen allows.",
   profile = "The profile these settings are saved in. Click to see your profiles.",
   reset = "Puts only this page's settings back to Panoply Suite's standard.",
-  undo = "Puts back what this page's settings were when you opened the gear.",
+  undo = "Puts back what this page's settings were when you opened them.",
   done = "Closes the settings.",
   close = "Closes the settings of this page.",
   search = "Type what you want to change and jump straight to it. It finds every setting on every page.",

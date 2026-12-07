@@ -642,7 +642,7 @@ function P:Mark(entry, first)
   if not spot then return false, "nowhere" end
   local ok, why = self:Place(spot, P.MarkerLabel(entry), first ~= false)
   if ok and why ~= "already" then Panoply:Print(("Map marker set: %s, %s."):format(entry.n, C.MapName(spot.map) or "on your map")) end
-  if not ok then Panoply:Print("Switch on Waypoints (Map page, gear) to set map markers.") end
+  if not ok then Panoply:Print("Switch on Waypoints (Map page, Map settings tab) to set map markers.") end
   return ok, why
 end
 
@@ -670,7 +670,7 @@ function P:MarkAll(fam)
     for _, e in ipairs(tame.list) do
       local spot = self:NearestSpot(e.n)
       if spot and self:Place(spot, P.MarkerLabel(e), true) then
-        Panoply:Print(("The arrow points at %s. Switch on Waypoints (Map page, gear) to mark the whole list."):format(e.n))
+        Panoply:Print(("The arrow points at %s. Switch on Waypoints (Map page, Map settings tab) to mark the whole list."):format(e.n))
         return 1
       end
     end
@@ -682,7 +682,7 @@ function P:MarkAll(fam)
     local spot = self:NearestSpot(e.n)
     if spot then
       local ok, why = self:Place(spot, P.MarkerLabel(e), true)
-      if not ok then Panoply:Print("Switch on Waypoints (Map page, gear) to set map markers.") return 0 end
+      if not ok then Panoply:Print("Switch on Waypoints (Map page, Map settings tab) to set map markers.") return 0 end
       if why ~= "already" then n = n + 1 end
     end
   end

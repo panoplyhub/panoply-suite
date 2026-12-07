@@ -849,6 +849,18 @@ function R.NameHash(name)
   return ("%08x"):format(h)
 end
 
+-- 0.9.9.9: the game's mail subject for a sale of a stack carries the count in brackets after the item's name ("Auction successful:
+-- Chunk of Boar Meat (19)"; seen in a player's list, the text itself UNVERIFIED). Returns the plain name and the count, or the name
+-- as it was and nil when the name does not end in "(digits)".
+function R.SplitCount(name)
+  if type(name) ~= "string" then return name, nil end
+  local plain, n = name:match("^(.-)%s*%((%d+)%)%s*$")
+  n = tonumber(n)
+  if plain and plain ~= "" and n and n >= 1 and n <= 1000 then return plain, n end
+  return name, nil
+end
+R.nameGen = 0           -- bumped when a record or an item's information changes: the name index below is made again
+
 function R.TrimChars(keepRealm, keepName)
   local all = R.Chars()
   local list, n = {}, 0
@@ -1010,7 +1022,7 @@ end
 -------------------------------------------------------------------------------
 -- What happened (each writes to the character being played)
 -------------------------------------------------------------------------------
-local function changed(kind) Panoply:Fire("AUCTION_RECORD_CHANGED", kind) end
+local function changed(kind) R.nameGen = R.nameGen + 1 Panoply:Fire("AUCTION_RECORD_CHANGED", kind) end
 
 -- you posted an auction. info = { id, name, stack, buyout, bid, hours, deposit, t, count (how many of these auctions) }
 -- Info.hours is the length TIER (12 / 24 / 48) or the game's duration index (1 / 2 / 3); the row saves the REAL
@@ -1062,6 +1074,7 @@ function R.NoteSoldMail(a)
   if hit then
     local row = hit[2]
     if a.price and a.price > 0 then row.price, row.got = a.price, got end
+    if a.stack and a.stack > 0 then row.stack = a.stack end
     if (a.price or 0) == 0 and (a.money or 0) > 0 then row.got = a.money end
     row.who, row.src = a.buyer, "m"
     if (row.nh or "") == "" then row.nh = hashFor(row.id, a.name) end
@@ -1070,11 +1083,11 @@ function R.NoteSoldMail(a)
     return true
   end
   -- a sale made while you were away: no chat line, only the mail; it closes one listing (the one of that price)
-  local L = takeListed(c, a.id, a.name, nil, a.price)
+  local L = takeListed(c, a.id, a.name, a.stack, a.price)
   local price = (a.price and a.price > 0) and a.price or (L and L.buyout) or 0
   if got == 0 and (a.money or 0) > 0 then got = math.max(0, a.money - (L and L.deposit or 0)) end
   local id = (a.id and a.id ~= 0 and a.id) or (L and L.id) or 0
-  push(c, "sold", { t = a.t, id = id, stack = L and L.stack or 1, price = price, got = got, who = a.buyer, src = "m",
+  push(c, "sold", { t = a.t, id = id, stack = a.stack or (L and L.stack) or 1, price = price, got = got, who = a.buyer, src = "m",
     nh = hashFor(id, a.name, L), name = id ~= 0 and "" or a.name })
   changed("sold")
   return true
@@ -1106,6 +1119,12 @@ function R.CommitBuy(b)
   push(c, "bought", { t = b.t or now(), id = b.id or 0, stack = b.stack or 1, paid = b.paid or 0, who = b.seller, src = "c",
     nh = hashFor(b.id, b.name), name = (b.id and b.id ~= 0) and "" or b.name })
   changed("bought")
+  -- the buy list (BuyList.lua) notes what was bought, to show "bought, waiting in the mail" until the item is in the bags
+  local BL = Panoply.Auctions and Panoply.Auctions.BuyList
+  if BL and b.id and b.id ~= 0 then
+    local ok, err = pcall(BL.NoteBought, b.id, b.stack or 1)
+    if not ok then Panoply:Debug("auctions: buy list", err) end
+  end
   return true
 end
 -- "You won an auction for X": the oldest waiting purchase of that item is now recorded
@@ -1181,14 +1200,18 @@ function R.ResolveWaiting(ids)
   local n = 0
   for _, w in ipairs(waiting) do
     local row = w[4]
-    local h = (row.nh and row.nh ~= "") and row.nh or R.NameHash(row.name)
+    -- 0.9.9.9: a name the game's mail gave with the count in brackets is looked up without it (its saved hash is of the bracketed text)
+    local plain, cnt = row.name, nil
+    if row.name and R.IsMailRow(w[2], row) then plain, cnt = R.SplitCount(row.name) end
+    local h = (cnt and R.NameHash(plain)) or ((row.nh and row.nh ~= "") and row.nh or R.NameHash(row.name))
     local id = byHash[h]
-    if not id and row.name then
-      local ii = C.ItemInfo(row.name)                       -- the game knows an item by its name once it has it
+    if not id and plain then
+      local ii = C.ItemInfo(plain)                          -- the game knows an item by its name once it has it
       id = ii and ii.link and C.ItemIDFromLink(ii.link) or nil
     end
     if id then
       row.id, row.nh, row.name = id, h, nil
+      if cnt then row.stack = cnt end
       w[1][w[2]][w[3]] = R.Encode(w[2], row)
       n = n + 1
     end
@@ -1196,9 +1219,91 @@ function R.ResolveWaiting(ids)
   if n > 0 then Panoply:Fire("AUCTION_RECORD_CHANGED", "items") end
   return n
 end
+-- 0.9.9.9: WHAT A ROW IS, for the History lists. A record saved from a mail has no item id (the sale mail attaches no item) and its name
+-- may carry the count in brackets. R.Display gives what the list draws: the id (the row's own, else the one item of that plain name that
+-- Panoply Suite already knows without asking the network), the plain name, the real stack, and how the item was found:
+--   match = "id" (the record had it), "name" (one item of that name among the price scan's, the other records' and the posts'),
+--           "game" (the game's own by-name answer, for an item it has already sent), "several" (more than one item has that name),
+--           "none" (no item of that name is known). Never a guess: with "several" or "none" there is no id.
+function R.IsMailRow(kind, row)
+  return row.src == "m" or (kind == "unsold" and row.how == "e")
+end
+local function addIdx(map, h, id)
+  if h == "" or not id or id == 0 then return end
+  local set = map[h]
+  if not set then set = {} map[h] = set end
+  set[id] = true
+end
+-- hash of a name -> { [id] = true }: from the price scan's items (named by the game), the records that have an id, the player's posts
+function R.NameIndex(realmKey)
+  local pr = P.ReadRealm()
+  local n = 0
+  for _ in pairs(pr and pr.items or {}) do n = n + 1 end
+  local sig = tostring(realmKey) .. "|" .. tostring(pr and pr.items) .. "|" .. n .. "|" .. R.nameGen
+  local ix = R.nameIdx
+  if ix and ix.sig == sig then return ix.map end
+  local map = {}
+  for key in pairs(pr and pr.items or {}) do
+    local id = P.KeyID(key)
+    local ii = id and C.ItemInfo(id)
+    if ii and ii.name then addIdx(map, R.NameHash(ii.name), id) end
+  end
+  for _, c in pairs(R.Chars()[realmKey] or {}) do
+    if type(c) == "table" then
+      for kind in pairs(R.KINDS) do
+        for _, s in ipairs(c[kind] or {}) do
+          local row = type(s) == "string" and R.Decode(kind, s)
+          if row and row.id and row.id ~= 0 then
+            if row.nh and row.nh ~= "" then addIdx(map, row.nh, row.id) end
+            local nm = R.ItemName(row.id)
+            if nm then addIdx(map, R.NameHash(nm), row.id) end
+          end
+        end
+      end
+    end
+  end
+  for _, m in ipairs(P.Mine()) do
+    if type(m) == "table" and m.id then addIdx(map, R.NameHash(m.name or R.ItemName(m.id)), m.id) end
+  end
+  R.nameIdx = { sig = sig, map = map }
+  return map
+end
+-- the one item of this plain name: id, how ("name" | "game") or nil, why ("several" | "none")
+function R.MatchName(plain, realmKey)
+  local h = R.NameHash(plain)
+  if h == "" then return nil, "none" end
+  local set = R.NameIndex(realmKey)[h]
+  if set then
+    local count, only = 0, nil
+    for id in pairs(set) do count = count + 1 only = id end
+    if count == 1 then return only, "name" end
+    if count > 1 then return nil, "several" end
+  end
+  local ii = C.ItemInfo(plain)
+  local id = ii and ii.link and C.ItemIDFromLink(ii.link)
+  if id and ii.name and R.NameHash(ii.name) == h then return id, "game" end
+  return nil, "none"
+end
+function R.Display(kind, row, realmKey)
+  local d = { stack = row.stack or 1, name = row.name, kind = kind }
+  if row.id and row.id ~= 0 then d.id, d.match = row.id, "id" return d end
+  local name = row.name
+  if name and R.IsMailRow(kind, row) then
+    local plain, n = R.SplitCount(name)
+    name = plain
+    if n then d.stack = n end
+  end
+  d.name = name
+  if not name or name == "" then d.match = "none" return d end
+  local id, how = R.MatchName(name, realmKey)
+  if id then d.id, d.match = id, how else d.match = how end
+  return d
+end
+
 R.infoIds = {}
 function R.OnItemInfo(id)
   if type(id) ~= "number" then return end
+  R.nameGen = R.nameGen + 1
   R.infoIds[id] = true
   if R.infoWait then return end
   R.infoWait = true
@@ -1610,8 +1715,8 @@ end
 local function invoice(i)
   local r = { C.pc(_G.GetInboxInvoiceInfo, i) }
   if type(C.Readable(r[1])) ~= "string" then return nil end
-  return { type = r[1], name = r[2], other = type(r[3]) == "string" and r[3] or nil, bid = tonumber(r[4]) or 0, buyout = tonumber(r[5]) or 0,
-    deposit = tonumber(r[6]) or 0, cut = tonumber(r[7]) or 0 }
+  return { type = r[1], name = type(r[2]) == "string" and r[2] or nil, other = type(r[3]) == "string" and r[3] or nil, bid = tonumber(r[4]) or 0,
+    buyout = tonumber(r[5]) or 0, deposit = tonumber(r[6]) or 0, cut = tonumber(r[7]) or 0, count = tonumber(r[11]) }
 end
 local function attached(i)
   local r = { C.pc(_G.GetInboxItem, i, 1) }
@@ -1621,13 +1726,16 @@ end
 -- One mail of a kind that is new: the row it makes
 local function processMail(g)
   local inv = g.inv
+  -- the subject's name may end in the count in brackets: the item's name is without it, and the count is the stack
+  local plain, n = R.SplitCount(g.nm)
   if g.kind == "sold" then
     local price = inv and ((inv.bid > 0 and inv.bid) or inv.buyout) or nil
-    R.NoteSoldMail({ name = g.nm, buyer = inv and inv.other, price = price, cut = inv and inv.cut, money = g.money, t = g.sent })
+    R.NoteSoldMail({ name = plain, stack = n or (inv and inv.count and inv.count >= 1 and inv.count) or nil, buyer = inv and inv.other, price = price,
+      cut = inv and inv.cut, money = g.money, t = g.sent })
   elseif g.kind == "won" then
-    R.NoteBoughtMail({ id = g.id, name = g.nm, stack = g.count or 1, seller = inv and inv.other, paid = inv and ((inv.bid > 0 and inv.bid) or inv.buyout) or 0, t = g.sent })
+    R.NoteBoughtMail({ id = g.id, name = plain, stack = g.count or n or 1, seller = inv and inv.other, paid = inv and ((inv.bid > 0 and inv.bid) or inv.buyout) or 0, t = g.sent })
   elseif g.kind == "expired" then
-    R.NoteUnsold("e", { id = g.id, name = g.nm, stack = g.count, t = g.sent })
+    R.NoteUnsold("e", { id = g.id, name = plain, stack = g.count or n, t = g.sent })
   end
 end
 

@@ -11,7 +11,7 @@ FF.Page = Page
 
 Page.page = { key = Page.PAGE, nav = "play", label = "Farm", icon = "MenuFarm", body = "FarmFinder", minWidth = 600,
   oldNames = "farm finder farming gather goal goals gold per hour drop where does it drop session tracker leather herbs ore cloth",
-  text = "Every item, where it comes from, and Farm this.",
+  text = "Every item and where to get it.",
   help = "Every item by category, where it comes from, and Farm this: it farms until you press Stop farming.",
   sections = {} }
 

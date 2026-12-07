@@ -25,6 +25,24 @@ local SP, TH = Skin.SP, Skin.TextHeight
 
 WN.NOTES = {
   { version = "0.7.3.6", lines = {} },
+  -- 0.9.9.9 (Dec 7 2026): what a player who had 0.9.9.8.1 gets, eight lines (WN.MAX), the biggest per page, most useful first
+  { version = "0.9.9.9", lines = {
+    { "Every profession now follows its leveling guide from wow-professions.com. Alliance miners, herbalists and skinners get the guide's own Alliance starting zones and trainers.", "professions", "Show me" },
+    { "A recipe the plan says to buy has an Add to shopping list button: one click puts it on your auction house shopping list for that profession.", "professions", "Show me" },
+    { "Shopping lists at the auction house show each item's picture, how many you want and have, and the lowest price last seen. Long recipe names are written in full.", "auctions", "Show me" },
+    { "Every map setting is on one tab now: Map settings on the Map page. The Map settings buttons on the world map open that tab.", "map", "Show me", gear = true },
+    { "Farming no longer needs the guide: it has its own panel with your pace and loot. Best routes on the Farm page ranks routes by gold an hour.", "farm", "Show me" },
+    { "The Class page's Play tab has a Buff button you can show on your screen: one click casts one buff. Hunters get a Feed button on the Pet tab.", "class", "Show me" },
+    { "A small yellow ! on your portrait shows what is waiting for you, such as talent points to spend or gear to repair. It hides in a fight.", "home", "Show me", gear = true },
+    { "The menu on the left now shows icons and opens with their names while you point at it. The button at its foot keeps it always thin or always full.", "home", "Show me", general = true },
+  } },
+  { version = "0.9.9.8.8", lines = {} },       -- Dec 6 2026: no lines
+  { version = "0.9.9.8.7", lines = {} },       -- Dec 6 2026: no lines
+  { version = "0.9.9.8.6", lines = {} },       -- Dec 5 2026: no lines
+  { version = "0.9.9.8.5", lines = {} },       -- Dec 5 2026: no lines
+  { version = "0.9.9.8.4", lines = {} },       -- Dec 5 2026: no lines
+  { version = "0.9.9.8.3", lines = {} },       -- Dec 5 2026: no lines
+  { version = "0.9.9.8.2", lines = {} },       -- Dec 5 2026: no lines
   { version = "0.9.9.8.1", lines = {
     { "Fixed: the Panoply Suite window stayed open when a fight started. It now closes for the fight and comes back after it.", "home", "Show me", general = true },
     { "The search box takes a whole word again, and a click on an item shows a big price chart with prices and dates.", "auctions", "Show me" },

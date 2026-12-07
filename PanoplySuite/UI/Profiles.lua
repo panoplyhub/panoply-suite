@@ -797,9 +797,21 @@ function Prof:LayoutCharacters(p, x, y, w)
     y = y + by + SP.s
   end
   local ddW = min(Prof.DD_W, max(110, floor(w * 0.38)))
+  -- the shared look for a group of like rows: one card under the rows, a thin line between two rows (Kit.ListBack, Kit.ListLine)
+  p.charLines = p.charLines or {}
+  for _, ln in ipairs(p.charLines) do ln:Hide() end
+  local cardTop, rowsShown = y, 0
+  y = y + Kit.LIST.padY
   for _, r in ipairs(p.crows) do
     if r.frame:IsShown() then
       local f = r.frame
+      if rowsShown > 0 then
+        local ln = p.charLines[rowsShown]
+        if not ln then ln = Kit.ListLine(p.content, 0, 0, 1) p.charLines[rowsShown] = ln end
+        ln:ClearAllPoints(); ln:SetPoint("TOPLEFT", p.content, "TOPLEFT", x + pad, -y)
+        ln:SetWidth(max(1, w - 2 * pad)); ln:Show()
+      end
+      rowsShown = rowsShown + 1
       f:ClearAllPoints(); f:SetPoint("TOPLEFT", p.content, "TOPLEFT", x, -y)
       r.check:ClearAllPoints(); r.check:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -pad - 2)
       r.check:FitLabel(0)
@@ -820,8 +832,17 @@ function Prof:LayoutCharacters(p, x, y, w)
       r.note:ClearAllPoints(); r.note:SetPoint("TOPLEFT", f, "TOPLEFT", tx, -pad - nh - 1 - ih - 1)
       local h = pad + max(nh + 1 + ih + 1 + mh, 26, Prof.CREST) + pad
       f:SetSize(w, h)
-      y = y + h + SP.xs
+      y = y + h + 1
     end
+  end
+  y = y + Kit.LIST.padY
+  if not p.charBack then p.charBack = Kit.ListBack(p.content, 0, 0, 1, 1) end
+  if rowsShown > 0 then
+    p.charBack:ClearAllPoints(); p.charBack:SetPoint("TOPLEFT", p.content, "TOPLEFT", x, -cardTop)
+    p.charBack:SetSize(w, y - cardTop); p.charBack:Show()
+  else
+    p.charBack:Hide()
+    y = cardTop
   end
   return y - y0
 end

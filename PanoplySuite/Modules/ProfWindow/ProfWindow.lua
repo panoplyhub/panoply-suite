@@ -123,7 +123,8 @@ function PW:ApplyReserve(rows, prof)
         bg, bb = bg and math.min(bg, nb) or nb, bb and math.min(bb, nk) or nk
       end
       if any then
-        r.canMake = best or 0
+        -- (0.9.9.9, one stock rule) favourites reserve from what you have (bags + bank); Can make is what the bags make after them
+        r.canMake = bg or 0
         r.makeBags, r.makeBank, r.bankMore = bg or 0, bb or 0, math.max(0, (bb or 0) - (bg or 0))
       end
     end
@@ -147,18 +148,16 @@ function PW:ReserveWarning()
   return "Not enough materials for all your reserved crafts. Short: " .. table.concat(parts, ", ") .. "."
 end
 
--- How many you can make. The stock is what is in your bags; with "Include bank" on (PanoplySuiteDB.profIncludeBank, off by
--- default; Engine/Professions.lua PR:IncludeBank), this character's last saved bank too (the Inventory store). Without the store,
--- the game's own bag counts. Sets on each material rg.total (the stock that counts: the favourites' reservations read it),
--- rg.bags and rg.bank; on the row .makeBags (from the bags alone: what Make and Make all can use), .makeBank (with the bank)
--- and .bankMore (what the bank would add). Other characters' items are never counted.
+-- How many you can make NOW: what your bags make (what Make and Make all use). (0.9.9.9, one stock rule: the review's item 3.) Each
+-- material's stock that counts for planning (rg.total: the favourites' reservations read it) is bags + bank, the Inventory store's
+-- last saved bank; without the store, the game's own bag counts. Sets rg.total, rg.bags and rg.bank; on the row .makeBags (the bags),
+-- .makeBank (with the bank) and .bankMore (what the bank would add). Other characters' items are never counted.
 function PW:IncludeBank()
   local P = Panoply.Professions
   return P and P.IncludeBank and P:IncludeBank() or false
 end
 function PW:CanMake(row)
   local inv = Panoply.Inventory
-  local incl = self:IncludeBank()
   local best, bestBank
   for _, rg in ipairs(row.reagents or {}) do
     if not rg.name and rg.itemID then local ii = C.ItemInfo(rg.itemID) rg.name = ii and ii.name end
@@ -167,8 +166,8 @@ function PW:CanMake(row)
       local _, b, k = inv:Have(rg.itemID)
       bags, bank = b or 0, k or 0
     end
-    rg.bank = bank
-    rg.total = incl and (bags + bank) or bags
+    rg.bags, rg.bank = bags, bank
+    rg.total = bags + bank
     local need = math.max(1, rg.need or 1)
     local n, nb = math.floor(bags / need), math.floor((bags + bank) / need)
     best = best and math.min(best, n) or n
@@ -176,27 +175,24 @@ function PW:CanMake(row)
   end
   if best == nil then best = row.numAvailable or 0; bestBank = best end
   row.makeBags, row.makeBank, row.bankMore = best, bestBank, math.max(0, bestBank - best)
-  return incl and bestBank or best
+  return best
 end
--- The small note beside a recipe's count: Include bank off and the bank would raise the count, "2 more in bank"; on, how the
--- count splits, "1 bags + 2 bank" (Make all uses the bags). nil when the bank changes nothing.
+-- The small note beside a recipe's count when the bank would allow more: "2 more in bank" (short: the row has little room). nil when
+-- it changes nothing.
 PW.BANK_MORE = "%d more in bank"
-PW.BANK_SPLIT = "%d bags + %d bank"
+PW.BANK_SPLIT = "%d now, %d more in bank"
 function PW:BankNote(row)
   local more = row and row.bankMore or 0
   if more <= 0 then return nil end
-  if self:IncludeBank() then return PW.BANK_SPLIT:format(row.makeBags or 0, more) end
   return PW.BANK_MORE:format(more)
 end
 -- The same for the detail card, in a sentence
-PW.BANK_CARD_OFF = "Can make %d from your bags. %d more in bank: turn on Include bank to count it."
-PW.BANK_CARD_ON = "Can make %d: %d from your bags, %d more with your bank. Make and Make all use your bags."
+PW.BANK_CARD_OFF = "Make %d now from your bags; %d more with what is in your bank."
+PW.BANK_CARD_ON = PW.BANK_CARD_OFF
 function PW:BankCardNote(row)
   local more = row and row.bankMore or 0
   if more <= 0 then return nil end
-  local bags = row.makeBags or 0
-  if self:IncludeBank() then return PW.BANK_CARD_ON:format(bags + more, bags, more) end
-  return PW.BANK_CARD_OFF:format(bags, more)
+  return PW.BANK_CARD_OFF:format(row.makeBags or 0, more)
 end
 -- Pull notes for a recipe's materials on your other characters ("8 Linen Cloth on Mirabel (bags)"), at most three; never counted
 function PW:AltNotes(row)
@@ -375,9 +371,31 @@ function PW:ResetPosition()
   return true
 end
 function PW:Locked() return Panoply.db.profWindowLocked and true or false end
+-- In a fight the game blocks hiding or moving this window once the secure side rail hangs on it (or it is protected some other way)
+function PW:Held()
+  local f = self.frame
+  if not (f and C.InCombat()) then return false end
+  return (self.railSecure or (f.IsProtected and f:IsProtected())) and true or false
+end
+-- Hide the window now, or when the fight ends if the game would block it now
+function PW:HideFrame()
+  local f = self.frame
+  if not f then return end
+  if self:Held() then self.pendingHide = true return end
+  self.pendingHide = nil
+  f:Hide()
+end
+-- A profession opened in a fight while our window is closed: the game would block showing ours (the secure rail hangs on it).
+-- Then the game's own window stays as it is (not tucked away) and ours opens when the fight ends, if the profession is still open.
+function PW:OpenWaits()
+  local f = self.frame
+  if not (f and C.InCombat()) or f:IsShown() then return false end
+  if self.hosted or (self.host and self.host.Claims and self.host:Claims()) then return false end
+  return (self.railSecure or (f.IsProtected and f:IsProtected())) and true or false
+end
 function PW:DragStart()
   local f = self.frame
-  if not f or self:Locked() then return false end
+  if not f or self:Locked() or self:Held() then return false end
   f:StartMoving()
   self.moving = true
   return true
@@ -385,6 +403,8 @@ end
 function PW:DragStop()
   local f = self.frame
   if not (f and self.moving) then return false end
+  -- a fight began during the drag: it is let go when the fight ends
+  if self:Held() then self.pendingDragStop = true return false end
   self.moving = nil
   f:StopMovingOrSizing()
   self:SavePosition()
@@ -552,25 +572,18 @@ function PW:Create()
   self.searchBox = box
   f.showAllBtn = filterButton(f, "showAll", "Show all", "Every recipe, whatever your materials and the colour filters (the category tab and search still apply). Click another filter to use the filters again.")
   f.filters = {
-    filterButton(f, "haveMats", "Have mats", "Only recipes you have the materials for: your bags, and your bank too when Include bank is on."),
+    filterButton(f, "haveMats", "Have mats", "Only recipes your bags have the materials for (what Make uses)."),
     filterButton(f, "optimal", "Orange", "Show orange recipes (always give a skill point)."),
     filterButton(f, "medium", "Yellow", "Show yellow recipes (usually give a point)."),
     filterButton(f, "easy", "Green", "Show green recipes (sometimes give a point)."),
   }
   f.greyBtn = filterButton(f, "trivial", "Grey", "Show grey recipes (no skill points). Off = hide grey.")
-  -- Include bank: beside Have mats. Not a filter: it says what counts as your stock (the same switch as the
-  -- Professions page's), so "Show all" does not dim it.
-  local PRm = Panoply.Professions
-  f.bankBtn = Skin.Button(f, PRm and PRm.BANK_LABEL or "Include bank", 80, 20, function()
-    if PRm then PRm:SetIncludeBank(not PRm:IncludeBank()) end
-    PW.offset = 0
-    PW:Refresh()
-  end, PRm and PRm.BANK_LABEL or "Include bank", PRm and PRm.BANK_TIP or nil)
-  -- Pills sized to their measured labels. Two rows: what is listed (Show all, Have mats, Include bank), then the colours;
+  -- (0.9.9.9: the Include bank pill is gone: the bank always counts as stock, and Can make is what your bags make; one stock rule)
+  -- Pills sized to their measured labels. Two rows: what is listed (Show all, Have mats), then the colours;
   -- a row that does not fit (large text) goes on under itself.
   f.pills = { f.showAllBtn, f.filters[1], f.filters[2], f.filters[3], f.filters[4], f.greyBtn }
   local avail, y = (f:GetWidth() or 380) - 32, searchY - 28
-  for _, all in ipairs({ { f.showAllBtn, f.filters[1], f.bankBtn }, { f.filters[2], f.filters[3], f.filters[4], f.greyBtn } }) do
+  for _, all in ipairs({ { f.showAllBtn, f.filters[1] }, { f.filters[2], f.filters[3], f.filters[4], f.greyBtn } }) do
     local x = 16
     local need = {}
     for i, b in ipairs(all) do need[i] = math.max(40, math.ceil(Skin.TextWidth(b.label)) + 14) end
@@ -734,7 +747,9 @@ end
 
 function PW:Select(row)
   self.selected = row and row.name
-  if row then C.SelectRecipe(row, self.kind) end
+  -- (WoW Forever: no select call; its OpenRecipe opens the window again on the recipe. UI/ProfPage.lua PUI.GameSelects)
+  local PUI = Panoply.ProfUI
+  if row and (not (PUI and PUI.GameSelects) or PUI.GameSelects(self.kind)) then C.SelectRecipe(row, self.kind) end
   self:Refresh(true)
 end
 function PW:SelectedRow()
@@ -988,7 +1003,7 @@ function PW:HookGameFrames()
     if f and f.HookScript and not f.panoplyHooked then
       f.panoplyHooked = true
       f:HookScript("OnShow", function(fr)
-        if PW.active and not PW:WantBlizzard() then PW:Tuck(fr) end
+        if PW.active and not PW:WantBlizzard() and not PW:OpenWaits() then PW:Tuck(fr) end
         -- Forever's profession overview cards and other paths show the game's window without the events below; ours
         -- opens with it whenever it shows (the session is the window that showed)
         if PW.active and not (PW.frame and PW.frame:IsShown()) then
@@ -1051,7 +1066,8 @@ function PW:CloseButton()
     self.closing = nil
     self:OnClose()
   else
-    if self.frame then self.frame:Hide() end
+    if self:Held() then Panoply:Print("The window closes when combat ends.") end
+    self:HideFrame()
     self.userClosed = true
   end
 end
@@ -1106,7 +1122,6 @@ function PW:Refresh(keepRows)
   local card, res = f.card, f.result
   for _, m in ipairs(f.mats) do m:Hide() end
   f.reserve:Hide(); f.resNote:Hide(); f.resWarn:Hide(); f.bankNote:Hide(); f.altNote:Hide()
-  f.bankBtn:SetSelected(self:IncludeBank())
   local warn = self:ReserveWarning()
   -- a measured line of card text at y (from the card's top); returns the y below it
   local function cardLine(fs, text, y)
@@ -1431,10 +1446,11 @@ function PW:HostedOpen()
   if not tf then return false end
   self:HookGameFrames()
   if self:WantBlizzard() then self:Untuck(tf) else self:Tuck(tf) end
-  if self.frame and self.frame:IsShown() then self.frame:Hide() end
+  if self.frame and self.frame:IsShown() then self:HideFrame() end
   return true
 end
 function PW:OnOpen()
+  self.pendingHide = nil   -- opened again before the fight ended: it stays
   -- the game's window shows (its OnShow hook) and TRADE_SKILL_SHOW fires: both open ours. A session the page took stays the page's.
   if self.hosted then
     local tf = self:GameFrame()
@@ -1449,6 +1465,13 @@ function PW:OnOpen()
     end
   end
   self.hosted = nil
+  -- in a fight with our window closed: the game's window is left visible and usable, ours opens when the fight ends
+  if self:OpenWaits() then
+    if not self.pendingOpen then Panoply:Print("The profession window opens when combat ends.") end
+    self.pendingOpen = true
+    return
+  end
+  self.pendingOpen = nil
   self:Create()
   self.pendingTuck = nil
   if not self:Apply() then return end
@@ -1460,9 +1483,11 @@ function PW:OnOpen()
   self:Anchor()   -- placed again once shown (the game has laid out its panels by now)
 end
 function PW:OnClose()
+  self.pendingOpen = nil   -- the game closed the profession before the fight ended: ours does not open
   self.showBlizzard = nil
   self:UntuckAll()
-  if self.frame then self.frame:Hide() end
+  -- The secure side rail hangs on this window, so in a fight the game blocks hiding it: it goes when the fight ends
+  self:HideFrame()
   local hosted = self.hosted
   self.hosted = nil
   if hosted and self.host and self.host.Closed then self.host:Closed() end
@@ -1470,10 +1495,15 @@ end
 PW:On("TRADE_SKILL_SHOW", function() PW.session = "trade" PW:HookGameFrames() C.After(0.05, function() if PW.active then PW:OnOpen() end end) end)
 PW:On("CRAFT_SHOW", function() PW.session = "craft" PW:HookGameFrames() C.After(0.05, function() if PW.active then PW:OnOpen() end end) end)
 PW:On("PLAYER_REGEN_ENABLED", function()
+  -- closed by the game during the fight (and not opened again since): hidden now
+  if PW.pendingDragStop then PW.pendingDragStop = nil if PW.moving then PW:DragStop() end end
+  if PW.pendingHide then PW.pendingHide = nil if PW.frame then PW.frame:Hide() end end
   if PW.pendingAnchor then PW.pendingAnchor = nil if PW.frame and PW.frame:IsShown() then PW:Anchor() end end
   if PW.pendingRail then PW.pendingRail = nil PW:UpdateRail(true) end
   if PW.pendingUntuck then PW.pendingUntuck = nil PW:UntuckAll() end
   if PW.pendingTuck then PW.pendingTuck = nil if PW.active and PW.frame and PW.frame:IsShown() then PW:Apply() end end
+  -- opened during the fight while ours was closed: ours opens now, only if the profession is still open
+  if PW.pendingOpen then PW.pendingOpen = nil if PW.active and PW:GameFrame() then PW:OnOpen() end end
 end)
 for _, ev in ipairs({ "TRADE_SKILL_UPDATE", "TRADE_SKILL_LIST_UPDATE", "CRAFT_UPDATE" }) do PW:On(ev, function()
   PW:Refresh()
@@ -1606,4 +1636,7 @@ PW.options = {
   { type = "check", key = "profAuctionCost", label = "Use auction prices for material cost and profit", tip = "On: Panoply Suite's own scans, and the companion file, plus any price you set with /panoply price. Off: only the prices you set with /panoply price." },
   { type = "check", key = "profWindowLocked", label = "Lock the window position", tip = "Off: drag the window by its title bar; the spot is kept for this character." },
   { type = "button", label = "Reset position", tip = "Back to the default spot: beside the character screen and other open game panels.", func = function() PW:ResetPosition() end },
+  -- the Professions page's own switch (UI/ProfDeskModel.lua sets its default and redraws the page when it changes)
+  { type = "check", key = "profMoreDetail", label = "More detail on the Professions page",
+    tip = "Adds the WoW Forever extras, your campsite, rare finds and your other professions to the plan." },
 }

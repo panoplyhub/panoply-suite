@@ -1389,7 +1389,7 @@ function Ins:Enable()
     _G.SlashCmdList.PANOPLYSUITEMAP = function(msg)
       msg = (msg or ""):lower()
       if msg == "reset" and M.Window then M.Window:Reset() return end
-      if M.active then Ins:Toggle() else Panoply:Print("The Map module is off (Map page, More settings, Map tools).") end
+      if M.active then Ins:Toggle() else Panoply:Print("The Map module is off (Map page, Map settings tab, Map tools).") end
     end
   end
 end

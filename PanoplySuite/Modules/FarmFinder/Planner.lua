@@ -1,5 +1,8 @@
--- Farm Finder: the "farm" guide kind. A source of the one item table (Items.lua; FI.PlanRow, it was Core.lua's
--- FF.Sources) becomes a guide the guide engine runs in the normal guide window, through the engine's own door for other modules' kinds:
+-- Farm Finder: farming a source of the one item table (Items.lua FI.PlanRow). 0.9.9.9: farming is SEPARATE from the guide: Farm this
+-- (PL:Start) starts the farm session, the loop on the maps and the farm's hold on the arrow, and opens no guide (PL:Start, PL.Aim,
+-- PL:StopFarming). The "farm" guide kind below is kept only so a farm tab an older version saved still builds once, to be closed
+-- (PL.MigrateTabs), and for the Route Library's own guides (Library.lua, kind "farmlib"). The old guide kind, as it was:
+-- a source becomes a guide the guide engine runs in the normal guide window, through the engine's own door for other modules' kinds:
 -- PanoplyGuide.Lookup.RegisterPlanner("farm", build). The engine core is not changed; its tab, arrow and saved-tab rebuild after /reload
 -- are its own. Guide id: "lookup/farm/<item>.<count>.<row key>" (Lookup.GuideId). The build reads the row again from the item table, so a
 -- tab saved before a /reload comes back the same; a row that is gone (the data changed) builds nothing.
@@ -127,8 +130,8 @@ function PL.NodeStops(row)
   return out, built and #built > 0 or false
 end
 
--- What to do at the stops, in the wording table's words, by what the row really is (0.9.9.8.1 item 12: a Wool Cloth loop said
--- "Gather the herbs here."). A line never names a kind of thing the row is not: a row whose kind is not known says "Farm <item> here."
+-- What to do at the stops, in the wording table's words, by what the row really is (a Wool Cloth loop
+-- must not say "Gather the herbs here."). A line never names a kind of thing the row is not: a row whose kind is not known says "Farm <item> here."
 --   a skinning area   "Skin beasts level 21–25 here: Young Wetlands Crocolisk, ..."
 --   veins             "Mine Copper Veins here."
 --   herbs             "Gather Peacebloom here."     (a node of ours with no profession named: "Gather <node> here.", the node's own name)
@@ -414,43 +417,42 @@ function PL.CloseFarmTabs(keep)
   return n
 end
 
--- the leveling step farming leaves: the active tab's guide and step when it is not a farm guide (PanoplySuiteCharDB.farmKept, a NEW key:
--- { guideId, step (the step index), number, total (as the player counts them) }); farming again from a farm guide keeps the one saved
-function PL.KeepLeveling()
-  local list, active = tabs()
-  local t = list and active and list[active]
-  local c = Panoply.cdb
-  if not c then return nil end
-  if t and t.guideId and not PL.IsFarmGuide(t.guideId) then
-    c.farmKept = { guideId = t.guideId, step = t.stepIndex, number = t.stepNumber, total = t.stepTotal }
-  end
-  return c.farmKept
-end
+-- the leveling step a farm guide of an older version kept (PanoplySuiteCharDB.farmKept: { guideId, step, number, total }); read once by
+-- PL.MigrateTabs, never written any more
 function PL.Kept()
   local c = Panoply.cdb
   return c and type(c.farmKept) == "table" and c.farmKept or nil
 end
 
+-- 0.9.9.9: farming is separate from the guide.
+-- Start farming a row: the farm session counting, the loop on the maps and the arrow; NO guide is opened, and the guide's tab and step
+-- are never touched (guide on: it stays at its step under the farm; guide off: nothing opens). The farm owns the one arrow while it
+-- runs (UI/Arrow.lua Arrow:FarmAim) and hands it back at Stop farming to what had it before: the guide's step, a waypoint, or nothing.
+-- What the farm says to do at the stops is kept with the session (st.what, a NEW saved key) for the farm bar. -> true, note | nil, why
+-- (note: plain words when there is nothing to walk, e.g. "This source has no stops in our data. Farm this still counts what you collect.")
 function PL:Start(item, count, row)
   if not row then return nil, PL.WORDS.nosource end
-  if not self:Register() then return nil, PL.WORDS.missing end
   count = tonumber(count)
   if count and count < 1 then count = nil end
-  local id = PL.Id(item, count, row.key)
   if count then FF.SetGoal(item, count) end   -- (the one goals store; a farm with no target saves no goal)
-  PL.KeepLeveling()
-  PL.CloseFarmTabs("lookup/" .. PL.KIND .. "/" .. id)
-  local gid, err = PL.Open(id)
-  if not gid then return nil, PL.WORDS[err or "noguide"] or tostring(err) end
-  if FF.Session then FF.Session:Start(item, count, row, gid) end
-  -- a node area: build the player's own loop now, in slices, and hand it to the open guide when it is done. Built from the
-  -- points' own order (no start at where the player stands), and the bar's route and the trail take the built order once it is done
+  local S = FF.Session
+  if not S then return nil, PL.WORDS.missing end
+  local A = Panoply.Arrow
+  -- the arrow's owner before farming: a spot picked by hand before Farm this waits under the farm; one picked while farming wins
+  local suppress = A and A.HandKey and A:HandKey() or nil
+  PL.ReleaseAim()
+  if S.on and S.st and FF.PathRecord then FF.PathRecord.Keep(S.st) end   -- the farm it replaces keeps its walked path (opt-in only)
+  local st = S:Start(item, count, row, nil)
+  if not st then return nil, PL.WORDS.login end
+  st.arrowSuppress = suppress
+  st.what = PL.StopWords(row, FF.ItemName(item), item)
+  -- a node area: build the player's own loop now, in slices; the bar's route and the trail take the built order once it is done
   if FF.GENERATED_LOOPS and row.kind == "nodes" and row.map and row.node and FF.Loop then
     local pts = FF.Loop.Points(row.map, row.node)
     if #pts > 0 then
       FF.Loop.Run(FF.Loop.Job(row.map, pts, nil), function(job)
         local stops = PL.CheckedLoop(row, job)
-        if not stops then PL:Refresh(gid, item, count, row.key) return end   -- (the route check hides it: the checked route stays)
+        if not stops then return end   -- (the route check hides it: the checked route stays)
         FF.loops[row.map .. ":" .. row.node] = stops
         local FI = FF.Items
         local R = FI and FI.BarRoute()
@@ -460,16 +462,36 @@ function PL:Start(item, count, row)
           PL.path = nil
           PL.ShowLoop()
         end
-        PL:Refresh(gid, item, count, row.key)
       end)
     end
   end
   PL.ShowLoop()
-  return gid
+  PL.Track()
+  if not PL.Path() and not PL.FixedTarget(st) then return true, PL.WORDS.nostops end
+  return true
+end
+
+-- A farm with no loop to walk (a camp, a run, a vendor or fishing spot with one place): the arrow points at that one place.
+-- The row is read again from the one item table (FI.PlanRow), so a /reload finds the same place. -> map, x, y (0..1), label | nil
+function PL.FixedTarget(st)
+  if type(st) ~= "table" or not (st.item and st.key) then return nil end
+  local row = PL.Row(st.item, st.key)
+  if not row then return nil end
+  if row.kind == "camp" then
+    local p = campPlaces(row)[1]
+    if p and p.map then return p.map, p.x / 100, p.y / 100, row.where or row.label end
+  end
+  local e = row.engineRow
+  if row.kind == "dungeon" then
+    if e and e.map and e.x and e.y then return e.map, e.x / 100, e.y / 100, row.where end
+    if row.door and row.door.map then return row.door.map, row.door.x, row.door.y, row.where end
+  end
+  if row.map and row.x and row.y then return row.map, row.x, row.y, row.where or row.label end
+  return nil
 end
 
 -- The loop built at Farm this (Loop.lua, already merged and re-ordered by the route check's fixes) is used only when the route check
--- passes it (Dec 1 2026): a loop of the shipped spawn points only by its verdict (DataCheck.lua DC.ROUTES "loop", walked by
+-- passes it: a loop of the shipped spawn points only by its verdict (DataCheck.lua DC.ROUTES "loop", walked by
 -- tools/check_farm_routes.lua); a loop with nodes of the player's own (which no build has walked) by the rules the game can run itself
 -- (sizes, crossing, order, levels; DC.RouteProblems with no walking maps). Otherwise the guide keeps the row's checked route and the
 -- reason is logged. -> stops { { x, y } } or nil
@@ -499,17 +521,6 @@ function PL.CheckedLoop(row, job)
   end
   if Panoply.Debug then pcall(Panoply.Debug, Panoply, ("Farm loop hidden (%s:%s): %s"):format(tostring(row.map), tostring(row.node), tostring(why))) end
   return nil
-end
-
--- the open farm guide takes the steps built now (its loop), in place
-function PL:Refresh(gid, item, count, key)
-  local p = FF.PG()
-  local API = p and p.API
-  if not (API and API.ReplaceSteps) then return false end
-  local def = PL.Build(PL.Id(item, count, key))
-  if not def then return false end
-  local ok, done = pcall(API.ReplaceSteps, gid, def.steps)
-  return ok and done and true or false
 end
 
 -------------------------------------------------------------------------------
@@ -570,8 +581,16 @@ end
 -------------------------------------------------------------------------------
 PL.SPAWN_DOT_YD = 8       -- a spawn map's points on the world map: a small dot this wide (yards) each
 PL.ON_LOOP_YD = 30        -- within this of the path the player is on the loop; further, the arrow takes him to its nearest point
-PL.AHEAD_YD = 40          -- on the loop, the arrow aims this far ahead along the stored direction (wrapping last-to-first)
+PL.AHEAD_YD = 60          -- on the loop, the arrow aims this far ahead along the stored direction (wrapping last-to-first)
 PL.AIM_MOVE_YD = 12       -- the arrow's target is moved only when its aim moved this far (fewer re-plans while you gather in one spot)
+-- Every move of the target is a full re-route by the guide's router (and one of our route), so along the loop it
+-- moves at most once in PL.AIM_MIN_SECONDS, unless the player came within PL.AIM_NEAR_YD of it (it must stay ahead of him, well
+-- outside the router's 8 yd arrival radius, so no arrival chime), the aim jumped PL.AIM_JUMP_YD or more, or the aim changed kind
+-- (on the loop, back to it, its start) or map. Measured in the test stand-in, one farm minute: 30 re-routes before, see the report.
+PL.AIM_MIN_SECONDS = 5
+PL.AIM_NEAR_YD = 20
+PL.AIM_JUMP_YD = 100
+PL.AIM_NOTE = { straight = "Straight line: no road data here." }
 PL.AIM_OWNER = "Panoply Suite farm loop"
 -- the loop of the farm session: { key, map, pts = { {x, y} } (0..1), n (stops), X, Y (yards), cum, len } or nil (fewer than 2 stops,
 -- no map size)
@@ -773,46 +792,64 @@ function PL.HideLoop()
   if T then T.loopOnMap = nil end
 end
 
--- The arrow on the path: off the loop, at its nearest point; on it, PL.AHEAD_YD ahead in the stored direction. It drives
--- PanoplyGuide's own (hidden) arrow through its Nav API with an owner of its own, so a waypoint the player picks by hand still wins (the
--- aim lets go while one is set). Moved with Nav.MoveTarget (no new arrival chime), and only when the aim moved PL.AIM_MOVE_YD or more.
--- Each aim's cost is timed (PL.aimCost: count, total and slowest milliseconds) for the measure before it is relied on in the game.
--- Setting farmLoopArrow (account-wide, a new key, on unless set to false): off, the aim lets go and the guide's own arrow is back.
-local function nav()
-  local p = FF.PG()
-  local N = p and p.Nav
-  return N, N and N.API
-end
+-- The arrow on the path: off the loop, at its nearest point; on it, PL.AHEAD_YD ahead in the stored direction; on another map, the
+-- loop's start (its stop 1). 0.9.9.9: the farm OWNS Panoply's one arrow while it runs (UI/Arrow.lua Arrow:FarmAim): the aim is the
+-- arrow's target the way a spot picked by hand is, so the guide's router (PanoplyGuide's roads, the same as the leveling guide's) takes
+-- the player to it along real roads, never in a straight line over cliffs or water (PLAN 5a). A spot picked by hand WHILE farming wins
+-- until it is reached or cleared; one picked before Farm this waits under the farm (st.arrowSuppress). The target moves only when the
+-- aim moved PL.AIM_MOVE_YD or more (fewer re-plans while you gather in one spot); each aim's cost is timed (PL.aimCost).
+-- Setting farmLoopArrow (account-wide, on unless set to false): off, the farm lets go of the arrow and it is back with its owner.
+PL.AIM_LABEL = { on = "On the loop", back = "Back to the loop", start = "The loop's start" }
 function PL.ReleaseAim()
-  local _, api = nav()
-  if PL.aimT and api and api.Cancel then pcall(api.Cancel, PL.AIM_OWNER) end
+  local A = Panoply.Arrow
+  if A and A.FarmRelease then A:FarmRelease() end
   PL.aimT, PL.aimAt, PL.aim = nil, nil, nil
 end
 function PL.AimEnabled() return not (Panoply.db and Panoply.db.farmLoopArrow == false) end
+-- the line the farm panel shows under the arrow's words: "Straight line: no road data here." | nil
+function PL.AimNote() return PL.aim and PL.aim.straight and PL.AIM_NOTE.straight or nil end
 local function clock() local f = _G.debugprofilestop if f then local ok, v = pcall(f) if ok then return v end end return nil end
 function PL.Aim(status)
   local S = FF.Session
-  if not (S and S.on and PL.AimEnabled()) then PL.ReleaseAim() return nil end
-  status = status or PL.Status()
-  if not (status and status.onMap) then PL.ReleaseAim() return nil end   -- another map: the travel guide takes you to the zone
   local A = Panoply.Arrow
-  if A and A.HandTarget and A:HandTarget() then PL.ReleaseAim() return nil end   -- a waypoint picked by hand wins
+  if not (S and S.on and S.st and PL.AimEnabled() and A and A.FarmAim) then PL.ReleaseAim() return nil end
   local P = PL.Path()
-  local ax, ay
-  if status.on and not P.spots then ax, ay = PL.Along(P, status.s + PL.AHEAD_YD) else ax, ay = status.near.x, status.near.y end
-  PL.aim = { on = status.on, x = ax, y = ay, d = status.d }
-  local N, api = nav()
-  if not (N and api and api.Navigate and api.Active and N.GetTarget and N.MoveTarget) then return PL.aim end
-  local t0 = clock()
-  local active, owner = api.Active()
-  local mine = PL.aimT and active and owner == PL.AIM_OWNER and N.GetTarget() == PL.aimT
-  if mine then
-    local last = PL.aimAt
-    local moved = not last or math.sqrt(((ax - last[1]) * P.w) ^ 2 + ((ay - last[2]) * P.h) ^ 2) >= PL.AIM_MOVE_YD
-    if moved and N.MoveTarget(PL.aimT, P.map, ax * 100, ay * 100) then PL.aimAt = { ax, ay } end
-  elseif api.Navigate(PL.AIM_OWNER, P.map, ax, ay, PL.CARD_WORDS.onLoopShort) then
-    PL.aimT, PL.aimAt = N.GetTarget(), { ax, ay }
+  local map, ax, ay, label, w, h
+  if P then
+    status = status or PL.Status()
+    map, w, h = P.map, P.w, P.h
+    if status and status.onMap then
+      if status.on and not P.spots then ax, ay = PL.Along(P, status.s + PL.AHEAD_YD) label = PL.AIM_LABEL.on
+      else ax, ay = status.near.x, status.near.y label = P.spots and PL.AIM_LABEL.on or PL.AIM_LABEL.back end
+      PL.aim = { on = status.on, x = ax, y = ay, d = status.d }
+    else
+      ax, ay, label = P.pts[1][1], P.pts[1][2], PL.AIM_LABEL.start
+      PL.aim = { on = false, x = ax, y = ay, start = true }
+    end
+  else
+    map, ax, ay, label = PL.FixedTarget(S.st)
+    if not map then PL.ReleaseAim() return nil end
+    w, h = C.MapSize(map)
+    PL.aim = { on = false, x = ax, y = ay, fixed = true }
   end
+  local t0 = clock()
+  local last = PL.aimAt
+  local kind = PL.aim.start and "start" or PL.aim.fixed and "fixed" or PL.aim.on and "on" or "back"
+  local now = (_G.GetTime and _G.GetTime()) or 0
+  local go = not last or last[3] ~= map or last[5] ~= kind or not (w and h) or not A.farm
+  if not go then
+    local d = math.sqrt(((ax - last[1]) * w) ^ 2 + ((ay - last[2]) * h) ^ 2)
+    if d >= PL.AIM_MOVE_YD then
+      local pm, px, py = C.GetPlayerPos()
+      local near = pm == map and px and math.sqrt(((last[1] - px) * w) ^ 2 + ((last[2] - py) * h) ^ 2) <= PL.AIM_NEAR_YD
+      go = d >= PL.AIM_JUMP_YD or near or now - (last[4] or 0) >= PL.AIM_MIN_SECONDS
+    end
+  end
+  if go then
+    if A:FarmAim(map, ax, ay, label, S.st.arrowSuppress) then PL.aimAt = { ax, ay, map, now, kind } PL.aimT = true end
+  end
+  -- (no guide router, or it could not take the point: the arrow goes straight there, and the farm panel says so: PL.AimNote)
+  PL.aim.straight = (A.farm and A.farm.routed == false) or nil
   local t1 = clock()
   if t0 and t1 then
     local c = PL.aimCost or { n = 0, ms = 0, max = 0 }
@@ -830,7 +867,7 @@ function PL.Track()
   local S = FF.Session
   local st = S and S.on and S.st
   if not st then return end
-  if not PL.Path() then return end
+  if not PL.Path() then PL.Aim() return end
   PL.ShowLoop()
   local T = Panoply.Trail
   if T and T.LoopTick then T:LoopTick() end
@@ -970,10 +1007,11 @@ function PL.Finished(gid)
   return PL.BackToLeveling()
 end
 
--- Stop farming (the guide window's button and the farm bar's): one click. The session stops and is kept in the farm history (it is listed
--- under Recent farm sessions on the Farm page), the kept leveling step comes back (PL.BackToLeveling: Engine.SelectTab, then the farm tabs
--- closed), and the "Farming stopped" summary says what the session made:
+-- Stop farming (the farm bar's button): one click. The session stops and is kept in the farm history (listed under Recent farm sessions on
+-- the Farm page), the farm lets go of the arrow (it is back with its owner from before: the guide's step, a waypoint, or nothing), the
+-- loop leaves the maps, and the "Farming stopped" summary says what the session made:
 --   "Medium Leather: 21 this session · 27 in bags · 41:10 · 31 an hour. Saved under Recent farm sessions on the Farm page."
+-- 0.9.9.9: the guide is never touched: on, it is still at the step it was on; off, nothing opens.
 -- (a session under a minute is not kept in the history, H.MIN_SECONDS, and the summary does not say it was saved). -> head, body
 PL.STOP_WORDS = { head = "Farming stopped", title = "%s: %d this session", rest = "%d in bags · %s", pace = " · %s",
   saved = " Saved under Recent farm sessions on the Farm page." }
@@ -988,7 +1026,6 @@ function PL:StopFarming()
   PL.HideLoop()
   if S and S.on then S:Stop() end
   local saved = H and #H.List() > before
-  PL.BackToLeveling()
   if S and S.frame then S.frame:Hide() end   -- the farm bar goes with farming (the summary says what it made)
   local title, rest
   if nums then
@@ -1004,3 +1041,54 @@ function PL:StopFarming()
   Panoply:Print(PL.STOP_WORDS.head .. ". " .. body)
   return PL.STOP_WORDS.head, body
 end
+
+-- However a session ends (Stop farming, a new Farm this, a plan), the farm lets go of the arrow and the loop leaves the maps
+Panoply:Listen("FARM_SESSION_CHANGED", function()
+  local S = FF.Session
+  if not (S and S.on) then PL.ReleaseAim() PL.HideLoop() end
+end)
+
+-- 0.9.9.9: a farm GUIDE an older version left open (0.9.9.8.x made every farm a guide tab) is closed once, quietly, and the leveling
+-- step it kept (PanoplySuiteCharDB.farmKept) comes back on screen, so farming and the guide are apart from the first login on. The farm
+-- session itself carries on (Engine/Session.lua FR:Restore) with the farm bar. -> how many farm tabs were closed
+-- The guide may not have reopened its saved tabs yet when this first runs (they come back at its own login):
+-- with no farm tab open while its saved tabs still hold one, nothing is decided and the kept step stays; it runs again when the guide's
+-- tabs change. The kept step is cleared only when a farm tab was really closed.
+local function savedFarmTab()
+  local p = FF.PG()
+  if not (p and p.CharState) then return false end
+  local ok, s = pcall(p.CharState)
+  if not (ok and type(s) == "table") then return false end
+  for _, gid in pairs(type(s.tabs) == "table" and s.tabs or {}) do if PL.IsFarmGuide(gid) then return true end end
+  return PL.IsFarmGuide(s.guide) == true
+end
+function PL.MigrateTabs()
+  if PL.migrated then return 0 end
+  local list = tabs()
+  if not list then return 0 end
+  local n = 0
+  for _, t in ipairs(list) do if PL.IsFarmGuide(t.guideId) then n = n + 1 end end
+  if n > 0 then
+    PL.migrated = true   -- (first: closing the tabs fires the guide's tab messages, which call this again)
+    PL.BackToLeveling()
+    local c = Panoply.cdb
+    if c then c.farmKept = nil end
+    return n
+  end
+  if not savedFarmTab() then PL.migrated = true end
+  return 0
+end
+local function migrate()
+  local ok, err = pcall(PL.MigrateTabs)
+  if not ok then Panoply:Debug("farm tabs:", err) end
+end
+local hookedOn
+function PL.HookTabs()
+  local p = FF.PG()
+  if not (p and p.On) or hookedOn == p then return end
+  hookedOn = p
+  for _, msg in ipairs({ "TABS_CHANGED", "GUIDE_CHANGED", "GUIDES_REGISTERED" }) do
+    p.On(msg, function() if not PL.migrated then migrate() end end)
+  end
+end
+Panoply:On("PLAYER_ENTERING_WORLD", function() PL.HookTabs() migrate() end)

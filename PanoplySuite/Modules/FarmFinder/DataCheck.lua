@@ -238,7 +238,7 @@ end
 --   merged    stops closer than MERGE_YARDS are one stop (fixed: their middle, weighted by how many points each held)
 --   offmap    a stop or a stretch of the drawn path outside its zone: a point off the map (outside 0..1), or where the walking maps'
 --             zone field (PanoplyGuide_Nav, Path.ZoneAt) names another zone or none, sampled every ZONE_STEP yards along each leg.
---             MOVED first (Dec 1 2026): when every stop of a route sits inside one other zone on the same continent (the data
+--             MOVED first: when every stop of a route sits inside one other zone on the same continent (the data
 --             filed it under the wrong zone: Durotar's Tin at Barrens places, Undercity camps of Silverpine mobs), the route is moved
 --             there (map and zone name; its stops converted to that zone's map through the world yards, DC.MoveStops) and checked
 --             again under every rule there. Only a route still broken after the move hides; a route split across zones is not moved.

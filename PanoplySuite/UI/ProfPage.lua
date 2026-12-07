@@ -270,10 +270,19 @@ function PUI:TrainerCandidates(prof)
     seen[k] = true
     out[#out + 1] = { npc = id, map = map, x = x, y = y, name = name or ("NPC " .. id) }
   end
+  -- Where to learn it: the published guide's trainers of your side first, then the guide engine's; only when
+  -- neither names one for you, our own lists below
+  for _, list in ipairs(PD.Who and PD.Who("rank", prof, 1) or {}) do
+    for _, id in ipairs(list.ids) do
+      local okS, s = pcall(PD.PersonSpot, id)
+      if okS and s then add(id, s.map, s.x, s.y, s.name, s) end
+    end
+    if #out > 0 then return out end
+  end
   local pd = PD[prof or ""]
   local first = pd and pd.ranks and pd.ranks[1]
   for _, id in ipairs(first and (first.allNpcs or first.npcs) or {}) do
-    local okS, s = pcall(PD.NpcSpot, id)
+    local okS, s = pcall(PD.PersonSpot or PD.NpcSpot, id)
     if okS and s then add(id, s.map, s.x, s.y, s.name) end
   end
   local G = Panoply.ProfGuide
@@ -403,7 +412,7 @@ PUI.CRAFT_COPY = {
   close = "Close %s",
   closeTip = "Closes this profession. The game's own window works as always from your spellbook.",
   open = "Open %s",
-  openTip = "Opens %s here on this page: recipes, materials and Make.",
+  openTip = "Opens %s here on this page: recipes, materials, Craft and Make all.",
   noWindow = "%s has no window to open: you gather out in the world.",
   game = "Game window",
   gameTip = "Shows the game's own profession window instead (linking, its filters and Create All work there as always).",
@@ -426,7 +435,7 @@ PUI.CRAFT_COPY = {
 }
 PUI.CRAFT_FILTERS = {
   { text = "All recipes", value = "all", tip = "Every recipe you know." },
-  { text = "Can make", value = "make", tip = "Only the recipes you have the materials for: your bags, and your bank too when Include bank is on." },
+  { text = "Can make", value = "make", tip = "Only the recipes your bags have the materials for (what Make uses)." },
 }
 PUI.craftFilter, PUI.craftQuery, PUI.craftQty = "all", "", 1
 PUI.CRAFT_WAIT = 10   -- seconds a click of Open may take before the game opens the profession (else the claim lapses)
@@ -481,7 +490,6 @@ function PUI:CraftRows()
   self.craftKind = kind
   local q = (self.craftQuery or ""):lower()
   local out = {}
-  local incl = Panoply.Professions:IncludeBank()
   for _, r in ipairs(rows) do
     -- (the profession window's own count: it also notes what the bank would add, r.bankMore, and each material's bank count)
     if W and W.CanMake then pcall(W.CanMake, W, r) end
@@ -494,8 +502,8 @@ function PUI:CraftRows()
       ok = false
       for _, rg in ipairs(r.reagents or {}) do if rg.name and rg.name:lower():find(q, 1, true) then ok = true end end
     end
-    -- Can make: the bags (the game's own count); with Include bank on, also a recipe the bank would let you make
-    if ok and self.craftFilter == "make" and (W and W.Short and W.Short(r)) and not (incl and (r.bankMore or 0) > 0) then ok = false end
+    -- Can make: the bags (the game's own count: what Make uses)
+    if ok and self.craftFilter == "make" and (W and W.Short and W.Short(r)) then ok = false end
     if ok then out[#out + 1] = r end
   end
   self.craftRowsAll = rows
@@ -508,18 +516,24 @@ function PUI.CraftCount(r)
   local CC = PUI.CRAFT_COPY
   local bags, more = tonumber(r and r.numAvailable) or 0, tonumber(r and r.bankMore) or 0
   if more <= 0 then return bags, CC.canMake:format(bags), bags, 0 end
-  if Panoply.Professions:IncludeBank() then return bags + more, CC.canMakeBank:format(bags + more, bags, more), bags, more end
+  -- (0.9.9.9, one stock rule) the count is what the bags make; the bank is said as "more"
   return bags, CC.canMakeNote:format(bags, more), bags, more
 end
 function PUI:CraftSelected()
   for _, r in ipairs(self.craftRowsList or {}) do if r.name == self.craftSel then return r end end
   return nil
 end
+-- The game's own selection follows only where the game has a call that just selects (Classic's SelectTradeSkill / SelectCraft).
+-- WoW Forever has none: its only call, C_TradeSkillUI.OpenRecipe, OPENS the profession window on a recipe (what a recipe link
+-- does). From a click in the page's list it ended the page's session, and the page fell back to the profession's tabs instead of
+-- opening the recipe (clicking Medium Leather in the list jumped back to the profession's tabs instead of opening it).
+-- Make never needs the game's selection on WoW Forever (C_TradeSkillUI.CraftRecipe takes the recipe), so the page keeps its own.
+function PUI.GameSelects(kind) return kind ~= "C_TradeSkillUI" end
 function PUI:CraftSelect(name)
   if self.craftSel == name then return false end
   self.craftSel, self.craftQty = name, 1
   local r = self:CraftSelected()
-  if r then pcall(C.SelectRecipe, r, self.craftKind) end
+  if r and PUI.GameSelects(self.craftKind) then pcall(C.SelectRecipe, r, self.craftKind) end
   if Panoply.Menu then Panoply.Menu:RefreshCurrent() end
   return true
 end
@@ -565,11 +579,31 @@ function PUI:CraftToGame()
   if Panoply.Menu then Panoply.Menu:RefreshCurrent() end
   return true
 end
--- the list follows the game's (a skill-up, a new recipe, materials looted)
+-- the list follows the game's (a skill-up, a new recipe, materials looted). One craft is a burst of events (BAG_UPDATE for each bag,
+-- TRADE_SKILL_LIST_UPDATE, CRAFT_UPDATE), and others follow it (the Inventory store saves the bags, the profession guide works its plan
+-- out again and redraws the page): while that settles (PUI.EVENT_WAIT seconds after the last event) a refresh that would only change
+-- counts and the plan waits, and the page is drawn once at the end (0.9.9.9 review item 5: one craft, one drawing). Anything the
+-- player changes (a click, the page's size) draws at once.
+PUI.EVENT_WAIT = 1.0
+local function now() return (_G.GetTime and GetTime()) or 0 end
+function PUI:Touch()
+  self.settleUntil = now() + PUI.EVENT_WAIT
+  if self.touchPending then return end
+  self.touchPending = true
+  local function fire()
+    local left = (PUI.settleUntil or 0) - now()
+    if left > 0.01 then C.After(left, fire) return end
+    PUI.touchPending = nil
+    local M = Panoply.Menu
+    if M and M.current == "professions" and M.frame and M.frame:IsShown() then M:RefreshCurrent() end
+  end
+  C.After(PUI.EVENT_WAIT, fire)
+end
+function PUI:Settling() return self.touchPending and now() < (self.settleUntil or 0) end
 for _, ev in ipairs({ "TRADE_SKILL_UPDATE", "TRADE_SKILL_LIST_UPDATE", "CRAFT_UPDATE", "BAG_UPDATE" }) do
   Panoply:On(ev, function()
     local M = Panoply.Menu
-    if PUI.craft and M and M.current == "professions" and M.frame and M.frame:IsShown() then M:RefreshCurrent() end
+    if PUI.craft and M and M.current == "professions" and M.frame and M.frame:IsShown() then PUI:Touch() end
   end)
 end
 
@@ -639,6 +673,38 @@ function Page.ReleaseSlots(p)
     pool[#pool + 1] = s
   end
   p.slots = {}
+end
+-- (0.9.9.9 review item 5) The invisible hit buttons of the redesigned page's rows come from a pool too: a craft burst redraws the
+-- page, and each drawing made new ones that were never released. Plain buttons (never secure): released when the page draws again.
+Page.rowPool = {}
+function Page.TakeRowButton(p, parent)
+  local f = table.remove(Page.rowPool)
+  if f then
+    f:SetParent(parent); f:ClearAllPoints(); f:Show()
+  else
+    f = CreateFrame("Button", nil, parent)
+    f.panoplyLayoutSkip = true
+    if f.RegisterForClicks then f:RegisterForClicks("LeftButtonUp") end
+  end
+  p.rowButtons = p.rowButtons or {}
+  p.rowButtons[#p.rowButtons + 1] = f
+  return f
+end
+function Page.ReleaseRowButtons(p)
+  for _, f in ipairs(p.rowButtons or {}) do
+    f:Hide(); f:ClearAllPoints()
+    for _, k in ipairs({ "OnClick", "OnEnter", "OnLeave" }) do f:SetScript(k, nil) end
+    f.tip, f.tipBody, f.panoplyShowTip, f.panoplyTipItem, f.panoplyTipSpell = nil, nil, nil, nil, nil
+    Page.rowPool[#Page.rowPool + 1] = f
+  end
+  p.rowButtons = {}
+end
+-- the secure buttons of the last drawing's trainer rows go back to their pool (PUI:OpenButton takes them again); never in a fight
+function Page.ReleaseOpenButtons(p)
+  if inCombat() then return end
+  for _, r in ipairs(p.rows or {}) do
+    if r.open then PUI:ReleaseOpenButton(r) end
+  end
 end
 -- a slot's tick: the kit's own "done" mark (the one on the Camp tab's and the Legacy page's icon cells), on the slot's corner
 local function slotDone(slot, done)
@@ -936,7 +1002,8 @@ function Page.ItemArrived(id)
   p.waitRows[id] = nil
   local n = 0
   for _, r in ipairs(list) do
-    if r.entry and r.text then paintName(r, r.entry) n = n + 1 end
+    if r.repaint then r.repaint() n = n + 1
+    elseif r.entry and r.text then paintName(r, r.entry) n = n + 1 end
   end
   return n
 end
@@ -1099,7 +1166,7 @@ end
 -------------------------------------------------------------------------------
 -- The page
 -------------------------------------------------------------------------------
-Panoply.Kit.TabVar("professions", { get = function() return PUI.page end, set = function(k) PUI.page = PUI.OLD_TABS[k] or k end, default = "Steps",
+Panoply.Kit.TabVar("professions", { get = function() return PUI.page end, set = function(k) PUI.page = PUI.OLD_TABS[k] or k end, default = "Plan",
   valid = function(k) return PUI.PAGE_TIPS[k] ~= nil or PUI.OLD_TABS[k] ~= nil end })
 
 Panoply.Kit.Holds("professions", function()
@@ -1115,9 +1182,9 @@ Panoply.Menu:RegisterTab("Professions", function(p)
   -- the tabs: every tab any profession has; a profession shows those of its type
   local items = {}
   for _, k in ipairs(PUI.PAGES) do items[#items + 1] = { key = k, label = k, tip = k, tipBody = PUI.PAGE_TIPS[k] } end
-  p.kitTabs = K.Tabs(p, { page = "professions", items = items, default = "Steps", minW = 70, style = "underline",
+  p.kitTabs = K.Tabs(p, { page = "professions", items = items, default = "Plan", minW = 70, style = "underline",
     get = function() return PUI.selected and PUI:TabFor(PUI.selected) or PUI.page end,
-    onSelect = function(k) PUI.page = k Page.pendingTop = true end })
+    onSelect = function(k) PUI.page = k PUI.cardOpen = nil Page.pendingTop = true end })
   p.pageTabs = p.kitTabs.buttons
   -- the plan of the selected profession
   local PP = Panoply.ProfPlans
@@ -1127,7 +1194,7 @@ Panoply.Menu:RegisterTab("Professions", function(p)
   -- profession that was on screen when it was clicked (guard: noted then), even if another one is picked before the fight ends.
   p.planDD = K.Dropdown(p, { page = "professions", width = 170, height = 24, tip = "This profession's plan",
     guard = function() p.planDD.panoplyPending = p.planDD.panoplyFor return false end,
-    tipBody = "How Panoply plans this profession: the cheapest or the fastest recipes, from your skill or from skill 1. Each profession has its own.",
+    tipBody = "Where this profession's plan starts: from your skill, or from skill 1 to see the whole plan. Each profession has its own.",
     items = choices, get = function() local n = p.planDD and p.planDD.panoplyFor or PUI.selected return n and PP:Choice(n) end,
     -- the profession it was drawn for (a choice made in a fight is applied after it, when another may be selected)
     set = function(v)
@@ -1214,8 +1281,10 @@ Panoply.Menu:RegisterTab("Professions", function(p)
   p.search:SetScript("OnTextChanged", function(self)
     local t = self:GetText() or ""
     if self.placeholder then if t == "" then self.placeholder:Show() else self.placeholder:Hide() end end
-    -- In the crafting view the same box searches the open profession's recipes (its own query)
-    local key = PUI:CraftShown() and "craftQuery" or "recipeQuery"
+    -- The 0.9.9.8.1 crafting view (Page:DrawCraft, drawn only off the redesigned page) searches the open profession's recipes with
+    -- its own query; the redesigned page's Recipes tab always reads recipeQuery, with or without the profession open (0.9.9.9 review:
+    -- keying on CraftShown sent the typing to craftQuery, the redraw wiped the box, and the craft button looked in a filtered list)
+    local key = p.panoplyCraftView and "craftQuery" or "recipeQuery"
     if t == (PUI[key] or "") then return end
     self.panoplyTyped = (self.panoplyTyped or 0) + 1
     local n = self.panoplyTyped
@@ -1262,6 +1331,8 @@ local function signature(p, entries, views, W, H, band)
     for _, g in ipairs(r.reagents or {}) do rg[#rg + 1] = tostring(g.name) .. "=" .. tostring(g.bags) .. "+" .. tostring(g.bank) .. "/" .. tostring(g.need) end
     t[#t + 1] = table.concat({ r.name or "", tostring(r.numAvailable), tostring(r.bankMore), tostring(r.difficulty), r.category or "", table.concat(rg, ",") }, "~")
   end
+  -- (0.9.9.9) the redesigned page's own state and the counts its rows show (UI/ProfDesk.lua)
+  if PUI.DeskSignature then t[#t + 1] = PUI:DeskSignature() end
   return table.concat(t, "|")
 end
 
@@ -1293,7 +1364,7 @@ function PUI:Render(p)
     if not self:CraftSelected() then
       local first = self.craftRowsList[1]
       self.craftSel = first and first.name or nil
-      if first then pcall(C.SelectRecipe, first, self.craftKind) end
+      if first and PUI.GameSelects(self.craftKind) then pcall(C.SelectRecipe, first, self.craftKind) end
     end
   end
   local v = sel and views[sel] or (sel and self:EntryView(sel, snap)) or self:View(nil)
@@ -1303,12 +1374,23 @@ function PUI:Render(p)
   local band = Kit.Band(W)
   local sig = signature(p, entries, views, W, H, band)
   if p.sig == sig and not (self.secureMissing and not inCombat()) then return end
+  -- what the player chose (the profession, the tab, the opened recipe, filters, the size): a change of it draws at once; a change of
+  -- counts alone while a craft's events settle waits for the one drawing at the end (PUI:Touch)
+  local userKey = table.concat({ tostring(self.selected), W, H, band, self.recipeFilter or "", self.recipeQuery or "", tostring(self.craft and self.craft.prof),
+    tostring(self:CraftShown()), self.DeskUserKey and self:DeskUserKey() or "" }, "|")
+  if p.drawn and p.userKey == userKey and self:Settling() and not (self.secureMissing and not inCombat()) then return end
   if inCombat() and p.drawn then self.pendingDraw = true Panoply.Kit.MarkDirty("professions") return end
   self.pendingDraw = nil
   self.secureMissing = nil
-  p.sig = sig
   p.drawn = true
-  Page:Draw(p, entries, views, v, W, H, band)
+  -- the signature is kept only once the drawing is finished: a drawing that stopped on an error is drawn again on the next refresh
+  -- (not skipped as "the same as last time"), and the error goes to the add-on's error report (Report a problem), not the debug log only
+  p.sig = nil
+  local ok, err = xpcall(function() Page:Draw(p, entries, views, v, W, H, band) end,
+    function(e) return { msg = tostring(e), stack = (_G.debugstack and debugstack(2)) or (debug and debug.traceback and debug.traceback("", 2)) or "" } end)
+  if ok then p.sig, p.userKey = sig, userKey return end
+  local R = Panoply.Reports
+  if R and R.NoteError then R:NoteError("caught", err.msg, err.stack, "Professions page draw") end
 end
 
 -- every piece placed for a width W and a height H in a band
@@ -1320,6 +1402,8 @@ function Page:Draw(p, entries, views, v, W, H, band)
   if p.fixed then p.fixed:Hide() end
   if p.listHolder then p.listHolder:Hide() end
   if p.content then p.content:Hide() end
+  Page.ReleaseOpenButtons(p)
+  Page.ReleaseRowButtons(p)
   p.cards, p.rows, p.waitRows = {}, {}, nil
   Page.ReleaseSlots(p)
   local fixed = CreateFrame("Frame", nil, p)
@@ -1330,6 +1414,10 @@ function Page:Draw(p, entries, views, v, W, H, band)
   if p.craftInfoContent then p.craftInfoContent:Hide() end
   -- (no bare "nothing learned" line any more: a character with no profession gets the starter guide)
   p.none:Hide()
+  p.panoplyCraftView = nil   -- (set again by Page:DrawCraft, the 0.9.9.8.1 crafting view: the search box's query follows it)
+  -- 0.9.9.9: the redesigned page (UI/ProfDesk.lua): a header row of profession pills, the Next step card, Plan / Recipes / Profit.
+  -- The starter guide alone keeps the whole page.
+  if Page.DrawDesk and not (#entries == 1 and entries[1].kind == "starter") then return self:DrawDesk(p, entries, views, v, W, H, band) end
   local y = 0
   local DX, DW
   -- the starter guide alone (Classic, nothing learned): the whole page, no list beside it
@@ -1748,12 +1836,18 @@ function Page:DrawStarter(p, fixed, v, X, y, DW, H)
           if ic.SetTexCoord then ic:SetTexCoord(0.07, 0.93, 0.07, 0.93) end
           local itx = 10 + 28 + SP.s
           local iw = cellW - itx - 8
+          -- each text's height is measured from its wrapped lines with a little room to spare (SLACK px narrower than drawn), and it
+          -- starts at its top: a line that wraps once more than measured (a font a hair wider, as a drawing showed for
+          -- "Enchant gear, and break unwanted gear into dust.") grows down into its own room, never up over the name
+          local SLACK = 6
           local nm = Skin.Text(cell, 13, Kit.Color("text.primary"), nil, "semi")
           nm:SetPoint("TOPLEFT", cell, "TOPLEFT", itx, -8); nm:SetWidth(iw); nm:SetText(it.name)
-          local nmh = ceil(TH(nm, iw)); nm:SetHeight(nmh)
+          if nm.SetJustifyV then nm:SetJustifyV("TOP") end
+          local nmh = ceil(TH(nm, iw - SLACK)); nm:SetHeight(nmh)
           local ln = Skin.Ink(cell, 11, Kit.Color("text.muted"))
           ln:SetPoint("TOPLEFT", cell, "TOPLEFT", itx, -8 - nmh - 1); ln:SetWidth(iw); ln:SetText(it.line or "")
-          local lnh = ceil(TH(ln, iw)); ln:SetHeight(lnh)
+          if ln.SetJustifyV then ln:SetJustifyV("TOP") end
+          local lnh = ceil(TH(ln, iw - SLACK)); ln:SetHeight(lnh)
           local h = max(44, 8 + nmh + 1 + lnh + 8)
           local hit = CreateFrame("Button", nil, cell)
           hit:SetAllPoints(cell)
@@ -1819,6 +1913,7 @@ end
 -- All / Can make, Game window). Under it, Wide and Medium: the recipe list beside the selected recipe; Narrow: the list above it. The
 -- recipe's name, its count and its materials (have / need) scroll on their own; the quantity, Make and Make All stay under them.
 function Page:DrawCraft(p, fixed, v, X, y, DW, H)
+  p.panoplyCraftView = true
   local CC = PUI.CRAFT_COPY
   local tabs = p.kitTabs
   tabs:HideAll(); if tabs.dd then tabs.dd:Hide() end
@@ -2237,7 +2332,16 @@ end
 -- open the page on a profession (Muster, the guide, the trainer and alerts link here)
 -- Opening the page is one step of the window's history with the profession in it. In a fight (the page holds secure buttons) the pick
 -- waits like a click in the list (PUI:Select), so what is on screen and what the page says it shows never differ.
+-- A link that names the old Camp tab (a dungeon's Blueprint on At Your Level, a camp alert) lands where the campsite list is now:
+-- the profession's Plan with More detail on, scrolled to "Your campsite" (UI/ProfDesk.lua, PUI.campFocus).
 function PUI:Show(name)
+  if self.page == "Camp" then
+    self.page = "Plan"
+    if name and C.IsForever() then
+      self.campFocus = name
+      if not self:More() then self:SetMore(true) end
+    end
+  end
   local ok = name and self:Selectable(name) and self.selected ~= name
   if ok and not (inCombat() and Kit.PageHolds and Kit.PageHolds("professions")) then
     self.selected, self.pendingScroll, ok = name, 0, false

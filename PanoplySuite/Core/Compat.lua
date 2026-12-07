@@ -805,11 +805,19 @@ function C.TrivialRange(level)
   return 9
 end
 
+-- Does the character know this spell? true / false from the game, or nil when the game could not tell: no call to ask, the call
+-- failed, or its answer is hidden (a secret value). A caller lists a spell as "not known" only on false.
 function C.KnowsSpell(spellID)
   local f = G("C_SpellBook.IsSpellKnown") or _G.IsPlayerSpell or _G.IsSpellKnown
   if not f then return nil end
   local ok, v = pcall(f, spellID)
-  return ok and R(v) and true or false
+  if not ok then return nil end
+  local isSecret = _G.issecretvalue
+  if isSecret then
+    local okS, secret = pcall(isSecret, v)
+    if not okS or secret then return nil end
+  end
+  return v and true or false
 end
 
 -------------------------------------------------------------------------------

@@ -98,14 +98,15 @@ function ST:ClassGroups(services, plan, p)
   local groups = { rec = {}, opt = {}, skip = {} }
   local sums = { rec = 0, opt = 0, skip = 0 }
   local index
-  if p then index = self:RankIndex(self:ClassSpells({ player = p, plan = self:Tracked() })) end
+  local known
+  if p then index, known = self:RankIndex(self:ClassSpells({ player = p, plan = self:Tracked() })), self:Knower() end
   for _, s in ipairs(services) do
     local v, why = self:Verdict(s.name, plan)
     if v == "rec" and index then
       local list = index[s.name]
       local row = ST.MatchRow(list, s.rank, s.level)
       if row then
-        local covered = ST.RankCovered(list, row, p.level, C.KnowsSpell)
+        local covered = ST.RankCovered(list, row, p.level, known)
         if covered then v, why = "skip", ("You already know Rank %d."):format(covered.n)
         else
           local r2 = self:RankSkip(list, row, p.level)
@@ -351,7 +352,8 @@ function ST:ProfessionGroups(profName, services, skill, max, level)
   local byName = {}
   for _, r in ipairs(prof.recipes or {}) do byName[r.name] = r end
   local uses = {}
-  local plan = PR and PR.Plan and PR:Plan(profName, { from = math.max(1, skill or 1), to = math.min(300, (max or 75) + 75), level = level, maxKnown = max })
+  -- (the plan a player is shown: the published one)
+  local plan = PR and PR.PublishedPlan and PR:PublishedPlan(profName, { from = math.max(1, skill or 1), to = math.min(300, (max or 75) + 75), level = level, maxKnown = max })
   for _, sg in ipairs(plan and plan.segments or {}) do if sg.name and not uses[sg.name] then uses[sg.name] = sg end end
   local rows = { uses = {}, opt = {}, skip = {}, ranks = {} }
   for _, s in ipairs(services) do
@@ -463,7 +465,7 @@ function ST:ShowProfessionPanel()
       end
     end
     if note then y = U.Block(ft, x, y, w, 11, Skin.colors.ink, note) - Skin.SP.xs end
-    return U.Block(ft, x, y, w, 10, Skin.colors.dim, "From your profession plan (cheapest). One click learns one recipe.")
+    return U.Block(ft, x, y, w, 10, Skin.colors.dim, "From your profession plan. One click learns one recipe.")
   end
   U.ListPanel(f, PANEL_W, self:PanelMaxH(), top, list, foot)
   self:PanelAnchor(f)

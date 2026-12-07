@@ -1170,6 +1170,7 @@ if UI and not UI.panoplyReportHooked then
         local l = self.upLines[i]
         local idx = (self.mode == "step" and E.index or 0) + i
         if self.mode == "install" or (step and step.isTravel) then idx = E.index + i - 1 end
+        if step and step.isTravel and step.kind == "fly" and Panoply.StepText.FlightTrip(E.steps[E.index]) then idx = idx + 1 end
         -- The row is hidden on every refresh and shown again only while it is drawn, but its line keeps its
         -- own shown flag; the click area follows the row, so a folded Up next leaves no click area over what is drawn there now
         local row = self.upRows and self.upRows[i]

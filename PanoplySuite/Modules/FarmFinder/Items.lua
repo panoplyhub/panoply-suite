@@ -51,6 +51,8 @@ FI.CATS = {
   { key = "writs", label = "Writs & crates", forever = true, tag = true, icon = "Interface\\Icons\\INV_Letter_15" },
   { key = "blueprints", label = "Blueprints", forever = true, tag = true, icon = "Interface\\Icons\\INV_Scroll_03" },
   { key = "gold", label = "Raw gold", noItems = true, icon = "Interface\\Icons\\INV_Misc_Coin_01" },
+  -- the routes of a gathering profession ranked by gold an hour (Ranking.lua)
+  { key = "routes", label = "Best routes", noItems = true, routes = true, icon = "Interface\\Icons\\INV_Misc_Map_01" },
   { key = "rep", label = "Reputation", forever = true, icon = "Interface\\Icons\\INV_Misc_Note_01" },   -- (no tag; Forever-only content)
 }
 FI.CAT = {}
@@ -62,10 +64,13 @@ FI.CAT.other = { key = "other", label = "Other items", hidden = true }
 FI.FISH = { 6291, 6303, 6289, 6308, 6317, 6361, 6362, 4603, 8365, 6522, 13754, 13755, 13756, 13758, 13759, 13760, 13888, 13889, 13893, 21071, 21153 }
 -- the cloth of our World.lua that mob camps drop
 FI.CLOTH = { 2589, 2592, 4306, 4338, 14047 }
+-- every cloth the guides' cloth loops are for: the list above and Felcloth (in "Other items", not the Cloth list). An old camp of ours
+-- beside a guide's loop is not listed for any of them on WoW Forever.
+FI.CLOTH_LOOPS = { [2589] = true, [2592] = true, [4306] = true, [4338] = true, [14047] = true, [14256] = true }
 
 FI.TYPE_WORDS = { node = "NODE", vein = "VEIN", herb = "HERB", skin = "SKIN", mob = "MOB", boss = "BOSS", vendor = "VENDOR", fishing = "FISH",
   drop = "WORLD DROP", chest = "CHEST", dungeon = "DUNGEON", auction = "AUCTION", writ = "WRIT" }
--- the order of kinds in "Where to get it": gathering spots first, then camps, then drops and bosses, then buying (item 7)
+-- the order of kinds in "Where to get it": gathering spots first, then camps, then drops and bosses, then buying
 FI.TYPE_RANK = { skin = 1, node = 1, fishing = 1, chest = 2, mob = 3, drop = 4, writ = 4, dungeon = 5, boss = 5, vendor = 6, auction = 7 }
 FI.GATHER = { skin = true, node = true, fishing = true, chest = true, mob = true }   -- a raw material you can farm yourself
 FI.OLD = FF.OLD_NOTE
@@ -250,9 +255,11 @@ local function campSource(id, f, idx, DC, order)
   local route = checkedRoute("camp", id, f.map, f.route, key .. ":" .. tostring(id))
   if route == false then return nil end   -- (the route check hides this camp's places)
   local mmap, mzone, mwind = movedPlace(route and (key .. ":" .. tostring(id)), f.map, f.name)
+  -- (an elite whose patrol crosses the camp, such as Rexxar in Desolace: said under the map, as on a guide's route)
+  local roam = route and FF.Public and FF.Public.CampRoam(key .. ":" .. tostring(id)) or nil
   return { type = "mob", zone = mzone, map = mmap, winding = mwind, minLevel = f.minLevel, maxLevel = f.maxLevel, units = units, chance = tonumber(f.perKill),
     elite = elite or nil, highRate = e and e.highRate or nil, route = route, routeID = route and key or nil, routeTrusted = route ~= nil,
-    ffKey = key, old = true, order = order }   -- order: the data's own camp order (its score: drop rate and how many mobs stand there)
+    ffKey = key, old = true, order = order, roam = roam }   -- order: the data's own camp order (its score: drop rate and how many mobs stand there)
 end
 
 local function buildWorld(PD)
@@ -566,7 +573,7 @@ local function applyPublic()
           end
         end
         -- cloth: an old camp of ours in a zone with a guide's loops (or at elites only) is not listed beside them on WoW Forever
-        if s.type == "mob" and e.cat == "cloth" and s.map and not s.publicOnly and forever() and (Pub.For(key, s.map) or Pub.Thin(key, s.map)) then
+        if s.type == "mob" and (e.cat == "cloth" or FI.CLOTH_LOOPS[key]) and s.map and not s.publicOnly and forever() and (Pub.For(key, s.map) or Pub.Thin(key, s.map)) then
           drop = true
           if s.minLevel then     -- (the item's line keeps the levels of its mobs)
             e.mobLo = math.min(e.mobLo or s.minLevel, s.minLevel)
@@ -626,7 +633,12 @@ function FI.Build(force)
   FI.db = db
   return db
 end
-function FI.Reset() db, FI.db = nil, nil end
+function FI.Reset()
+  db, FI.db = nil, nil
+  -- (the data behind them may have changed too: the leather set and the route values' spawn points are worked out again)
+  if FF.Session and FF.Session.ResetLeather then FF.Session.ResetLeather() end
+  if FF.RouteValue and FF.RouteValue.Reset then FF.RouteValue.Reset() end
+end
 
 function FI.Get(key)
   FI.Build()
@@ -843,7 +855,7 @@ local function sourceLess(e)
   end
 end
 
--- the item's sources, ranked: gathering spots, then camps, then drops and bosses, then buying; a flagged route last (item 7)
+-- the item's sources, ranked: gathering spots, then camps, then drops and bosses, then buying; a flagged route last
 function FI.Sources(e, opts)
   if type(e) ~= "table" then e = FI.Get(e) end
   if not e then return {} end
@@ -1074,7 +1086,7 @@ function FI.CountOf(cat, f)
   return n
 end
 
--- Search every category (and every item of our data, for search only). Ranking (item 7): raw materials you farm yourself first, then an
+-- Search every category (and every item of our data, for search only). Ranking: raw materials you farm yourself first, then an
 -- exact name, then a name that starts with the letters, then shorter names; crafted items after. -> results (ordered), groups, hidden list
 function FI.Search(text, f)
   FI.Build()
@@ -1257,7 +1269,7 @@ function FI.ClearRecent()
   Panoply:Fire("FARM_ITEMS_CHANGED")
 end
 
--- "today", "yesterday", "N days ago", "last week", "N weeks ago": no dates (item 6)
+-- "today", "yesterday", "N days ago", "last week", "N weeks ago": no dates
 function FI.When(t)
   t = tonumber(t)
   if not t then return "" end
@@ -1290,12 +1302,12 @@ function FI.OnStop(st)
   if PL then PL.path = nil end
 end
 
--- Farm this ALWAYS opens the farm guide (Planner.lua PL:Start: the arrow walks the
--- loop's stops and the guide window counts what you collect) for the selected source, whether or not a target was typed. The target is
+-- Farm this ALWAYS starts farming (Planner.lua PL:Start: 0.9.9.9, no guide: the farm bar counts what you collect, the loop is on the
+-- maps and the farm owns the arrow; the guide's tab and step are never touched) for the selected source, whether or not a target was typed. The target is
 -- optional and only a note: farming runs until Stop farming. The stops keep their stored order (FI.StoredOrder, never from where
 -- the player stands), kept on the bar's route so the Farm page, the guide, the trail and a /reload number them alike. A source no guide
 -- can be made for (a world drop, a vendor with no place, an item with no number yet) still counts what you collect, and says why.
--- -> true, why (nil when the guide opened) | nil, why (nothing started)
+-- -> true, why (nil when there is a loop or a place to walk to) | nil, why (nothing started)
 function FI.FarmThis(key, s, target, fromRecent)
   local e = type(key) == "table" and key or FI.Get(key)
   if not e then return nil, "Unknown item." end
@@ -1324,6 +1336,7 @@ function FI.FarmThis(key, s, target, fromRecent)
   if PL and row and row.key and id then
     local okS, g, w = pcall(PL.Start, PL, id, count, row)
     if okS then gid, why = g, w else why = PL.WORDS.noguide end
+    if not gid and okS == false and Panoply.Debug then pcall(Panoply.Debug, Panoply, "Farm this: " .. tostring(g)) end
   else
     why = PL and PL.Why and PL.Why(e, s) or nil
   end
@@ -1337,7 +1350,7 @@ function FI.FarmThis(key, s, target, fromRecent)
   Panoply:Fire("FARM_ITEMS_CHANGED")
   if FF.Window and FF.Window.Close and not fromRecent then FF.Window:Close() end
   if S.Show then S:Show() end
-  return true, (not gid) and why or nil
+  return true, why
 end
 
 -- a recent target again: the same item, route and goal

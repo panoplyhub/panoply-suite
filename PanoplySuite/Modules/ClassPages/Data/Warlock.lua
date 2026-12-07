@@ -15,7 +15,6 @@ local M = {
   banish = { "m", "Banish under the mouse", "#showtooltip Banish\n/cast [@mouseover,harm,nodead][] Banish", "Banishes the demon or elemental you point at without changing your target." },
   lock = { "m", "Spell Lock under the mouse", "#showtooltip Spell Lock\n/cast [@mouseover,harm,nodead][] Spell Lock", "Your Felhunter interrupts the enemy under your mouse, or your target. It only works with the Felhunter out." },
   coil = { "m", "Death Coil, right now", "#showtooltip Death Coil\n/stopcasting\n/cast Death Coil", "Drops your own cast for the emergency button: the enemy runs for a moment and you get some health." },
-  curse = { "m", "Two curses on one button", "#showtooltip\n/cast [mod:shift] Curse of Recklessness; Curse of the Elements", "A plain press casts Curse of the Elements; with Shift held, Curse of Recklessness. Write in the two you are assigned." },
   assist = { "m", "Assist and send the pet", "/assist [@mouseover,help][help]\n/petattack", "Point at the tank (or target them) and press: you take their target and the demon goes in." },
   off = { "m", "Pet off and passive", "/petpassive\n/petfollow", "For fights where the demon must not touch anything. Set it back to Defensive on its bar afterwards." },
   focusBanish = { "m", "Banish your focus", "#showtooltip Banish\n/cast [@focus,harm,nodead][] Banish", "Re-banishes your focus target if you have one, otherwise your target. Set your focus first with /focus.", "f" },
@@ -130,7 +129,7 @@ CP:Register("WARLOCK", {
     [1] = { { "h", "Two to start with" }, M.bolt, M.back },
     [2] = { { "h", "For the road" }, M.corr, M.bolt, M.back, M.fear },
     [3] = { { "h", "For dungeons" }, M.assist, M.back, M.fear, M.banish, M.lock, M.coil },
-    [4] = { { "h", "A raid set" }, M.assist, M.off, M.curse, M.banish, M.focusBanish, M.lock, M.coil },
+    [4] = { { "h", "A raid set" }, M.assist, M.off, M.banish, M.focusBanish, M.lock, M.coil },
   },
 
   group = {

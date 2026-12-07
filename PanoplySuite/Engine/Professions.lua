@@ -107,6 +107,7 @@ end
 
 -- "You have learned how to create a new item: Rough Bronze Boots." -> find the profession.
 function PR:LearnedFromText(msg)
+  msg = C.Readable(msg)   -- a line the game hides (a "secret" string) is never read
   if type(msg) ~= "string" then return nil end
   local name = msg:match("learned how to create a new item: (.-)%.?$") or msg:match("You have learned a new spell: (.-)%.?$")
     or msg:match("learned how to create (.-)%.?$")
@@ -131,14 +132,15 @@ end
 
 function PR:HaveInBags(id) return C.ItemCount(id, false) or 0 end
 
--- "Include bank": one account-wide switch, PanoplySuiteDB.profIncludeBank, off by default. Off: only what is in your
--- bags counts as stock (Can make, Have mats, reserved favourites, the shopping list, Use what you have); what the bank and the mail
--- hold is said as a note. On: this character's bank counts too (and, for the plan, the mail seen at the mailbox). Make and Make all
--- use the bags only, whatever the switch says.
-function PR:IncludeBank() return (Panoply.db and Panoply.db.profIncludeBank) == true end
+-- (0.9.9.9, one stock rule: the bank is always counted) What you HAVE, for
+-- planning and shopping, is your bags + bank + mail everywhere: the Professions page, the plan's stock key and the guide's steps
+-- (Engine/ProfGuide.lua G:StockSig, the "have" goals) and the profession window's stock. What you CAN MAKE NOW is what your bags make
+-- (what Craft, Make and Make all use); where the bank or the mail would allow more, the words say so. The account switch
+-- PanoplySuiteDB.profIncludeBank (0.9.6 to 0.9.9.8.1) stays readable so an older account loads, and changes nothing; its buttons are gone.
+function PR:IncludeBank() return true end
 function PR:SetIncludeBank(on) Panoply:SetOption("profIncludeBank", on and true or false) end
 PR.BANK_LABEL = "Include bank"
-PR.BANK_TIP = "When on, Can make counts, Have mats, reserved favourites, the shopping list, and Use what you have also count materials in your bank. Make and Make All still use only what is in your bags."
+PR.BANK_TIP = "When on, Can make counts, Have mats, reserved favourites and the shopping list also count materials in your bank. Make and Make All still use only what is in your bags."
 
 -- What this character owns of an item: bags (live), bank, mail. The bank is the Inventory store's last saved bank where that store
 -- is kept (the game's own count leaves the bank out while it is closed on some clients), else the game's count.
@@ -161,19 +163,25 @@ function PR:BankReader()
   if not (inv and inv.Enabled and inv:Enabled()) then return false end
   local _, me = inv:Me()
   local counts = inv:Counts()
-  return function(id)
+  -- one reader while the store's counts are the same table (the store makes a new one when anything changes): a page that asks about
+  -- every material of a profession builds it once, not once per item
+  local m = self.bankReaderMemo
+  if m and m.counts == counts and m.me == me then return m.fn end
+  local fn = function(id)
     local c = counts[id]
     c = c and c[me]
     return c and c.bank or 0
   end
+  self.bankReaderMemo = { counts = counts, me = me, fn = fn }
+  return fn
 end
 
--- What counts as stock for the plan: the bags; with Include bank on, the bank and the mail too. Returns counted, bags, bank, mail.
-function PR:Stock(id, bankOf)
+-- What counts as stock for planning and shopping (the one rule above): bags + bank + mail. Returns counted, bags, bank, mail.
+function PR:StockAll(id, bankOf)
   local bags, bank, mail = self:Owned(id, bankOf)
-  if self:IncludeBank() then return bags + bank + mail, bags, bank, mail end
-  return bags, bags, bank, mail
+  return bags + bank + mail, bags, bank, mail
 end
+PR.Stock = PR.StockAll
 
 -- "your bags" or "your bags, bank and mail": what the shopping list has taken off
 function PR:StockWords() return self:IncludeBank() and "your bags, bank and mail" or "your bags" end
@@ -273,19 +281,22 @@ end
 
 function PR:ReagentCost(prof, id, ctx, depth)
   depth = depth or 0
-  local price, src = PD.Price(id)
+  -- 0.9.9.9: the price a plan pays is Engine/ProfMarket.lua's: your price, else the cheaper of your side's vendor and the
+  -- auction house's smoothed recent price (over 7 days old counts as missing). A material with no price is never 0: the route
+  -- search weighs it at the data's own estimate (or PM.NO_PRICE_RANK when there is none), and Finish lists it as unpriced.
+  local price, real, b = Panoply.ProfMarket.RankEach(id, ctx.priceMemo)
+  local src = b.source
   local it = PD.Item(id) or {}
-  -- The price is your side's vendor price (PD.Price), and "limited" is your side's vendors' stock
-  local limited = PD.VendorLimited(id)
   local buyMoney, buySec
-  if src == "vendor" and not limited then buyMoney, buySec = price, 2
+  if src == "vendor" then buyMoney, buySec = price, 2
   elseif src == "you" then buyMoney, buySec = price, 10
   else buyMoney, buySec = price * PR.RELIABILITY, (it.farm and it.farm[1]) and 25 or 12 end
   -- ws = seconds as the strategy weighs them (own gathering is cheap time when saving gold)
-  local best = { money = buyMoney, sec = buySec, ws = buySec, how = (src == "vendor" and not limited) and "vendor" or "ah" }
+  local best = { money = buyMoney, sec = buySec, ws = buySec, how = src == "vendor" and "vendor" or "ah", unpriced = not real or nil }
   if depth < 3 then
     local m = makersIndex(prof)[id]
-    if m then
+    -- (a material only a cooldown recipe makes is bought, never "made yourself": the plan would wait days for each one)
+    if m and not m.cooldown then
       local mm, ms, mw = self:CraftCost(prof, m, ctx, depth + 1)
       local per = 1 / (m.count or 1)
       if better(mm * per, mw * per, best, ctx) then best = { money = mm * per, sec = ms * per, ws = mw * per, how = "craft", recipe = m } end
@@ -357,11 +368,16 @@ end
 function PR:RecipeFee(r) return select(2, self:RecipeSource(r)) or 0 end
 
 function PR:Usable(profName, prof, r, ctx)
+  -- A recipe with a cooldown is never a levelling step, whether you know it or not: one Mooncloth every four days is no way to
+  -- gain skill points. This rule comes BEFORE the "you know it" shortcut below (it used to come after it, so a Tailor who knew
+  -- Mooncloth was told to make 104 of them).
+  if r.cooldown then return false, "cooldown" end
+  -- A recipe you already know needs none of the checks below: its pattern is found, its reputation earned, its specialisation
+  -- chosen, and the game itself has shown it exists on WoW Forever.
   if self:KnowsRecipe(profName, r) then return true end
   if r.foreverMissing then return false, "forever" end   -- not in the WoW Forever recipe table
   if self:RecipeSource(r) == "drop" and not ctx.allowDrops then return false, "drop" end
   if r.rep then return false, "reputation" end
-  if r.cooldown then return false, "cooldown" end
   if r.spec and r.spec ~= ctx.spec then return false, "spec" end
   if not (r.source == "trainer" or r.source == "auto" or r.source == "vendor" or r.source == "drop") then return false, "unknown" end
   return true
@@ -539,7 +555,7 @@ local function holdBack(self, L, profName, prof, id, qty, depth)
   local rest = qty - h
   if rest <= 0 or depth >= 2 then return end
   local m = makersIndex(prof)[id]
-  if not (m and m.reagents and self:KnowsRecipe(profName, m)) then return end
+  if not (m and not m.cooldown and m.reagents and self:KnowsRecipe(profName, m)) then return end
   local crafts = math.ceil(rest / math.max(1, m.count or 1))
   for rid, rn in pairs(m.reagents) do holdBack(self, L, profName, prof, rid, rn * crafts, depth + 1) end
 end
@@ -609,7 +625,10 @@ end
 function PR:Context(profName, opts)
   opts = opts or {}
   local ctx = { level = opts.level or 60, strategy = opts.strategy or (Panoply.db and Panoply.db.profStrategy) or "cheapest",
-    spec = opts.spec, allowDrops = opts.allowDrops }
+    spec = opts.spec, allowDrops = opts.allowDrops,
+    -- (0.9.9.9) each item is priced once per plan (Engine/ProfMarket.lua PM.Buy's memo): the route search asks for the same
+    -- materials many times over (every recipe, three levels of made materials, then the shopping list)
+    priceMemo = {} }
   if ctx.spec == nil and Panoply.cdb and Panoply.cdb.profSpec then ctx.spec = Panoply.cdb.profSpec[profName] end
   if opts.mining ~= nil then ctx.mining = opts.mining
   else
@@ -626,18 +645,17 @@ function PR:Chosen(name)
   return false
 end
 
-function PR:Plan(profName, opts)
-  opts = opts or {}
-  local prof = PD[profName]
-  if not prof or not prof.ranks then return nil, "No data for " .. tostring(profName) .. " yet (coming in a later version)." end
-  local ctx = self:Context(profName, opts)
+-- The frame every plan starts from: the range, the ranks to train on the way (with the level each needs: a plan stops where
+-- your level does), and your side's trainers. `published`: no note about our own recipe colours (a published plan does not
+-- rest on them). Returns plan, from, to (after the level gate), bounds (the rank caps).
+function PR:PlanFrame(profName, prof, opts, ctx, published)
   local from = math.max(opts.from or 1, 1)
   local to = math.min(opts.to or 300, 300)
   local level = ctx.level
   local plan = { prof = profName, kind = prof.kind, from = from, to = to, segments = {}, training = {}, warnings = {},
                  shopping = {}, intermediates = {}, recipes = {}, tools = {}, totalCost = 0, totalSeconds = 0,
                  verified = prof.verified, strategy = ctx.strategy, spec = ctx.spec, ctx = ctx }
-  if not prof.verified then
+  if not prof.verified and not published then
     -- On WoW Forever the colours of the recipes the Forever client table lists come from that table
     -- (where the overlay also moved learn skills by our own rule, the note says they are an estimate)
     if prof.forever and prof.forever.checked > 0 and (prof.forever.learnDerived or 0) > 0 then
@@ -670,6 +688,19 @@ function PR:Plan(profName, opts)
   to = cap
   plan.to = to
   plan.trainers = self:Trainers(profName, plan.training, from)
+  return plan, from, to, bounds
+end
+
+-- The plan Panoply works out itself (cheapest or fastest by our own recipe colours and prices). It is no longer the plan a
+-- player is shown: that is the published plan (PR:PublishedPlan below, which PR:PlanForPlayer answers with). It stays for
+-- Panoply Hub's planner, which is tested against it (tools/export_hub_professions.lua).
+function PR:Plan(profName, opts)
+  opts = opts or {}
+  local prof = PD[profName]
+  if not prof or not prof.ranks then return nil, "No data for " .. tostring(profName) .. " yet (coming in a later version)." end
+  local ctx = self:Context(profName, opts)
+  local level = ctx.level
+  local plan, from, to, bounds = self:PlanFrame(profName, prof, opts, ctx)
   if to <= from then self:Finish(plan, prof) return plan end
 
   -- Options and unit cost.
@@ -854,6 +885,7 @@ function PR:Finish(plan, prof)
   local ctx = plan.ctx
   local profName = plan.prof
   local seconds, money = 0, 0
+  plan.unpriced, plan.priceAge, plan.usesAuction = {}, nil, nil
   for _, t in ipairs(plan.training) do money = money + (t.fee or 0) end
   if prof.kind == "crafting" then
     local need, made, stockMade = {}, {}, {}
@@ -895,12 +927,24 @@ function PR:Finish(plan, prof)
       -- stretch makes and the plan then does not make itself (it would buy it) comes off as well.
       local have, bags, bank, mail = self:Stock(id)
       local c = self:ReagentCost(prof, id, ctx)
-      local price, src = PD.Price(id)
-      local buy = math.max(0, n - have - (stockMade[id] or 0))
+      -- (0.9.9.9) the price and its age from Engine/ProfMarket.lua; no price is nil ("no price"), never 0, and stays out of the total
+      local b = Panoply.ProfMarket.Buy(id, ctx.priceMemo)
+      local price, src = b.each, b.source
+      -- (a published plan's own steps make things its later steps use, whatever our prices say of making them: that comes off too)
+      local own = (stockMade[id] or 0) + (plan.published and (made[id] or 0) or 0)
+      local buy = math.max(0, n - have - own)
       local it = PD.Item(id) or {}
-      plan.shopping[id] = { id = id, name = PD.ItemName(id), need = n, have = have, bags = bags, bank = bank, mail = mail, made = stockMade[id], buy = buy, price = price, priceSource = src,
+      plan.shopping[id] = { id = id, name = PD.ItemName(id), need = n, have = have, bags = bags, bank = bank, mail = mail, made = own > 0 and own or nil, buy = buy, price = price, priceSource = src,
+        priceAge = b.age, priceOld = b.old or nil, priceAgeState = b.ageState, staleAuction = b.staleAuction, staleAge = b.staleAge, staleFuture = b.future,
         how = c.how, vendors = it.vendors, limited = it.limited, farm = it.farm, disenchant = PD.IsDisenchantMat(id) or nil }
-      if c.how ~= "mine" then money = money + buy * price end
+      if c.how ~= "mine" and buy > 0 then
+        if price then
+          money = money + buy * price
+          if src == "auction" then plan.priceAge = math.max(plan.priceAge or 0, b.age or math.huge) plan.usesAuction = true end
+        else
+          plan.unpriced[#plan.unpriced + 1] = { id = id, name = plan.shopping[id].name, buy = buy, stale = b.staleAuction ~= nil or nil }
+        end
+      end
       seconds = seconds + buy * c.sec
     end
     -- Recipes to learn
@@ -932,10 +976,11 @@ function PR:Finish(plan, prof)
     end
   elseif prof.kind == "gathering" then
     plan.totalNodes = 0
-    for _, sg in ipairs(plan.segments) do plan.totalNodes = plan.totalNodes + sg.count end
+    for _, sg in ipairs(plan.segments) do plan.totalNodes = plan.totalNodes + (sg.count or 0) end
     seconds = plan.totalNodes * PR.SECONDS_PER_NODE
     plan.tips = {}
-    for _, sm in ipairs(prof.smelting or {}) do
+    -- (a published plan's tips are its own smelting steps: PR:PublishedPlan)
+    for _, sm in ipairs(not plan.published and prof.smelting or {}) do
       if math.max(sm.learn or 1, 1) < plan.to and sm.grey > plan.from then
         plan.tips[#plan.tips + 1] = ("%s gives points from %d to %d (orange until %d)."):format(sm.name, math.max(sm.learn or 1, 1), sm.grey, sm.yellow)
       end
@@ -943,15 +988,262 @@ function PR:Finish(plan, prof)
     for _, tid in ipairs(prof.tools or {}) do plan.tools[#plan.tools + 1] = { id = tid, name = PD.ItemName(tid), at = plan.from, have = self:Have(tid) > 0 } end
   else
     local n = 0
-    for _, sg in ipairs(plan.segments) do n = n + sg.count end
+    for _, sg in ipairs(plan.segments) do n = n + (sg.count or 0) end
     plan.totalCatches = n
     seconds = n * PR.SECONDS_PER_CATCH
     for _, tid in ipairs(prof.tools or {}) do plan.tools[#plan.tools + 1] = { id = tid, name = PD.ItemName(tid), at = plan.from, have = self:Have(tid) > 0 } end
   end
   for _, t in ipairs(plan.tools) do
-    if not t.have and not t.maker then local p = PD.Price(t.id) money = money + p end
+    if not t.have and not t.maker then
+      local b = Panoply.ProfMarket.Buy(t.id, ctx and ctx.priceMemo)
+      if b.each then money = money + b.each
+      else plan.unpriced[#plan.unpriced + 1] = { id = t.id, name = t.name, buy = 1, tool = true } end
+    end
   end
+  table.sort(plan.unpriced, function(a, b) return (a.name or "") < (b.name or "") end)
   plan.totalCost, plan.totalSeconds = money, seconds
+  -- the total counts only what has a price: costPartial says some of it is missing (plan.unpriced names them)
+  plan.costPartial = #plan.unpriced > 0 or nil
+  -- A published plan says how many to make, not how long it takes: no time is claimed for it.
+  if plan.published then plan.totalSeconds = nil end
+end
+
+-------------------------------------------------------------------------------
+-- The published plan: the plan the Professions page, the guide and the tracker show
+-------------------------------------------------------------------------------
+-- The levelling plan is no longer worked out by Panoply: it is the published WoW Forever plan of the site
+-- named in the data (PanoplySuite_QuestData/Professions/Published.lua, built by tools/build_published_plans.py and credited in
+-- NOTICE.md). The guide is shown as it is: no step or alternative of it is withheld, left out or swapped because our own
+-- game data disagrees. The plan keeps the shape everything already reads (segments, shopping, training, cost). A profession
+-- with no published plan, or a stretch the saved page has for the other side only, shows "No plan yet", never the old
+-- worked-out plan.
+PR.NO_PLAN = "No plan yet for %s."
+PR.NO_PLAN_SIDE = "No plan yet for %s on the %s side."
+PR.OR_WORD = "or"
+-- "needs a Loom, Cenarion Circle Friendly": what the guide says a line requires (nil when it says nothing)
+function PR.NeedsText(sg)
+  if not (sg and sg.needs and sg.needs[1]) then return nil end
+  return "needs " .. table.concat(sg.needs, ", ")
+end
+
+function PR:PublishedData()
+  local ext = rawget(_G, "PanoplySuiteQuestData")
+  local P = type(ext) == "table" and ext.ProfPublished
+  return (type(P) == "table" and type(P.plans) == "table") and P or nil
+end
+-- "wow-professions.com": the site the plans are from (shown with the plan, as the Farm page shows a route's site)
+function PR:PublishedSource()
+  local P = self:PublishedData()
+  return P and P.source or nil
+end
+-- the name of an item only the published plans know (new in WoW Forever: our item table does not have it)
+function PR.PublishedItemName(id)
+  local P = PR:PublishedData()
+  for _, pl in pairs(P and P.plans or {}) do
+    if pl.items and pl.items[id] then return pl.items[id] end
+  end
+  return nil
+end
+
+local function recipeById(prof)
+  if prof._byId then return prof._byId end
+  local t = {}
+  for _, r in ipairs(prof.recipes or {}) do if r.id then t[r.id] = r end end
+  for _, r in ipairs(prof.smelting or {}) do if r.id and not t[r.id] then t[r.id] = r end end
+  prof._byId = t
+  return t
+end
+
+-- The recipe a published line makes: our own recipe table; or, where the page's materials or yield differ from ours, a recipe
+-- that answers with the page's numbers and with our table for everything else; or, for a recipe our tables do not have (new in
+-- WoW Forever), one made of what the page gives. nil: the data names a recipe that is neither.
+local function optionFor(prof, m, a, b)
+  if m._option ~= nil then return m._option or nil end
+  local base = recipeById(prof)[m.id]
+  local o
+  if not base and not m.new then o = false
+  elseif base and not (m.mats or m.count) then o = base
+  else
+    o = { id = m.id, published = true }
+    if m.mats then o.reagents = m.mats end
+    if m.count then o.count = m.count end
+    if base then setmetatable(o, { __index = base })
+    else
+      o.name, o.makes, o.source = m.name, m.makes, "published"
+      o.reagents, o.count = m.mats or {}, m.count or 1
+      -- (no colours of ours: it gives points over the stretch it is published for)
+      o.learn, o.yellow, o.green, o.grey = a, b, b, 301
+    end
+  end
+  m._option = o
+  return o or nil
+end
+PR.PublishedOption = optionFor
+
+-- The lines of one way through a published step (its main lines, or an alternative's) that still lie ahead of the skill `at`,
+-- each with the page's own stretch and count: nothing of ours is put in place of the guide's numbers (a step you are part-way
+-- through is shown whole, as the page has it). A way's lines either follow one another (each has its own stretch) or are all
+-- made over the same stretch, in the page's order (`with`). nil: the data names a recipe that is neither ours nor new.
+local function routeSegments(prof, route, at)
+  local out = {}
+  for _, m in ipairs(route.make) do
+    local a, b = m.from or route.from, m.to or route.to
+    if b > at then
+      local o = optionFor(prof, m, a, b)
+      if not o then return nil end
+      -- what the page says the line needs: its whole table's need (a Loom), then its own (a reputation standing)
+      local needs = {}
+      if route.needs then needs[#needs + 1] = route.needs end
+      if m.needs then needs[#needs + 1] = m.needs end
+      out[#out + 1] = { from = a, to = b, option = o, crafts = m.n, count = m.n, name = o.name, published = true,
+        verb = o.target and "enchant" or "craft", makes = o.makes, focus = o.focus, tools = o.tools,
+        needs = #needs > 0 and needs or nil, matOr = m.matOr, about = m.about,
+        with = (#out > 0 and out[#out].from == a and out[#out].to == b) or nil }
+    end
+  end
+  return out
+end
+
+-- One published crafting step, for a character at skill `at`: its lines go on the plan; returns the skill the step ends at
+-- (nil: the data does not fit). The guide is shown as it is: the page's main line is always the step, and every alternative
+-- the page gives stays under it as its "or" (sg.alts), whatever recipes you know.
+function PR:PublishedCraftStep(plan, profName, prof, st, at)
+  local segs = routeSegments(prof, { from = st.from, to = st.to, make = st.make }, at)
+  if not segs or #segs == 0 then return nil end
+  local alts = {}
+  for _, alt in ipairs(st.alts or {}) do
+    local w = { from = alt.from or st.from, to = alt.to or st.to, make = alt.make, needs = alt.needs }
+    if w.to > at then
+      local lines = routeSegments(prof, w, at)
+      if not lines then return nil end
+      if #lines > 0 then alts[#alts + 1] = { from = w.from, to = w.to, lines = lines } end
+    end
+  end
+  if #alts > 0 then segs[1].alts = alts end
+  for _, sg in ipairs(segs) do plan.segments[#plan.segments + 1] = sg end
+  return st.to
+end
+
+local zoneMapByName
+local function zoneMap(name)
+  if not zoneMapByName then
+    zoneMapByName = {}
+    local Z = Panoply.ZoneLevels
+    for map, row in pairs(Z and Z.ROWS or {}) do if type(row) == "table" and row[1] then zoneMapByName[row[1]] = map end end
+  end
+  return zoneMapByName[name]
+end
+-- a published zone as the plan's zone record: our own record of it for one of the nodes (its spots for the arrow), else the
+-- zone by name (and its map when the game has one we know)
+local function zoneRecord(name, nodes, level)
+  for _, n in ipairs(nodes) do
+    for _, z in ipairs(n.zones or {}) do
+      if z.name == name then
+        return { map = z.map, name = z.name, count = z.count, minLevel = z.minLevel, maxLevel = z.maxLevel, route = z.route,
+          dangerous = (z.minLevel and level and z.minLevel > level + 3) or false }
+      end
+    end
+  end
+  return { name = name, map = zoneMap(name), dangerous = false }
+end
+
+-- One published gathering or fishing step, for a character at skill `at`: the page's own stretch, whole; returns the skill
+-- it ends at (nil: the data does not fit).
+function PR:PublishedGatherStep(plan, profName, prof, st, at, level)
+  local lo, hi = st.from, st.to
+  if prof.kind == "fishing" then
+    local zs = {}
+    for _, name in ipairs(st.zones or {}) do
+      local rec
+      for _, z in ipairs(prof.zones or {}) do if z.name == name then rec = z end end
+      zs[#zs + 1] = rec or { name = name, map = zoneMap(name) }
+    end
+    if #zs == 0 then return nil end
+    plan.segments[#plan.segments + 1] = { from = lo, to = hi, name = zs[1].name, zone = zs[1], zones = zs, verb = "fish",
+      option = { name = "Fishing" }, published = true }
+    return hi
+  end
+  -- What to gather: the things the page names for the stretch. The node the arrow walks: of those, the one that needs the
+  -- highest skill you already have (never a rare node: those are a bonus, not a plan).
+  local nodes, node, names = {}, nil, {}
+  for _, y in ipairs(st.yields or {}) do
+    names[#names + 1] = PD.ItemName(y)
+    for _, n in ipairs(prof.nodes or {}) do
+      local hit = false
+      for _, id in ipairs(n.oreIds or {}) do if id == y then hit = true end end
+      if hit and not PR.RARE_NODES[n.name] and not n.name:find("^Ooze Covered") then
+        nodes[#nodes + 1] = n
+        local l = math.max(n.learn or 1, 1)
+        local best = node and math.max(node.learn or 1, 1)
+        if not node or (l <= at and (best > at or l > best)) or (l > at and best > at and l < best) then node = n end
+      end
+    end
+  end
+  if st.mobs and #st.mobs > 0 then
+    node = { name = table.concat(st.mobs, ", "), zones = {} }
+    names = st.mobs
+  end
+  if not node then return nil end
+  local zs = {}
+  for _, name in ipairs(st.zones or {}) do zs[#zs + 1] = zoneRecord(name, nodes, level) end
+  if #zs == 0 then return nil end
+  plan.segments[#plan.segments + 1] = { from = lo, to = hi, option = node, name = table.concat(names, ", "), zones = zs,
+    yields = node.ore, verb = "mine", gather = PR.GATHER_TEXT[profName], published = true }
+  return hi
+end
+
+-- opts: from, to, level, maxKnown (as PR:Plan). Returns the plan, or nil and why in plain words ("No plan yet for ...").
+function PR:PublishedPlan(profName, opts)
+  opts = opts or {}
+  local prof = PD[profName]
+  if not prof or not prof.ranks then return nil, "No data for " .. tostring(profName) .. " yet (coming in a later version)." end
+  local P = self:PublishedData()
+  local pub = P and P.plans[profName]
+  if not pub or type(pub.steps) ~= "table" or pub.kind ~= prof.kind then return nil, PR.NO_PLAN:format(profName) end
+  local ctx = self:Context(profName, opts)
+  ctx.strategy = "cheapest"   -- how the plan's cost is priced (as before); the plan itself is the published one
+  local plan, from, to = self:PlanFrame(profName, prof, opts, ctx, true)
+  plan.published, plan.source, plan.sourceUrl = true, P.source, P.url
+  if to <= from then self:Finish(plan, prof) return plan end
+  local side = PD.PlayerSide and PD.PlayerSide()
+  -- The guide's steps that still lie ahead of your skill, each as the page has it. (No "Use what you have" stretches of other
+  -- recipes in front of them: those were Panoply's own. Your stock still comes off the shopping list.)
+  local at = from
+  -- A stretch the page has a Horde and an Alliance tab for comes as one step per side (`side`), in that order, and each side
+  -- takes its own and passes the other side's by. A stretch saved for the other side only leaves a gap at your skill: that is
+  -- "No plan yet for <profession> on the <your> side." (A character whose side is not known takes the first one listed.)
+  local otherOnly = false
+  local function gap() return nil, otherOnly and PR.NO_PLAN_SIDE:format(profName, side == "A" and "Alliance" or "Horde") or PR.NO_PLAN:format(profName) end
+  for _, st in ipairs(pub.steps) do
+    if at >= to then break end
+    if st.to > at then
+      if st.side and side and st.side ~= side then
+        if st.from <= at then otherOnly = true end
+      else
+        if st.from > at then return gap() end   -- a gap in the data, or a stretch only the other side has
+        if prof.kind == "crafting" then at = self:PublishedCraftStep(plan, profName, prof, st, at)
+        else at = self:PublishedGatherStep(plan, profName, prof, st, at, ctx.level) end
+        if not at then return nil, PR.NO_PLAN:format(profName) end
+        otherOnly = false
+      end
+    end
+  end
+  if at < to then return gap() end
+  plan.to = to
+  self:Finish(plan, prof)
+  -- the guide's smelting steps (Mining: skill from bought ore): beside the plan, as its "or" (plan.smelt for the page, plan.tips for chat)
+  if pub.smelt and plan.tips then
+    plan.smelt = {}
+    for _, sm in ipairs(pub.smelt) do
+      local r = recipeById(prof)[sm.id]
+      if r and sm.to > from and sm.from < to then
+        local what = r.makes and PD.ItemName(r.makes) or r.name
+        plan.smelt[#plan.smelt + 1] = { from = sm.from, to = sm.to, n = sm.n, name = what, makes = r.makes, recipe = r }
+        plan.tips[#plan.tips + 1] = ("Or smelt: %d x %s (skill %d-%d)."):format(sm.n, what, sm.from, sm.to)
+      end
+    end
+  end
+  return plan
 end
 
 -- Zones for a gathering node, from the generated spawn tables (Panoply Suite Quest Data counts when present).
@@ -973,7 +1265,7 @@ function PR:NodeZones(node, level)
 end
 
 -- Trainers near the player, for /panoply prof.
--- Phase L's own-side lookup (Engine/ProfGuide.lua G:FriendlyNearest). For each rank the plan
+-- The own-side lookup (Engine/ProfGuide.lua G:FriendlyNearest). For each rank the plan
 -- trains from a trainer (else the rank you hold), the nearest trainer of your side who teaches THAT rank: this zone, then your
 -- capitals, then anywhere; Apprentice also counts the trainers only WoW Forever has. Never the other side's, never one whose side
 -- is unknown; a neutral one is fine. A trainer teaching several of those ranks is listed once. None of your side known: an entry
@@ -1006,7 +1298,9 @@ function PR:Trainers(profName, training, from)
   for _, i in ipairs(want) do
     local rk = ranks[i]
     local extra = (i == 1 and G.ForeverTrainers) and G:ForeverTrainers(profName) or nil
-    local s, where = G:FriendlyNearest(rk.allNpcs or rk.npcs, pos, extra)
+    local s, where
+    if G.NearestFor then s, where = G:NearestFor("rank", profName, i, rk.allNpcs or rk.npcs, pos, extra)
+    else s, where = G:FriendlyNearest(rk.allNpcs or rk.npcs, pos, extra) end
     if s then
       local key = s.npc or ((s.name or "?") .. ":" .. tostring(s.map))
       local e = byNpc[key]
@@ -1026,7 +1320,8 @@ function PR:Trainers(profName, training, from)
 end
 
 -- Plan for the player's current state ("current" mode) or from scratch.
-function PR:PlanForPlayer(profName, mode, target, opts)
+-- what a plan for this character is asked with: its level, the goal, and (unless "from scratch") its skill and rank cap
+local function playerOpts(self, profName, mode, target, opts)
   local lvl = select(1, C.XP())
   opts = opts or {}
   opts.level = opts.level or lvl
@@ -1039,7 +1334,31 @@ function PR:PlanForPlayer(profName, mode, target, opts)
       if opts.useStock == nil then opts.useStock = true end
     end
   end
-  return self:Plan(profName, opts)
+  return opts
+end
+
+-- The same question put to the planner that works a plan out (PR:Plan). No player is shown its answer any more; Panoply Hub's
+-- planner is a port of it and is tested against these answers (tools/export_hub_professions.lua).
+function PR:WorkedOutPlanForPlayer(profName, mode, target, opts)
+  return self:Plan(profName, playerOpts(self, profName, mode, target, opts))
+end
+
+function PR:PlanForPlayer(profName, mode, target, opts)
+  opts = playerOpts(self, profName, mode, target, opts)
+  -- The plan a player is shown is the published one.
+  local plan, why = self:PublishedPlan(profName, opts)
+  if plan then return plan end
+  -- No published plan (none yet, or not for your side): never the old worked-out plan. The ranks to train and their
+  -- trainers are still yours to see, and the plan says in plain words that it has no steps (plan.noPlan).
+  local prof = PD[profName]
+  if not (prof and prof.ranks) then return nil, why end
+  local ctx = self:Context(profName, opts)
+  ctx.strategy = "cheapest"
+  local empty = self:PlanFrame(profName, prof, opts, ctx, true)
+  empty.published, empty.noPlan = true, why or PR.NO_PLAN:format(profName)
+  empty.to = empty.from
+  self:Finish(empty, prof)
+  return empty
 end
 
 -------------------------------------------------------------------------------
@@ -1052,13 +1371,22 @@ function PR:SegmentText(plan, sg)
   if sg.verb == "mine" then
     local zs = {}
     for _, z in ipairs(sg.zones or {}) do zs[#zs + 1] = z.name .. (z.dangerous and " (high level!)" or "") end
+    -- (a published plan gives the zones and what to gather there, not how many)
+    if not sg.count then return ("%s %s (skill %d-%d) in %s"):format(sg.gather and sg.gather.verb or "Mine", sg.name, sg.from, sg.to, table.concat(zs, ", ")) end
     return ("%s about %d x %s (skill %d-%d) in %s"):format(sg.gather and sg.gather.verb or "Mine", sg.count, sg.name, sg.from, sg.to, table.concat(zs, ", "))
   elseif sg.verb == "fish" then
+    if not sg.count then
+      local zs = {}
+      for _, z in ipairs(sg.zones or {}) do zs[#zs + 1] = z.name end
+      return ("Fish in %s (skill %d-%d)"):format(table.concat(zs, ", "), sg.from, sg.to)
+    end
     return ("Fish about %d times in %s (skill %d-%d)"):format(sg.count, sg.name, sg.from, sg.to)
   end
   local made = sg.makes and PD.ItemName(sg.makes) or sg.name
-  if sg.verb == "enchant" then return ("Make %d x %s (skill %d-%d)"):format(sg.count, sg.name, sg.from, sg.to) end
-  return ("Make %d x %s (skill %d-%d)"):format(sg.count, made, sg.from, sg.to)
+  if sg.verb == "enchant" then made = sg.name end
+  -- (an alternative the guide gives in a sentence can come with no count, or with "around": said as the guide has it)
+  if not sg.count then return ("Make %s (skill %d-%d)"):format(made, sg.from, sg.to) end
+  return ("Make %s%d x %s (skill %d-%d)"):format(sg.about and "about " or "", sg.count, made, sg.from, sg.to)
 end
 
 function PR:TrainingText(t)
@@ -1069,14 +1397,95 @@ function PR:TrainingText(t)
   return ("At %d: learn %s (up to %d)%s, %s%s"):format(t.at, t.rank, t.max, t.minLevel and t.minLevel > 0 and (", needs level " .. t.minLevel) or "", money(t.fee), where)
 end
 
+-- The materials (and tools) of a plan that have no price, named: "Heavy Leather", "A, B and C", "A, B, C and 2 more"
+local function unpricedList(plan)
+  local names = {}
+  for i, u in ipairs(plan.unpriced or {}) do if i <= 3 then names[#names + 1] = u.name end end
+  local more = #(plan.unpriced or {}) - #names
+  if more > 0 then return table.concat(names, ", ") .. (" and %d more"):format(more) end
+  if #names <= 1 then return names[1] or "" end
+  return table.concat(names, ", ", 1, #names - 1) .. " and " .. names[#names]
+end
+-- What has no price yet, for a total that leaves it out: "Heavy Leather has no price yet and is not in the total."
+function PR:UnpricedWords(plan)
+  local names = {}
+  for i, u in ipairs(plan.unpriced or {}) do if i <= 3 then names[#names + 1] = u.name end end
+  local more = #(plan.unpriced or {}) - #names
+  local list = table.concat(names, ", ") .. (more > 0 and (" and %d more"):format(more) or "")
+  local one = #(plan.unpriced or {}) == 1
+  return ("%s %s no price yet and %s not in the total."):format(list, one and "has" or "have", one and "is" or "are")
+end
+-- A plan with no total: something it needs has no price and nothing it counts has one, so its total would be a sum of nothing.
+-- A missing price is never 0, so such a plan shows no number at all (PR:NoTotalWords says why).
+function PR:NoTotal(plan)
+  return (plan and plan.costPartial and (plan.totalCost or 0) <= 0) and true or false
+end
+-- "Heavy Leather has no price yet, so there is no total." / "None of A, B and C has a price yet, so there is no total."
+function PR:NoTotalWords(plan)
+  if #(plan.unpriced or {}) == 1 then return ("%s has no price yet, so there is no total."):format(unpricedList(plan)) end
+  return ("None of %s has a price yet, so there is no total."):format(unpricedList(plan))
+end
+-- Does any material the plan buys have a price? (a cheapest route can only be weighed against priced materials)
+local function anyMaterialPriced(plan)
+  for _, s in pairs(plan.shopping or {}) do
+    if s.price and (s.buy or 0) > 0 and s.how ~= "mine" then return true end
+  end
+  return false
+end
+
+-- (0.9.9.9) What a plan's prices are, in words: whether "cheapest" is sure. nil for a fastest plan. Its states:
+--   all priced:   "Cheapest with your prices (auction prices 2 h old)." / "Cheapest with trainer and vendor prices."
+--   some missing: "Cheapest of what has a price: Heavy Leather has no price yet and is not in the total. This may not be the cheapest
+--                 route: ..." (a price over 7 days old counts as missing, Engine/ProfMarket.lua)
+--   none priced:  "No material to buy has a price yet (A, B and C), so Panoply cannot say which route is cheapest: ..."
+--   old prices:   "Cheapest with your prices (auction prices 26 h old: scan again for today's)." (over 24 h; shown amber)
+-- Returns words, sure (every price known), old (an auction price in use is over 24 h old).
+function PR:CheapestWords(plan)
+  if not plan or plan.strategy == "fastest" or plan.kind ~= "crafting" then return nil end
+  local PM = Panoply.ProfMarket
+  local age = plan.usesAuction and plan.priceAge ~= math.huge and plan.priceAge or nil
+  local old = plan.usesAuction and (age == nil or age > PM.OLD) or false
+  if plan.costPartial and not plan.usesAuction and not anyMaterialPriced(plan) then
+    return ("No material to buy has a price yet (%s), so Panoply cannot say which route is cheapest: scan at the auction house, or set a price with /panoply price."):format(unpricedList(plan)), false, old
+  end
+  if plan.costPartial then
+    local w = "Cheapest of what has a price: " .. self:UnpricedWords(plan) .. " This may not be the cheapest route: scan at the auction house, or set a price with /panoply price."
+    if old then w = w .. (" Auction prices %s: scan again for today's."):format(PM.AgeWords(age)) end
+    return w, false, old
+  end
+  if plan.usesAuction then
+    if old then return ("Cheapest with your prices (auction prices %s: scan again for today's)."):format(PM.AgeWords(age)), true, true end
+    return ("Cheapest with your prices (auction prices %s)."):format(PM.AgeWords(age)), true, false
+  end
+  return "Cheapest with trainer and vendor prices.", true, false
+end
+-- How "Cheapest" is worked out: the hover of the plan menu on the Professions page
+PR.CHEAPEST_HOW = {
+  "Each step's cost = what its materials cost \195\183 the chance a craft gives a point, plus training and recipes. The route with the least gold wins.",
+  "A material's price: your own price (/panoply price), else the cheaper of a trade supplier and the auction house's recent price (the middle of the listings, steadier than the single lowest one). Making it yourself (Medium Leather from Light Leather) is used when that costs less.",
+  "A material with no price is never counted as free: the route weighs it at Panoply's own estimate (or steers around it when there is none), and the page names it as missing.",
+  "Sources: your scans at the auction house, or Panoply Hub's prices for your realm. The age is always shown.",
+}
+
 -- Text lines describing a plan (used by /panoply prof and the self-test).
 function PR:Describe(plan)
   local L = {}
   local function add(s) L[#L + 1] = s end
-  add(("%s %d -> %d (%s)"):format(plan.prof, plan.from, plan.to, plan.strategy == "fastest" and "fastest" or "cheapest"))
+  if plan.noPlan then add(("%s %d"):format(plan.prof, plan.from))
+  elseif plan.published then add(("%s %d -> %d (plan from %s)"):format(plan.prof, plan.from, plan.to, plan.source or "a public guide"))
+  else add(("%s %d -> %d (%s)"):format(plan.prof, plan.from, plan.to, plan.strategy == "fastest" and "fastest" or "cheapest")) end
+  if plan.noPlan then add("  " .. plan.noPlan) end
   for _, t in ipairs(plan.training) do add("  " .. self:TrainingText(t)) end
   for _, sg in ipairs(plan.segments) do
     add("  " .. (sg.useStock and (PR.USE_TITLE .. ": ") or "") .. self:SegmentText(plan, sg) .. (sg.useStock and (" - " .. self:StockMatsText(sg)) or ""))
+    for _, alt in ipairs(sg.alts or {}) do
+      local parts = {}
+      for _, ln in ipairs(alt.lines) do
+        local needs = PR.NeedsText(ln)
+        parts[#parts + 1] = self:SegmentText(plan, ln) .. (needs and (" [" .. needs .. "]") or "")
+      end
+      add(("    %s: %s"):format(PR.OR_WORD, table.concat(parts, ", then ")))
+    end
   end
   if plan.kind == "crafting" then
     add(("  Shopping list (after %s):"):format(self:StockWords()))
@@ -1084,7 +1493,8 @@ function PR:Describe(plan)
     table.sort(ids, function(a, b) return plan.shopping[a].name < plan.shopping[b].name end)
     for _, id in ipairs(ids) do
       local s = plan.shopping[id]
-      add(("    %s: need %d, have %d, get %d (%s each, %s)"):format(s.name, s.need, s.have, s.buy, money(s.price), s.priceSource))
+      add(("    %s: need %d, have %d, get %d (%s)"):format(s.name, s.need, s.have, s.buy,
+        s.price and (("%s each, %s"):format(money(s.price), s.priceSource)) or "no price yet"))
     end
     for _, r in ipairs(plan.recipes) do add(("  Recipe at %d: %s (%s, %s)"):format(r.at, r.name, r.source, money(r.fee))) end
   elseif plan.kind == "gathering" then
@@ -1092,7 +1502,10 @@ function PR:Describe(plan)
     for _, t in ipairs(plan.tips or {}) do add("  Tip: " .. t) end
   end
   for _, t in ipairs(plan.tools) do add("  Tool: " .. t.name .. (t.have and " (you have it)" or "")) end
-  add("  Estimated cost: " .. money(plan.totalCost) .. (", about %d minutes"):format(math.floor((plan.totalSeconds or 0) / 60)))
+  -- a total of nothing priced is not a total: no number then, and why. (A published plan claims no time: totalSeconds is nil.)
+  local noTotal = self:NoTotal(plan)
+  add("  Estimated cost: " .. (noTotal and "no total yet" or money(plan.totalCost)) .. (plan.totalSeconds and (", about %d minutes"):format(math.floor(plan.totalSeconds / 60)) or ""))
+  if plan.costPartial then add("  " .. (noTotal and self:NoTotalWords(plan) or self:UnpricedWords(plan))) end
   -- Trainers of your side only (PR:Trainers); none known: the "ask a city guard" wording
   local G = Panoply.ProfGuide
   local TC = G and G.TRAINER_COPY

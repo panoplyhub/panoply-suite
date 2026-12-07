@@ -59,7 +59,7 @@ Win.WORDS = {
   mapSource = "Stops from %s; the path joins them in straight lines.",
   mapStandIn = "Map art not available here: the loop is drawn to fit, not to scale.",
   flag = "Flag this loop", unflag = "Unflag", flagged = "You flagged this loop",
-  noGuide = "No farm guide for this source.",
+  noGuide = "Nothing to walk for this source.",
   target = "Target", optional = "(optional)", farm = "Farm this",
   farmNote = "Farms until you press Stop farming.",
   goldNote = "Counts your coin and loot and measures your own gold an hour, until you press Stop farming.",
@@ -80,14 +80,18 @@ Win.WORDS = {
   goals = "Your goals", noGoals = "No goals yet. Type a target beside Farm this and it is kept here.",
   goal = "%s · %d in bags now · Target %d", open = "Open", remove = "Remove",
   recent = "Recent farm sessions", noRecent = "No farm sessions kept yet. Pick an item on the left and press Farm this.",
+  sharing = "Sharing", on = "On", off = "Off",
   session = "%s: %d this session · %s · %s",
   pick = "Pick an item to see where it comes from.",
   areas = "%d areas", skinAreas = "%d skinning areas", auctionNote = "auction house",
-  band = "Beasts level %s", loop = "%s loop · %d stops", beastsHere = "%s beasts in this area", spotsHere = "%s known spots in this area",
+  band = "Beasts level %s", loop = "%s loop · %d stops", campLoop = "%s · Classic camp · %d stops", classicCamp = "Classic camp", beastsHere = "%s beasts in this area", spotsHere = "%s known spots in this area",
   buy = "BUY", auction = "Auction house", lastScan = "prices from your last scan",
 }
 Win.WIDE_MIN = 760   -- page width at which the categories are a list of their own; below it they are the dropdown above the items
 Win.ROW_GAP = 4
+Win.LEFT_MIN, Win.LEFT_MAX = 190, 260   -- the category list's width
+Win.RIGHT_MIN = 294  -- the right pane is never made narrower than at the narrowest wide page (760) to widen the category list
+Win.COMPACT_GAP = 2  -- the gap between category rows when the list is drawn compact (a short page)
 
 -------------------------------------------------------------------------------
 -- Pools: every drawn piece is reused (one pool a pane)
@@ -251,6 +255,8 @@ local function paintToggle(b, on)
   b.label:SetTextColor(c[1], c[2], c[3], 1)
 end
 
+Win.MakeToggle, Win.PaintToggle, Win.Ink, Win.Put, Win.Natural, Win.Chip = toggle, paintToggle, ink, put, natural, chip
+
 Win.DEFAULT_CAT = "herbs"
 local function validCat(k) return k and FI.CAT[k] and not FI.CAT[k].hidden and (not FI.CAT[k].forever or C.IsForever()) and true or false end
 -- the category the page opens on: the one last picked (the kit's remembered tab of the page; PanoplySuiteDB.farmWindow.cat, kept and still
@@ -340,7 +346,7 @@ function Win:Create(host)
   q.box = tb
   f.qty = q
   f.farm = Skin.Button(f.act, Win.WORDS.farm, 132, 36, function() Win:FarmThis() end, "Farm this",
-    "Opens the farm guide in the guide window: the arrow walks the loop's stops, and the four numbers count what you collect, until you press Stop farming.")
+    "Starts farming: the arrow walks the loop's stops and the farm bar counts what you collect, until you press Stop farming. Your guide stays where it is.")
   f.farm:SetSelected(true)
   f.note = Skin.Ink(f.act, 10, Skin.colors.inkSoft)
   return f
@@ -421,9 +427,11 @@ end
 -------------------------------------------------------------------------------
 -- Drawing
 -------------------------------------------------------------------------------
--- (wide, but too short for the category list (1180 x 540): the list ran past the page's bottom, over its footnote; the page
+-- (wide, but too short for the category list even drawn compact: the list ran past the page's bottom, over its footnote; the page
 -- then takes the narrow layout, the categories as the dropdown)
 function Win:Wide() return (self.W or 0) >= Win.WIDE_MIN and not self.tooShort end
+-- Best routes (Ranking.lua): the middle and right panes give their room to the ranking (the category dropdown stays on a narrow page)
+function Win:RoutesMode() return self.cat == "routes" and not self.query and FF.Ranking ~= nil end
 
 function Win:Layout()
   local f = self.frame
@@ -431,9 +439,16 @@ function Win:Layout()
   f:SetSize(W, H)
   local paneH = H - 4
   local wide = self:Wide()
-  local LW = wide and math.max(190, math.min(260, math.floor(W * 0.2))) or 0
   local MW = wide and math.max(260, math.min(380, math.floor(W * 0.3))) or math.max(220, math.min(300, math.floor(W * 0.35)))
   local gap = wide and 8 or 0
+  -- the category list: a fifth of the page; wider when a category's name and its tag need it on one line (self.leftWant, measured by
+  -- Win:DrawLeft), as long as the right pane keeps Win.RIGHT_MIN
+  local LW = 0
+  if wide then
+    LW = math.max(Win.LEFT_MIN, math.min(Win.LEFT_MAX, math.floor(W * 0.2)))
+    local room = W - gap - MW - 8 - Win.RIGHT_MIN
+    if self.leftWant and self.leftWant > LW then LW = math.max(LW, math.min(Win.LEFT_MAX, self.leftWant, room)) end
+  end
   local RW = W - LW - gap - MW - 8
   f.left:ClearAllPoints() f.left:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0) f.left:SetSize(math.max(1, LW), paneH)
   f.mid:ClearAllPoints() f.mid:SetPoint("TOPLEFT", f, "TOPLEFT", LW + gap, 0) f.mid:SetSize(MW, paneH)
@@ -455,13 +470,24 @@ function Win:Render(W, H)
   if not f then return end
   if not self.cat then self.cat = savedCat() end
   FI.Build()
-  self.tooShort = nil
+  self.tooShort, self.leftWant, self.compact = nil, nil, nil
   self:Layout()
   self.filters = FI.Filters()
   if self:Wide() then
     self:DrawLeft()
+    -- a category's name and tag that would take two lines: the list a little wider, so every row is one line
+    if (self.leftNeed or 0) > self.LW then
+      self.leftWant = self.leftNeed
+      self:Layout()
+      self:DrawLeft()
+    end
+    -- still taller than the page: the rows drawn compact (less height, less gap); only when even that does not fit, the dropdown
     if (self.leftH or 0) > self.paneH then
-      self.tooShort = true
+      self.compact = true
+      self:DrawLeft()
+    end
+    if (self.leftH or 0) > self.paneH then
+      self.tooShort, self.compact, self.leftWant = true, nil, nil
       releaseAll(self.pools.left)
       self:Layout()
     end
@@ -470,12 +496,15 @@ function Win:Render(W, H)
   self:DrawRight()
 end
 
--- LEFT: the categories (a wide page)
+-- LEFT: the categories (a wide page). Sets self.leftH (the list's height with its note) and self.leftNeed (the width that puts every
+-- category's name and tag on one line). self.compact: rows only as tall as their text needs, with Win.COMPACT_GAP between them.
 function Win:DrawLeft()
   local f, P = self.frame, self.pools.left
   releaseAll(P)
   local w = self.LW
   local y = 0
+  local need = 0
+  local rowGap = self.compact and Win.COMPACT_GAP or Win.ROW_GAP
   local searching = self.query ~= nil
   for _, c in ipairs(FI.Categories()) do
     local on = (not searching) and self.cat == c.key
@@ -512,14 +541,20 @@ function Win:DrawLeft()
       tagW = math.ceil(natural(tagFs, "Forever")) + 12
     end
     local room = w - 36 - 10 - cw - 8
+    need = math.max(need, 36 + lw + (tag and (6 + tagW) or 0) + 10 + cw + 8)
     local twoLines = tag and (lw + 6 + tagW > room)
-    local h = twoLines and 50 or 34
+    local lh0 = TH(label)
+    local one = self.compact and math.max(26, math.ceil(lh0) + 8) or 34
+    -- (two lines: the name, then the tag under it, with room for both at any text size)
+    local h = twoLines and math.max(50, math.ceil(7 + lh0 + 3 + (tagFs and TH(tagFs) or 0) + 4 + 7)) or one
     row:SetSize(w, h)
     row:SetPoint("TOPLEFT", f.left, "TOPLEFT", 0, -y)
     row.bar:ClearAllPoints() row.bar:SetPoint("TOPLEFT", row, "TOPLEFT", 1, -4) row.bar:SetSize(3, h - 8)
     row.icon:ClearAllPoints() row.icon:SetPoint("LEFT", row, "LEFT", 10, 0)
     local lh = TH(label)
-    label:SetWidth(math.min(lw, room))
+    -- (2 px over the measured width where the row has them, like the count: a name set to exactly its measured width can be cut to
+    -- "Reputati...")
+    label:SetWidth(math.min(lw + 2, room))
     if twoLines then
       label:SetPoint("TOPLEFT", row, "TOPLEFT", 36, -7)
       tag:SetPoint("TOPLEFT", row, "TOPLEFT", 36, -7 - lh - 3)
@@ -536,14 +571,16 @@ function Win:DrawLeft()
     count:SetPoint("RIGHT", row, "RIGHT", -10, 0)
     local key = c.key
     row:SetScript("OnClick", function() Win:SelectCat(key) end)
-    y = y + h + Win.ROW_GAP
+    y = y + h + rowGap
   end
   local note = ink(P, f.left, 10, Skin.colors.inkSoft)
   note:SetText(Win.WORDS.counts)
-  local nh = TH(note, w - 4)
+  -- (measured at its own width: a pooled text keeps the width of its last use, and measured at that it read 200 px tall)
   note:SetWidth(w - 4)
+  local nh = TH(note, w - 4)
   note:SetPoint("BOTTOMLEFT", f.left, "BOTTOMLEFT", 2, 2)
   self.leftH = y + nh
+  self.leftNeed = need
 end
 
 -- MIDDLE: (the category dropdown,) search, filters, the list
@@ -583,13 +620,18 @@ function Win:DrawMid()
   local pad = self:Wide() and 10 or 4
   local y = 2
   local dd = f.catDD
+  local routes = self:RoutesMode()
+  for _, o in ipairs({ f.box, f.t1, f.t2, f.list }) do if routes then o:Hide() else o:Show() end end
+  if routes then f.hint:Hide() end
   if self:Wide() then
     dd:Hide()
   else
     dd:ClearAllPoints() dd:SetPoint("TOPLEFT", f.mid, "TOPLEFT", pad, -y)
-    dd:SetWidth(w - 2 * pad) dd:SetHeight(30) dd:Refresh() dd:Show()
+    dd:SetWidth((routes and math.min(300, self.W - 2 * pad)) or (w - 2 * pad)) dd:SetHeight(30) dd:Refresh() dd:Show()
     y = y + 30 + 8
   end
+  self.routesTop = routes and y or nil
+  if routes then return end
   local box = f.box
   box:ClearAllPoints() box:SetPoint("TOPLEFT", f.mid, "TOPLEFT", pad, -y) box:SetSize(w - 2 * pad, 32)
   -- the hint at the box's right ("Enter", "all categories") only on a wide page: on a narrow one the box's own words need the room
@@ -759,7 +801,15 @@ function Win:DrawItemRow(P, c, cw, cy, e, hidden)
   -- a scarce material under Herbs, Ore or Leather says it is a bonus find; under Scarce materials, its profession and tier. The list shows
   -- no line under a row of its own category (the item's levels are in its header on the right)
   local subText = hidden and FI.HiddenWhy(e) or (((e.cat ~= self.cat or self.query) and (e.listNote or e.sub)) or "")
-  local sh = subText ~= "" and put(sub, row, tx, 7 + nh + ch + 1, tw, subText) or 0
+  local sh = 0
+  if subText ~= "" then
+    -- (the lines drawn are the lines counted, and the row is as tall as those lines: Skin.TextHeight's estimate of a wrapped line is
+    -- taller than the font draws, which left an empty band under a two-line note)
+    local lines = Skin.BreakLines(sub, subText, tw)
+    sh = put(sub, row, tx, 7 + nh + ch + 1, tw, lines)
+    local n, lh = Skin.WrapMeasure(sub, tw, lines)
+    if n and lh and lh > 0 then sh = math.min(sh, n * lh) end
+  end
   if subText == "" then sub:Hide() end
   local h = math.max(36, math.ceil(7 + nh + ch + (sh > 0 and (1 + sh) or 0) + 7))
   row:SetSize(cw, h)
@@ -871,6 +921,14 @@ function Win:DrawRight()
   local f, P = self.frame, self.pools.right
   releaseAll(P)
   releaseAll(self.pools.act)
+  local RK = FF.Ranking
+  if self:RoutesMode() then
+    f.detail:Hide() f.act:Hide() f.div2:Hide()
+    RK:Draw(self)
+    return
+  end
+  if RK then RK:Hide(self) end
+  f.detail:Show() f.div2:Show()
   local RW, H = self.RW, self.paneH
   local e = self.key and FI.Get(self.key)
   local gold = not self.query and not e and FI.CAT[self.cat] and FI.CAT[self.cat].noItems
@@ -948,7 +1006,57 @@ function Win:DrawHome(P, c, cw, y)
     local fs = ink(P, c, 11, Skin.colors.ink)
     y = y + put(fs, c, 4, y, cw - 8, dotLines(fs, l, cw - 8)) + 6
   end
+  -- Sharing: "Share the paths I walk while farming", its own switch, OFF by default, with its exact words
+  -- (PathRecord.lua PR.TITLE / PR.TEXT); beside it "Share anonymous farm counts" when that one is shown (History.lua H.SHARE_SHOWN)
+  local PR, H = FF.PathRecord, FF.History
+  if PR then
+    y = y + 8
+    y = self:Heading(P, c, cw, y, Win.WORDS.sharing)
+    y = self:DrawShare(P, c, cw, y, PR.TITLE, PR.TEXT, PR.On(), function() PR.SetOn(not PR.On()) Win:Redraw() end, PR.OFF_NOTE)
+    if H and H.ShareShown() then
+      y = self:DrawShare(P, c, cw, y + 4, H.SHARE_TITLE, H.SHARE_TEXT, H.ShareOn(), function() H.SetShare(not H.ShareOn()) Win:Redraw() end)
+    end
+  end
   return y
+end
+
+-- one sharing switch: the switch, its title, Off / On, its words, and a note under them -> the new y
+function Win:DrawShare(P, c, cw, y, title, text, on, onClick, note)
+  local b = take(P, "shareSwitch", c, function()
+    local x = CreateFrame("Button", nil, c)
+    x.track = x:CreateTexture(nil, "ARTWORK")
+    Skin.Round(x.track, 9, Skin.TEX.RFill)
+    x.track:SetAllPoints(x)
+    x.knob = x:CreateTexture(nil, "OVERLAY")
+    Skin.Round(x.knob, 7, Skin.TEX.RFill)
+    x.knob:SetSize(14, 14)
+    return x
+  end)
+  b:SetSize(36, 20)
+  b:SetPoint("TOPLEFT", c, "TOPLEFT", 4, -(y + 1))
+  local tc = on and hx("#8a6d2f") or hx("#3a4655")
+  b.track:SetVertexColor(tc[1], tc[2], tc[3], 1)
+  local kc = on and hx("#f4e3b5") or hx("#9aa6b2")
+  b.knob:SetVertexColor(kc[1], kc[2], kc[3], 1)
+  b.knob:ClearAllPoints() b.knob:SetPoint("LEFT", b, "LEFT", on and 19 or 3, 0)
+  b:SetScript("OnClick", onClick)
+  b.tip, b.tipBody = title, text
+  Skin.Tooltip(b, title, text)
+  local x = 4 + 36 + 12
+  local w = cw - x - 4
+  -- (size 13: a size-12 text in this colour shares the pool with the headings, whose type face is the heading face)
+  local t = ink(P, c, 13, Skin.colors.heading)
+  local yy = y + put(t, c, x, y, w, title) + 2
+  local st = ink(P, c, 10, Skin.colors.inkSoft)
+  yy = yy + put(st, c, x, yy, w, on and Win.WORDS.on or Win.WORDS.off) + 4
+  local body = ink(P, c, 11, Skin.colors.ink)
+  -- (a long paragraph: its height measured a little narrower, so a line the font draws wider than measured never runs into the note)
+  yy = yy + math.max(put(body, c, x, yy, w, text), TH(body, math.floor(w * 0.8))) + 4
+  if note then
+    local n = ink(P, c, 10, Skin.colors.inkSoft)
+    yy = yy + put(n, c, x, yy, w, note) + 4
+  end
+  return yy + 6
 end
 
 -- the header: icon, name, the item's line, IN BAGS and IN BANK*
@@ -968,9 +1076,23 @@ function Win:DrawHeader(P, c, cw, y, e)
   local qc = Win.QUALITY[e.quality or 1] or Win.QUALITY[1]
   local name = ink(P, c, 16, qc)
   local nh = put(name, c, tx, y + 2, tw, e.name)
+  -- (0.9.9.9 integration: a pane this narrow (the wide page at 820 px with large text) left the name 73 px beside the two boxes, one
+  -- word to a line, four lines. A name that would take more than two lines beside the boxes has the whole width and the boxes
+  -- go on a line of their own under it, in the pane's own order.)
+  local stacked = false
+  if not e.rep and tw > 0 then
+    local oneLine = put(name, c, tx, y + 2, 9999, e.name)
+    if oneLine > 0 and nh > oneLine * 2 + 1 then
+      stacked = true
+      tw = cw - tx - 12
+    end
+    nh = put(name, c, tx, y + 2, tw, e.name)
+  end
   local sub = ink(P, c, 10, Skin.colors.inkSoft)
   local sh = put(sub, c, tx, y + 2 + nh + 2, tw, e.header or "")
   local h = math.max(40, nh + sh + 6)
+  local boxTop = y
+  if stacked then boxTop = y + h + 6 end
   if not e.rep then
     local boxH = 44
     -- A bank never opened gets no IN BANK* box (we have not seen it); a bank
@@ -979,7 +1101,8 @@ function Win:DrawHeader(P, c, cw, y, e)
     if t then boxes[2] = { bank > 0 and bank or Win.WORDS.noneInBank, Win.WORDS.inBank } end
     for i, v in ipairs(boxes) do
       local b = boxFrame(P, "have", c, Skin.colors.card, hx("#2c3847"))
-      b:SetPoint("TOPRIGHT", c, "TOPRIGHT", -4 - (#boxes - i) * (boxW + gap), -y)
+      if stacked then b:SetPoint("TOPLEFT", c, "TOPLEFT", tx + (i - 1) * (boxW + gap), -boxTop)
+      else b:SetPoint("TOPRIGHT", c, "TOPRIGHT", -4 - (#boxes - i) * (boxW + gap), -y) end
       b.panoplyHave = v[2]
       local n = ink(P, b, 14, Skin.colors.ink)
       if n.SetWordWrap then n:SetWordWrap(false) end
@@ -995,7 +1118,7 @@ function Win:DrawHeader(P, c, cw, y, e)
       if i == 2 then Skin.Tooltip(b, "In bank", "As of your last bank visit.") end
     end
     for _, o in ipairs(P.used) do if o.panoplyBoxH then o:SetSize(boxW, boxH) o.panoplyBoxH = nil end end
-    h = math.max(h, boxH)
+    if stacked then h = h + 6 + boxH else h = math.max(h, boxH) end
   end
   return y + h + 10
 end
@@ -1016,7 +1139,8 @@ function Win:Heading(P, c, cw, y, text, note)
   local fs = ink(P, c, 12, Skin.colors.inkTitle)
   if fs.SetWordWrap then fs:SetWordWrap(false) end
   local w = math.ceil(natural(fs, text))
-  fs:SetWidth(w + 2)
+  -- (no note beside it: the heading has the line's whole width; the heading face's small capitals can draw wider than measured)
+  fs:SetWidth((note and note ~= "") and (w + 2) or math.max(w + 2, cw - 8))
   fs:SetPoint("TOPLEFT", c, "TOPLEFT", 4, -y)
   local h = TH(fs)
   if note and note ~= "" then
@@ -1095,6 +1219,8 @@ function Win:SourceTitle(s)
   if s.type == "node" then return ("%s · %s"):format(s.node or "?", s.zone or "?") end
   return s.zone or "?"
 end
+-- a mob camp of our old Classic data (World.lua, the quest data's droppers) shown as it is: no guide's route or spots
+function Win.ClassicCamp(s) return s ~= nil and s.type == "mob" and s.old == true and not s.routeKind end
 function Win:SourceSub(s, e)
   if s.bandRow then
     local z = {}
@@ -1111,6 +1237,8 @@ function Win:SourceSub(s, e)
   elseif s.type == "mob" or s.type == "boss" then
     local u = table.concat(s.units or {}, ", ")
     if s.elite then u = u .. " · elite" end
+    -- a camp of our old Classic data with no guide's route: the row says so where a guide's row names its site
+    if Win.ClassicCamp(s) then return Win.WORDS.classicCamp .. (u ~= "" and (" · " .. u) or "") end
     return u
   end
   return ""
@@ -1162,7 +1290,14 @@ function Win:DrawSource(P, c, cw, y, s, ref, on, e)
   local headW = titleW + (note and (8 + noteW) or 0)
   local below = chipsW > 0 and (rw - tx - chipsW - 8) < math.min(headW, 200)
   local tw = below and (rw - tx - 8) or (rw - tx - chipsW - 8)
-  local th = put(t, row, tx, 6, math.min(tw - (note and (noteW + 8) or 0), titleW + 2), title)
+  local titleBox = math.min(tw - (note and (noteW + 8) or 0), titleW + 2)
+  local th = put(t, row, tx, 6, titleBox, title)
+  -- (0.9.9.9 integration: the row is as tall as the lines the font draws. Skin.TextHeight counts a wrapped line taller than it is and
+  -- sometimes one line too many, which left an empty band of 15 to 30 px between a two-line place name and the line under it)
+  do
+    local n, lh = Skin.WrapMeasure(t, titleBox, title)
+    if n and lh and lh > 0 then th = math.min(th, n * lh) end
+  end
   if noteFs then
     noteFs:SetWidth(noteW)
     noteFs:SetPoint("BOTTOMLEFT", t, "BOTTOMRIGHT", 8, 1)
@@ -1181,6 +1316,8 @@ function Win:DrawSource(P, c, cw, y, s, ref, on, e)
     sub:SetText(subText)
     sub:SetPoint("TOPLEFT", row, "TOPLEFT", tx, -(6 + th + 1))
     sh = TH(sub, tw)
+    local n, lh = Skin.WrapMeasure(sub, tw, subText)
+    if n and lh and lh > 0 then sh = math.min(sh, n * lh) end
   else sub:Hide() end
   local textH = 6 + th + (sh > 0 and (1 + sh) or 0) + 6
   local h
@@ -1234,7 +1371,7 @@ Win.MAP_MIN_H = 150
 function Win:DrawMap(P, parent, w, h, pts, caption, map, opts)
   local m = boxFrame(P, "map", parent, Win.MAP.fill, hx("#4a4330"), "M")
   m:SetSize(w, h)
-  m.panoplyGapOK = true   -- (short fix pass: the pane's width like the source rows, but a picture: its marks sit where the stops are)
+  m.panoplyGapOK = true   -- (the pane's width like the source rows, but a picture: its marks sit where the stops are)
   local capH = 20
   local hh = h - capH
   local aw, ah = w - 2, hh - 1
@@ -1481,7 +1618,7 @@ end
 
 -- the selected loop: the map, then what it is ("Wetlands loop · 6 stops"), the beasts or the node, the count, "Flag this loop" -> new y
 function Win:DrawSelected(P, c, cw, y, s, e)
-  -- (short fix pass: the map is the main part: the pane's width, down to the pane's bottom; the words under it)
+  -- (the map is the main part: the pane's width, down to the pane's bottom; the words under it)
   local mw = cw - 8
   local mh = math.floor((mw - 2) / Win.MAP_ASPECT) + 20
   -- (the pane's last pixels fade while it scrolls: the map of a public route ends above them, so its credit line is not dimmed)
@@ -1595,7 +1732,7 @@ function Win:DrawSelected(P, c, cw, y, s, e)
   if s.routeKind and FF.Public then
     line(13, Skin.colors.ink, ("%s · %s"):format(s.zone or "?", FF.Public.Label(s)))
   else
-    line(13, Skin.colors.ink, Win.WORDS.loop:format(s.zone or "?", stops))
+    line(13, Skin.colors.ink, (Win.ClassicCamp(s) and Win.WORDS.campLoop or Win.WORDS.loop):format(s.zone or "?", stops))
   end
   if s.units and #s.units > 0 then line(10, Skin.colors.ink, table.concat(s.units, ", "))
   elseif s.node then line(10, Skin.colors.ink, s.node) end
@@ -1714,6 +1851,14 @@ function Win:DrawAction(e, gold)
   btn.label:SetText(gold and Win.WORDS.goldStart or Win.WORDS.farm)
   local bw = Skin.FitButton(btn, 110, 220)
   btn:SetHeight(36)
+  -- (0.9.9.9 integration: on the Wide page at 820 px the detail pane is 297 px; the target box and Farm this then ran to the pane's
+  -- very edge, touching the window's corner bracket. The number box gives up the few pixels it takes to leave the pane's edge clear.)
+  local boxW = 46
+  if not gold then
+    local over = (qw + 10 + bw) - (RW - 10)
+    if over > 0 then boxW = math.max(34, 46 - over) qw = qw - (46 - boxW) q:SetSize(qw, 38) end
+  end
+  q.box:SetSize(boxW, 26)
   if can then btn:SetEnabledLook(true) btn:SetSelected(true) else btn:SetEnabledLook(false) end
   -- the target starts blank on every item: it is a note, never a cap
   if e and self.lastKey ~= e.key then
@@ -1721,7 +1866,7 @@ function Win:DrawAction(e, gold)
     q.box:SetText("")
   end
   local text = writ and Win.WORDS.writNote or (gold and Win.WORDS.goldNote) or Win.WORDS.farmNote
-  -- small pass: the "*" footnote only under a header that shows IN BANK* (a bank seen at least once: Win:DrawHeader)
+  -- the "*" footnote only under a header that shows IN BANK* (a bank seen at least once: Win:DrawHeader)
   if not gold and e and not e.rep and select(2, FI.Bank(e)) then text = text .. " " .. Win.WORDS.bankFoot end
   if gold then q:Hide() else q:Show() end
   local noteX = (gold and 0 or (qw + 10)) + bw + 14
@@ -1752,8 +1897,10 @@ function Win:DrawAction(e, gold)
   return h
 end
 
--- Farm this: the farm guide for the selected source (Items.lua FI.FarmThis), then the menu closes so the guide window shows
+-- Farm this: the farm guide for the selected source (Items.lua FI.FarmThis), then the menu closes so the guide window shows. Best routes
+-- has no Farm this (its rows have no action of their own): nothing starts there.
 function Win:FarmThis()
+  if self:RoutesMode() then return nil end
   local e = self.key and FI.Get(self.key)
   local gold = not self.query and not e and FI.CAT[self.cat] and FI.CAT[self.cat].noItems
   if gold then

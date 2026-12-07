@@ -19,9 +19,9 @@ local Pub = {}
 FF.Public = Pub
 
 Pub.WORDS = { route = "Route from %s", area = "Spots from %s", spawns = "Spawn map",
-  walk = "Spots from %s, our order", walkSource = "Beast places from a public guide by %s. The order and the path are ours, walked on our walking maps.",
+  walk = "Spots from %s, our order", walkArea = "Area from %s, our Classic stops", walkAreaWide = "Near an area from %s, our Classic stops", walkSource = "Beast places from a public guide by %s. The order and the path are ours, walked on our walking maps.",
   walkGrow = "Places from a public guide by %s. The order and the path are ours, walked on our walking maps.",
-  walkOther = "Classic spots from %s, our order", walkOwn = "Classic places, our order",
+  walkOther = "Classic area from %s, our Classic stops", walkOtherSpots = "Classic spots from %s, our order", walkOwn = "Classic places, our order",
   walkOwnSource = "Our own Classic places; no guide for this zone yet. The order and the path are ours, walked on our walking maps.",
   walkCircle = "Place marked by a public guide by %s. The order and the path are ours, through our Classic spawn places there.",
   walkWide = "Place marked by a public guide by %s. The order and the path are ours, through our Classic beast places there and near it.",
@@ -225,7 +225,13 @@ function Pub.Label(s)
   if not s then return nil end
   local W = Pub.WORDS
   if s.routeKind == "route" and s.walk then
-    return s.ownPlaces and W.walkOwn or ((s.otherGame and s.game == "classic") and W.walkOther or W.walk):format(s.site or "?")
+    if s.ownPlaces then return W.walkOwn end
+    -- (a walk in a guide's circle: the area is the guide's, the stops in it are our Classic places; elsewhere the stops are the guide's)
+    local word
+    if s.otherGame and s.game == "classic" then word = s.circle and W.walkOther or W.walkOtherSpots
+    elseif s.circle then word = s.wide and W.walkAreaWide or W.walkArea
+    else word = W.walk end
+    return word:format(s.site or "?")
   end
   if s.routeKind == "route" then
     return ((s.otherGame and (s.game == "classic" and W.classicRoute or W.otherRoute)) or W.route):format(s.site or "?")
@@ -278,6 +284,12 @@ function Pub.EliteLine(s)
   if s.town and mine and s.town[2] ~= mine then out[#out + 1] = W.town:format(s.town[1], s.town[2]) end
   if #L > 0 then out[#out + 1] = (#L == 1 and W.roam1 or W.roam):format(table.concat(L, "; ")) end
   return #out > 0 and table.concat(out, " ") or nil
+end
+-- the elites whose patrol crosses one of our old Classic mob camps, by the camp row's key ("pdcamp:<area>:<name>:<itemID>") -> roam or nil
+function Pub.CampRoam(key)
+  local D = Pub.Data()
+  local x = key and D and type(D.campRoam) == "table" and D.campRoam[key] or nil
+  return x and x.roam or nil
 end
 -- the elites along one of our own skinning loops, by its route id -> { elite, roam } or nil
 function Pub.OwnElite(rid)

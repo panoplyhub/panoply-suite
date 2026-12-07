@@ -1387,8 +1387,10 @@ function H:DrawMail(p, cv, e, y0, w)
         cv:Word(rx, -y - 1, 11, col, dw, 80)
         rx = rx - SP.s
       end
+      local chipH = 0
       if (l.cod or 0) > 0 then
         local chip, cw = cv:Chip(0, 0, "state.bad", "COD " .. H.Coins(l.cod, true))
+        chipH = chip.GetHeight and chip:GetHeight() or 0
         rx = rx - cw
         chip:ClearAllPoints(); chip:SetPoint("TOPLEFT", cv.frame, "TOPLEFT", rx, -y)
         rx = rx - SP.s
@@ -1400,8 +1402,11 @@ function H:DrawMail(p, cv, e, y0, w)
         rx = rx - SP.s
       end
       local h1 = cv:Text(x, -y, rx - x, 12, "text.primary", l.from or "?", { name = true })
-      local h2 = cv:Text(x, -y - h1, ix + iw - x, 11, "text.muted", l.subject or "")
-      y = y + max(20, h1 + h2)
+      -- (0.9.9.9 integration: the subject runs the full width under the sender, so it starts below the COD chip as well as the
+      -- sender's own lines: on a wide page the sender is one short line and the taller chip would otherwise lie over the subject)
+      local top = max(h1, chipH)
+      local h2 = cv:Text(x, -y - top, ix + iw - x, 11, "text.muted", l.subject or "")
+      y = y + max(20, top + h2)
       -- the letter's own area: its words, and for a letter with an item the tooltip of the item its picture shows
       local hot = cv:Hot(ix - 2, -rowY, iw + 4, y - rowY, nil, l.subject or "Letter", ("From %s."):format(l.from or "?"))
       hot.letter = l

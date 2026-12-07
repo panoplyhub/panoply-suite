@@ -401,6 +401,14 @@ V.HIST = {
   unsold = { title = "Didn't sell", amount = "LISTED AT", who = "OUTCOME" },
 }
 V.HIST_ORDER = { "bought", "sold", "unsold" }
+-- 0.9.9.9 History rows. A plain bag (one of the game's own pictures) stands for an item that cannot be shown: never the question mark.
+V.NEUTRAL_ICON = "Interface\\Icons\\INV_Misc_Bag_08"
+V.WHO_MAX, V.ITEM_MIN = 170, 180
+V.histWait = {}                      -- item ids whose picture or name a History row is waiting for
+function V.UnmatchedText(name, why)
+  return (("%s\nThis item could not be matched. The game's mail gave only its name, and %s. No item details are shown, because none are known.")
+    :format(name or "Item", why == "several" and "more than one item has that name" or "no item of that name is known yet"))
+end
 function V:HistoryData()
   local realm = self:RealmKey()
   local st = self.state
@@ -410,7 +418,10 @@ function V:HistoryData()
   local any = T.bought.n + T.sold.n + T.unsold.n + (T.listed or 0)
   local all = R.Totals(realm, nil, nil)
   local ever = all.bought.n + all.sold.n + all.unsold.n + (all.listed or 0)
-  return { realm = realm, since = since, totals = T, any = any > 0, ever = ever > 0, rows = R.History(st.histKind, realm, st.char, since) }
+  local rows = R.History(st.histKind, realm, st.char, since)
+  -- 0.9.9.9: what each row is (its item, its plain name, its real stack), made once per drawing; see Record.lua R.Display
+  for _, r in ipairs(rows) do r.d = R.Display(st.histKind, r, realm) end
+  return { realm = realm, since = since, totals = T, any = any > 0, ever = ever > 0, rows = rows }
 end
 
 -------------------------------------------------------------------------------
@@ -752,6 +763,8 @@ function View:BuildHistory()
     t:SetScript("OnClick", function() V.state.histKind = kind V:Top() V:RefreshAll() end)
     g.cells[kind] = t
   end
+  g.meas = Skin.Ink(g, 12, Kit.Color("text.primary"))     -- (measures a name; never shown)
+  g.meas:Hide()
   g.hdr = {}
   for i = 1, 6 do
     local fs = Skin.Label(g, 10, Kit.Color("text.muted"))
@@ -895,8 +908,14 @@ function View:DrawStrip(W, band)
   -- Which auction house is yours (Panoply Hub finds it from your scans), or what to do so it can
   local line, found, short = P.HubHouseLine()
   local token = found and "text.primary" or "text.muted"
-  local tw, hh = word(s, s.house, pad, y2, 11, token, line, inner)
-  if s.house.panoplyCut then tw, hh = word(s, s.house, pad, y2, 11, token, short, inner) end   -- cut off: the short words
+  -- a line that wraps, never one that is cut with "..." (0.9.9.9 small, item 5: at the narrow strip the long sentence was cut after
+  -- "can find your ho"): the long words when they fit on one line with 15% to spare (the measure runs under the game's own fonts:
+  -- it said the long sentence fit where the picture showed it cut), else the short words; either wraps if the fonts are wider still
+  s.house.panoplyCut = nil
+  if s.house.SetWordWrap then s.house:SetWordWrap(false) end
+  s.house:SetWidth(max(10, inner))
+  s.house:SetText(line)
+  local hh = para(s, s.house, pad, y2, 11, token, (TW(s.house) > 0.85 * inner) and short or line, inner)
   y2 = y2 - hh - SP.xs
   -- the one View only line
   local nh = para(s, s.note, pad, y2, 11, "text.muted", V.WORDS.viewOnly, inner)
@@ -1555,9 +1574,32 @@ function View:DrawHistory(x0, y0, W, H, band)
   for _, c in ipairs(cols) do if c then list[#list + 1] = c end end
   cols = list
   local gap = SP.m
+  -- 0.9.9.9: the buyer's / seller's column is as wide as the longest name in it (up to 170 px), while the item's column keeps 180 px;
+  -- a name that still does not fit is in the row's hover in full
+  local whoCol
+  for _, c in ipairs(cols) do if c[1] == HD.who and c[2] then whoCol = c end end
+  local wantWho = 0
+  if whoCol and g.meas then
+    g.whoW = g.whoW or {}
+    for _, r in ipairs(rows) do
+      local nm = kind == "unsold" and "" or (r.who or "")
+      if nm ~= "" then
+        local w = g.whoW[nm]
+        if not w then g.meas:SetText(nm) w = ceil(Skin.TextWidth(g.meas)) + 6 g.whoW[nm] = w end
+        if w > wantWho then wantWho = w end
+      end
+    end
+    whoCol[2] = max(whoCol[2], min(wantWho, V.WHO_MAX))
+  end
   local fixed = 0
   for _, c in ipairs(cols) do fixed = fixed + (c[2] or 0) end
   local itemW = W - 14 - fixed - (#cols - 1) * gap - 4
+  if whoCol and itemW < V.ITEM_MIN and whoCol[2] > 96 then
+    local give = min(V.ITEM_MIN - itemW, whoCol[2] - 96)
+    whoCol[2] = whoCol[2] - give
+    itemW = itemW + give
+  end
+  g.whoRoom = whoCol and whoCol[2] or nil
   local colX, colW, x = {}, {}, 4
   for i, c in ipairs(cols) do colW[i] = c[2] or itemW colX[i] = x x = x + colW[i] + gap end
   for i, fs in ipairs(g.hdr) do
@@ -1593,19 +1635,34 @@ function View:DrawHistory(x0, y0, W, H, band)
   end
   local howWord = { e = "Expired", c = "Cancelled" }
   g.list:Set(rows, function(r, e)
-    local id = e.id ~= 0 and e.id or nil
+    local dd = e.d or R.Display(kind, e, V:RealmKey())
+    local id = dd.id
     local info = id and V.ItemInfo(id)
-    local nm = (info and not info.pending and info.name) or e.name or (id and ("Item " .. id)) or "Item"
-    r.link, r.nameText = id and V.LinkOf(id) or nil, nm
-    r.slot:Set(info and info.icon, info and info.quality, id)
+    local known = info and not info.pending
+    local nm = (known and info.name) or dd.name or (id and ("Item " .. id)) or "Item"
+    r.link, r.nameText, r.tipText, r.tipExtra = id and V.LinkOf(id) or nil, nm, nil, nil
+    if id then
+      -- the item's own picture at once (by id); until the game has sent the item, a plain bag, never the question mark
+      r.slot:Set(known and info.icon or nil, known and info.quality or nil, id)
+      Panoply.Icons:Apply(r.slot.icon, id, known and info.icon or nil, V.NEUTRAL_ICON)
+      if not known then V.histWait[id] = true end
+    else
+      r.slot:Set(V.NEUTRAL_ICON)
+      r.tipText = V.UnmatchedText(nm, dd.match)
+    end
     Panel.Put(r.name, nm)
-    setColor(r.name, (info and info.quality and info.quality >= 1) and C.QualityColor(info.quality) or Skin.colors.text)
+    setColor(r.name, (known and info.quality and info.quality >= 1) and C.QualityColor(info.quality) or Skin.colors.text)
+    local who = kind ~= "unsold" and e.who or nil
+    if who and who ~= "" and g.whoRoom and g.meas then
+      g.meas:SetText(who)
+      if ceil(Skin.TextWidth(g.meas)) + 6 > g.whoRoom then r.tipExtra = (kind == "sold" and "Buyer: " or "Seller: ") .. who end
+    end
     for i = 1, 6 do
       local cell, col = r.cells[i], r.cells[i].panoplyCol
       if col then
         local text, color = "", "text"
         if col == "DATE" then text, color = V.DateText(e.t), "inkSoft"
-        elseif col == "STACK" then text = tostring(e.stack)
+        elseif col == "STACK" then text = tostring(dd.stack)
         elseif col == HD.amount then
           if kind == "sold" then text, color = e.got > 0 and money(e.got) or "waiting for mail", e.got > 0 and "done" or "inkSoft"
           elseif kind == "bought" then text, color = e.paid > 0 and money(e.paid) or "?", e.paid > 0 and "text" or "inkSoft"
@@ -1632,6 +1689,7 @@ function V.Tip(row)
   if GT and row.tipText then
     GT:SetOwner(row, "ANCHOR_RIGHT")
     GT:SetText(row.tipText, 0.9, 0.9, 0.88, 1, true)
+    if row.tipExtra and GT.AddLine then GT:AddLine(row.tipExtra, 0.9, 0.9, 0.88, true) end
     GT:Show()
     return
   end
@@ -1639,6 +1697,7 @@ function V.Tip(row)
   GT:SetOwner(row, "ANCHOR_RIGHT")
   local ok = GT.SetHyperlink and pcall(GT.SetHyperlink, GT, row.link)
   if not ok then GT:SetText(row.nameText or "", 0.95, 0.84, 0.55, 1, true) end
+  if row.tipExtra and GT.AddLine then GT:AddLine(row.tipExtra, 0.9, 0.9, 0.88, true) end
   GT:Show()
 end
 
@@ -1841,6 +1900,22 @@ function V.FeedArrived()
   if #rows > 0 and G and G.AddCandidates then G:AddCandidates("auction", rows) end
   return #rows
 end
+-- 0.9.9.9: an item a History row waited for is here: the list is drawn again (its name and colour; its picture is painted by the shared
+-- helper), once for a burst of answers
+function V.HistArrived(id, ok)
+  id = tonumber(id)
+  if not (id and V.histWait[id]) then return end
+  V.histWait[id] = nil
+  if ok == false or V.histSoon then return end
+  V.histSoon = true
+  C.After(0.3, function()
+    V.histSoon = false
+    V.infoCache = V.infoCache or {}
+    if V:Visible() and V.state.tab == "history" then V:RefreshAll() end
+  end)
+end
+Panoply:On("GET_ITEM_INFO_RECEIVED", function(_, id, success) V.HistArrived(id, success) end)
+Panoply:On("ITEM_DATA_LOAD_RESULT", function(_, id, success) V.HistArrived(id, success) end)
 Panoply:On("GET_ITEM_INFO_RECEIVED", function(_, id, success)
   -- the engine's auction source left out items the game had not named: an answer for one of them is collected, and they are added
   -- together (at most every 2 s). An answer for anything else, or a "no such item", changes nothing.

@@ -29,7 +29,6 @@ local CMDS = {
   { key = "prof", page = false, chat = "/panoply prof <profession> [scratch] [target] - print a profession plan" },
   { key = "proftrack", page = false, chat = "/panoply prof track <profession> - the profession your guide follows" },
   { key = "profmode", page = false, chat = "/panoply prof mode interleave | only | off - mix profession steps with levelling, professions only, or tracker only" },
-  { key = "profhow", page = false, chat = "/panoply prof fastest | cheapest - how the plan picks recipes" },
   { key = "profnow", page = false, chat = "/panoply prof now | later - show the profession step now, or hide it for 15 minutes" },
   { key = "proftracker", page = false, chat = "/panoply prof tracker - show or hide the profession tracker" },
   { key = "price", page = false, chat = "/panoply price \"Item Name\" <copper> - set your own Auction House price" },
@@ -247,8 +246,8 @@ function Panoply:Slash(msg)
       if not G.MODE_LABELS[m] then Panoply:Print("Profession mode: " .. G:Mode() .. ". Use interleave, only or off.") return end
       Panoply:SetOption("profGuide", m); Panoply:Print("Profession steps: " .. G.MODE_LABELS[m]) return
     elseif sub == "fastest" or sub == "cheapest" then
-      if Panoply.ProfPlans then Panoply.ProfPlans:SetAllStrategy(sub) else Panoply:SetOption("profStrategy", sub) end
-      Panoply:Print("Profession plans now pick the " .. sub .. " recipes.") return
+      -- (there is one plan for a profession now: the published one)
+      Panoply:Print("Each profession has one plan now, from a published guide. Type /panoply prof to see it.") return
     elseif sub == "track" then
       local n = profName(table.concat(args, " ", 3))
       if not n then Panoply:Print("Usage: /panoply prof track Blacksmithing") return end

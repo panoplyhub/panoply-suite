@@ -13,16 +13,15 @@ Panoply.ProfPlans = PP
 PP.STRATEGIES = { cheapest = true, fastest = true }
 PP.FROMS = { current = true, scratch = true }
 -- the choices of a profession's plan dropdown, in order
+-- There is one plan for a profession (the published one: Engine/Professions.lua PR:PublishedPlan), so the choice is only where
+-- it starts. The old values a saved choice or a plan sent from the companion app may still carry ("cheapest", "fastest",
+-- "cheapest-scratch", "fastest-scratch") are still taken: OLD_CHOICES says where each starts.
 PP.CHOICES = {
-  { value = "cheapest", strategy = "cheapest", from = "current", text = "Cheapest",
-    tip = "From your skill, the fewest gold: make bolts and bars yourself and gather what you can." },
-  { value = "fastest", strategy = "fastest", from = "current", text = "Fastest",
-    tip = "From your skill, the fewest crafts and trips: buy more at the Auction House." },
-  { value = "cheapest-scratch", strategy = "cheapest", from = "scratch", text = "Cheapest, from scratch",
-    tip = "The whole cheapest plan from skill 1, to see what all of it costs." },
-  { value = "fastest-scratch", strategy = "fastest", from = "scratch", text = "Fastest, from scratch",
-    tip = "The whole fastest plan from skill 1, to see what all of it costs." },
+  { value = "current", from = "current", text = "From your skill", tip = "The steps from the skill you have now." },
+  { value = "scratch", from = "scratch", text = "From skill 1", tip = "The whole plan from skill 1, to see what all of it costs." },
 }
+PP.OLD_CHOICES = { cheapest = { "cheapest", "current" }, fastest = { "fastest", "current" },
+  ["cheapest-scratch"] = { "cheapest", "scratch" }, ["fastest-scratch"] = { "fastest", "scratch" } }
 
 -- the old global choice: where a profession's own plan starts
 function PP:GlobalStrategy()
@@ -76,7 +75,7 @@ end
 -- the dropdown's value for a profession
 function PP:Choice(name)
   local e = self:Get(name)
-  for _, c in ipairs(PP.CHOICES) do if c.strategy == e.strategy and c.from == e.from then return c.value end end
+  for _, c in ipairs(PP.CHOICES) do if c.from == e.from then return c.value end end
   return PP.CHOICES[1].value
 end
 
@@ -92,11 +91,20 @@ function PP:SetChoice(name, value)
   for _, c in ipairs(PP.CHOICES) do
     if c.value == value then
       local e = self:Get(name)
-      if e.strategy == c.strategy and e.from == c.from then return false end
-      e.strategy, e.from = c.strategy, c.from
+      if e.from == c.from then return false end
+      e.from = c.from
       changed()
       return true
     end
+  end
+  -- an old value: its start, and its strategy kept as it was saved (nothing reads it for the plan any more)
+  local old = PP.OLD_CHOICES[value or ""]
+  if old then
+    local e = self:Get(name)
+    if e.strategy == old[1] and e.from == old[2] then return false end
+    e.strategy, e.from = old[1], old[2]
+    changed()
+    return true
   end
   return false
 end

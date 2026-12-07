@@ -746,8 +746,10 @@ end
 
 -- A profession plan: the profession must be one Panoply Suite plans, and the choice one of the Professions page's own.
 -- Returns true, { name, value, goal }; or false, why, kind.
+-- (each profession has one plan now, the published one: the page's choice is only where it starts. A sent plan still carries a
+-- strategy, "cheapest" or "fastest"; it is read and checked as before, and nothing follows it.)
 function Plans.ChoiceValue(strategy, from)
-  return from == "scratch" and (strategy .. "-scratch") or strategy
+  return from
 end
 function Plans:JudgeProfession(rec)
   local PP, PD, plan = Panoply.ProfPlans, Panoply.ProfData, rec.plan
@@ -1147,8 +1149,9 @@ local function tookLine(rec)
     return Panoply.FarmFinder.PlanFarm.TookLine(rec)
   elseif rec.type == "profession" then
     local p = rec.plan
-    return ("Profession plan taken on: %s. %s is set to %s, %s, on the Professions page. Its goal, %d, is kept with it."):format(rec.title,
-      tostring(p.profession), Plans.STRATEGIES[p.strategy] or "", Plans.FROMS[p.from] or "", p.goal or 0)
+    -- (the plan's "cheapest" or "fastest" is not said: each profession has one plan now, the published one)
+    return ("Profession plan taken on: %s. %s is set to %s on the Professions page. Its goal, %d, is kept with it."):format(rec.title,
+      tostring(p.profession), Plans.FROMS[p.from] or "", p.goal or 0)
   elseif rec.plan and rec.plan.myGuide then
     local MG = Panoply.MyGuides
     local g = MG and rec.mineId and MG:Get(rec.mineId)
@@ -1408,7 +1411,7 @@ function Plans:RecView(rec)
   v.line = ("%s for %s. %s%s. Received %s."):format(v.type, v.who, kind, v.keep, v.received)
   -- what the plan asks for, in our own words
   if rec.type == "profession" and plan.profession and plan.strategy and plan.from and plan.goal then
-    v.detail = ("%s: %s, %s, goal %d."):format(plan.profession, Plans.STRATEGIES[plan.strategy] or "", Plans.FROMS[plan.from] or "", plan.goal)
+    v.detail = ("%s: %s, goal %d."):format(plan.profession, Plans.FROMS[plan.from] or "", plan.goal)
   elseif guide then
     local GP = Panoply.GuidePicker
     local name = GP and GP.Title and GP:Title(guide)

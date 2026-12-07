@@ -17,14 +17,14 @@
 -- first ticked one. A quest is abandoned (Compat.AbandonQuest). An item is asked about first; the click on Destroy destroys that one
 -- item (Compat.DeleteSlot). The log and the bags are read again inside every click, and an entry that changed since the list was
 -- drawn is left alone. Nothing happens in combat.
--- Asking by itself (the setting cleanupPopups, on unless turned off): while the list has entries the guide asks about them itself, one
--- at a time, in one of the game's own boxes: "Are you sure you want to drop <quest>?" / "Are you sure you want to destroy <item>?",
--- Yes / No (UI/GuideCleanup.lua shows the box). The click on Yes is the real click that cleans that ONE entry, after the log and the
--- bags are read again. No keeps the entry and is remembered with the character (NEW key cleanupDeclined), so it is never asked about
--- again; it stays in the list, unticked. Never in combat, never on a loading screen, never while another of the game's boxes is up.
+-- The player decides when to clean up: nothing here asks, offers, opens a box, abandons or destroys by itself. No event, timer,
+-- loading screen, guide step or saved value starts a clean-up; only the player's own click on Clean Up (and, for an item, on Destroy)
+-- does. The events below only mark the list to be read again for drawing. The old saved setting cleanupPopups (the guide asking by
+-- itself) is not read any more. An entry the player answered No about in an earlier version (the character's saved cleanupDeclined)
+-- starts unticked, so it is never taken by a Clean Up click unless the player ticks it.
 local ADDON, Panoply = ...
 local C = Panoply.Compat
-local GC = { entries = {}, unticked = {}, ticked = {}, cleaned = {}, skipped = {}, dirty = true, loading = true }
+local GC = { entries = {}, unticked = {}, ticked = {}, cleaned = {}, dirty = true }
 Panoply.GuideCleanup = GC
 
 GC.MIN_GAP = 0.5      -- seconds between two readings of the log and the bags (the game sends many changes in a row)
@@ -47,12 +47,6 @@ GC.NOTE_QUEST_FAILED = "The game did not let Panoply Suite abandon %s. Abandon i
 GC.NOTE_ITEM_FAILED = "The game did not let Panoply Suite destroy %s. Delete it by hand."
 GC.SAID_QUEST = "Abandoned %s."
 GC.SAID_ITEM = "Destroyed %s."
--- the questions the guide asks by itself
-GC.ASK_GAP = 1.0      -- seconds from one question's answer to the next question
-GC.ASK_QUEST = "Are you sure you want to drop %s?"
-GC.ASK_ITEM = "Are you sure you want to destroy %s?"
-GC.YES, GC.NO = "Yes", "No"
-GC.POPUP = "PANOPLYSUITE_CLEANUP"
 
 -- what this file asks of the guide engine; a release without one of them is not read (nothing is listed then)
 GC.ENGINE_NEEDS = { "GetGuide", "GetStepIndex", "GetLiveStep", "GetStepView", "IsQuestSkipped", "KeptItems", "CarriedQuests", "GetBehind",
@@ -357,7 +351,8 @@ end
 local function questKey(id) return "q:" .. id end
 local function itemKey(it) return ("i:%d:%d:%d"):format(it.itemID, it.bag, it.slot) end
 
--- The entries the player answered No about, kept with the character: a quest by its id, an item by its id.
+-- The entries the player answered No about in an earlier version, kept with the character: a quest by its id, an item by its id.
+-- Read only, so that they start unticked; nothing writes them any more.
 local function declinedKey(e) return e.kind == "quest" and ("q:" .. tostring(e.questID)) or ("i:" .. tostring(e.itemID)) end
 function GC:Declined(e)
   local d = Panoply.cdb and Panoply.cdb.cleanupDeclined
@@ -577,13 +572,6 @@ function GC:Build()
     for _, e in ipairs(entries) do if e.key == p.key and e.count == p.count then still = true end end
     if not still then self.pending = nil end
   end
-  local a = self.asking
-  if a then
-    local still
-    for _, e in ipairs(entries) do if e.key == a.key and e.count == a.count then still = true end end
-    -- what the question was about is no longer listed: the question goes, and the next entry is looked at a moment later
-    if not still then self:StopAsking() self:AskLater() end
-  end
   local sig = signature(entries)
   self.changed = sig ~= self.sig
   self.sig = sig
@@ -607,6 +595,7 @@ function GC:Summary()
 end
 
 -- Something the list is made from changed: it is read again a moment later (once), and the guide window is told when it differs.
+-- This only redraws the list; it never asks, abandons or destroys anything.
 function GC:Touch()
   self.dirty = true
   if self.queued then return end
@@ -620,7 +609,6 @@ function GC:Touch()
       GC:Build()
       if GC.changed then Panoply:Fire("CLEANUP_CHANGED") end
     end
-    GC:AskNext()
   end)
 end
 
@@ -713,138 +701,6 @@ end
 
 
 -------------------------------------------------------------------------------
--- Asking by itself: one of the game's own boxes, one entry at a time
--------------------------------------------------------------------------------
--- Is one of the game's own boxes on screen (a question of the game's, or of another part of the add-on)?
-local function gameBoxUp()
-  local any = _G.StaticPopup_IsAnyDialogShown
-  if type(any) == "function" then
-    local ok, up = pcall(any)
-    if ok then return up and true or false end
-    Panoply:Debug("clean-up", "StaticPopup_IsAnyDialogShown", up)
-  end
-  for i = 1, tonumber(_G.STATICPOPUP_NUMDIALOGS) or 4 do
-    local f = _G["StaticPopup" .. i]
-    if type(f) == "table" and type(f.IsShown) == "function" and f:IsShown() then return true end
-  end
-  return false
-end
-
--- May the guide ask now? true, or nil and why.
-function GC:CanAsk()
-  if not Panoply.db or Panoply.db.cleanupPopups == false then return nil, "off" end
-  if type(_G.StaticPopupDialogs) ~= "table" or type(_G.StaticPopup_Show) ~= "function" then return nil, "no box" end
-  if self.asking then return nil, "asking" end
-  if self.loading then return nil, "loading" end
-  if C.InCombat() then return nil, "combat" end
-  local UI = Panoply.UI
-  if not (UI and UI.frame and UI.frame:IsShown()) or UI.mode == "ask" then return nil, "no guide window" end
-  if ((C.GetTime() or 0) - (self.lastAsk or -100)) < self.ASK_GAP then return nil, "gap" end
-  if gameBoxUp() then return nil, "box" end
-  return true
-end
-
--- The entry the guide would ask about next: the first ticked one the player has not answered No about and that was not already
--- asked about with no answer since login. An item is asked about only once its quest has left the log (the quest is asked about first,
--- and a quest that is kept keeps its items).
-function GC:AskCandidate()
-  local inLog = {}
-  for _, e in ipairs(self.entries) do if e.kind == "quest" then inLog[e.questID] = true end end
-  for _, e in ipairs(self.entries) do
-    if self:Checked(e) and not self:Declined(e) and not self.skipped[e.key] and not (e.kind == "item" and inLog[e.questID]) then return e end
-  end
-  return nil
-end
-
--- Look again a moment later (once).
-function GC:AskLater()
-  if self.askQueued then return end
-  self.askQueued = true
-  C.After(self.ASK_GAP + 0.05, function() GC.askQueued = nil GC:AskNext() end)
-end
-
--- Ask about the next entry, when the guide may. Returns what is asked, or nil and why.
-function GC:AskNext()
-  local ok, why = self:CanAsk()
-  if not ok then
-    if why == "gap" or why == "box" then self:AskLater() end   -- waiting for a moment, or for a box of the game's to go
-    return nil, why
-  end
-  self:List()   -- read again when something changed
-  local e = self:AskCandidate()
-  if not e then return nil, "none" end
-  local item = e.kind == "item"
-  local ask = { key = e.key, kind = e.kind, questID = e.questID, itemID = e.itemID, count = e.count, title = e.title, name = e.name,
-                memory = declinedKey(e), words = item and itemWords(e) or quoted(e.title) }
-  ask.text = (item and self.ASK_ITEM or self.ASK_QUEST):format(ask.words)
-  self.asking = ask
-  local CS = Panoply.GuideCleanupUI
-  if not (CS and CS.Ask and CS:Ask(ask)) then
-    -- the game showed no box (none free, or the character is dead): asked again later
-    self.asking = nil
-    self:AskLater()
-    return nil, "not shown"
-  end
-  return ask
-end
-
--- Take the question away without an answer (a fight, a loading screen, the setting turned off, its entry gone): nothing is remembered.
-function GC:StopAsking()
-  local a = self.asking
-  if not a then return false end
-  self.asking = nil
-  local CS = Panoply.GuideCleanupUI
-  if CS and CS.StopAsk then CS:StopAsk() end
-  return true
-end
-
--- The box closed. With no answer (the game or another add-on took it away) the entry is not asked about again until the next login.
-function GC:AskClosed(ask)
-  if not ask or self.asking ~= ask then return false end
-  self.asking = nil
-  self.lastAsk = C.GetTime() or 0
-  self.skipped[ask.key] = true
-  self:AskLater()
-  return true
-end
-
--- The click on Yes or No in the box (a real click). Yes cleans that ONE entry, after the log and the bags are read again; No keeps it
--- and remembers that with the character. Returns "quest" | "item" | "kept", or nil and why ("none", "combat", "changed", "failed",
--- "closed").
-function GC:Answer(ask, yes, reason)
-  if not ask or self.asking ~= ask then return nil, "none" end
-  self.asking = nil
-  self.lastAsk = C.GetTime() or 0
-  if not yes then
-    if reason ~= "clicked" then
-      -- not the player's click on No (the game closed the box): nothing is remembered; not asked again until the next login
-      self.skipped[ask.key] = true
-      self:AskLater()
-      return nil, "closed"
-    end
-    if Panoply.cdb then
-      if type(Panoply.cdb.cleanupDeclined) ~= "table" then Panoply.cdb.cleanupDeclined = {} end
-      Panoply.cdb.cleanupDeclined[ask.memory] = true
-    end
-    self:AskLater()
-    return done(self, self.NOTE_KEPT:format(ask.words), "kept")
-  end
-  if C.InCombat() then return done(self, self.NOTE_COMBAT, nil, "combat") end   -- asked again when the fight is over
-  -- the log and the bags as they are now, not as they were when the question was asked
-  local e
-  for _, x in ipairs(self:Build()) do if x.key == ask.key and x.count == ask.count then e = x end end
-  self:AskLater()
-  if not e or not self:Checked(e) or self:Declined(e) then return done(self, self.NOTE_CHANGED, nil, "changed") end
-  local ok
-  if e.kind == "item" then ok = destroy(self, e) else ok = abandon(self, e) end
-  if not ok then
-    self.skipped[e.key] = true
-    return done(self, self.note, nil, "failed")
-  end
-  return done(self, nil, e.kind, e)
-end
-
--------------------------------------------------------------------------------
 -- When the list is read again
 -------------------------------------------------------------------------------
 for _, ev in ipairs({ "QUEST_LOG_UPDATE", "QUEST_ACCEPTED", "QUEST_REMOVED", "BAG_UPDATE_DELAYED", "GROUP_ROSTER_UPDATE", "PLAYER_REGEN_ENABLED" }) do
@@ -857,13 +713,5 @@ end
 Panoply:On("PLAYER_REGEN_ENABLED", function()
   if GC.note == GC.NOTE_COMBAT then GC.note = nil Panoply:Fire("CLEANUP_CHANGED") end
 end)
--- a fight starts while a question is up: it goes, and is asked again when the fight is over (PLAYER_REGEN_ENABLED touches the list)
-Panoply:On("PLAYER_REGEN_DISABLED", function() GC:StopAsking() end)
--- a loading screen: no question during it; the list is read again when it is over. GC.loading starts true: the add-on loads behind one.
-Panoply:On("LOADING_SCREEN_ENABLED", function() GC.loading = true GC:StopAsking() end)
-Panoply:On("LOADING_SCREEN_DISABLED", function() GC.loading = false GC:Touch() end)
--- the setting: turned off, the question on screen goes; turned on, the list is looked at again
-Panoply:Listen("OPTION_CHANGED", function(key, value)
-  if key ~= "cleanupPopups" then return end
-  if value == false then GC:StopAsking() else GC:Touch() end
-end)
+-- a loading screen is over: the list is read again for drawing (nothing is asked or cleaned)
+Panoply:On("LOADING_SCREEN_DISABLED", function() GC:Touch() end)

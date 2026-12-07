@@ -6,7 +6,7 @@
 --
 -- A macro shows on a game only when tools/check_class_macros.lua passed it there (Data/Verified.lua), and
 -- the Rotation topic carries a display-only next ability display (once the Rotation sequencer) card (Modules/ClassPages/Sequencer.lua, Data/Sequences.lua).
--- (0.9.9.8.1: that card is hidden, CP.HIDDEN.rotationHelper below.)
+-- (That card is hidden: CP.HIDDEN.rotationHelper below.)
 -- The old Rotation panel (a secure cast-sequence button; Modules/Rotation/Panel.lua) is removed, so the Rotation topic is the
 -- written advice and the sequencer card, and holds no other module's panel. Gear holds another module's panel when that module is in
 -- the build, and a short placeholder when it is not:
@@ -33,7 +33,7 @@ local CP = { data = {} }
 Panoply.ClassPages = CP
 
 -------------------------------------------------------------------------------
--- HIDDEN PARTS OF THE CLASS PAGE (hotfix 0.9.9.8.1). The ONE place that hides them.
+-- HIDDEN PARTS OF THE CLASS PAGE. The ONE place that hides them.
 -------------------------------------------------------------------------------
 -- true = hidden: a player sees nothing of the part and it does no work. Its code stays in the files and its saved data is neither
 -- read into anything a player sees nor changed. Setting a line to false brings that part back as it was (the tests do that to
@@ -53,7 +53,8 @@ CP.HIDDEN = {
   classicTrainerList = true,
   -- The Spells tab's own advice about the trainer's spells: "(optional)", struck-through "skipped" spells and their reasons
   -- (Modules/SpecTrainer/Specs.lua's optional and skip lists, read in SpecTrainer/Core.lua ST:Verdict). It was written for the
-  -- Classic 1.12 trainer list. Hidden: every spell the trainer has is shown plainly and counted.
+  -- Classic 1.12 trainer list. Hidden: those Classic lists are not read; on WoW Forever's own trainer list the Spells tab shows WoW
+  -- Forever's advice instead, which the player switches off with "Show Panoply's advice" (SpecTrainer/Core.lua ST.AdviceHidden).
   spellAdvice = true,
   -- The Pet tab's "Feed" menu: rows that looked like choices and did nothing (HunterPet/PetTab.lua). In its place: a plain line of
   -- the foods the pet eats.
@@ -62,6 +63,9 @@ CP.HIDDEN = {
   -- name: SpecTrainer/Data/ForeverBuilds.lua marks them). They were never offered; hidden means they are also not counted in the
   -- Builds tab's "do not fit your talent tree" line, which was not the reason. Kept in the data file (ST.unfinishedBuilds lists them).
   unfinishedBuilds = true,
+  -- How to play's Macros part: macro text to copy by hand, never tried in WoW Forever. Hidden; its old names open the Play tab. Its
+  -- write-ups stay in the data files (Data/<Class>.lua).
+  howtoMacros = true,
 }
 function CP:IsHidden(key) return self.HIDDEN[key] == true end
 -- A game event of a part that can be hidden: its handler runs only while the part is not hidden (a hidden part does no work).
@@ -96,7 +100,8 @@ CP.LEVEL_TIP = {
 -- own = true: the tab is about the character playing (its plan, its spells, its gear, its pet); reading another class shows only the
 -- text tabs and one line in place of the others.
 CP.TOPICS = {
-  { key = "overview", label = "Overview", tip = "What to do next for your class, and what your class is." },
+  -- Play: the Now list and the buff button (its key is "overview", so every door to it still works)
+  { key = "overview", label = "Play", tip = "What to do next for your class, and the buff button." },
   { key = "talents", label = "Talents", own = true, module = "SpecTrainer", tip = "Your plan's talent trees, the next point and the level-by-level list." },
   -- The builds shown everywhere they are needed: every suggested build of the class, on the shared build card
   { key = "builds", label = "Builds", own = true, module = "SpecTrainer", tip = "Every suggested talent build for your class, from public guides, by spec. Follow one or show it on the tree." },
@@ -109,27 +114,41 @@ CP.TOPIC = {}
 for _, t in ipairs(CP.TOPICS) do CP.TOPIC[t.key] = t end
 
 -- How to play: one section index instead of more tabs. topic: the write-up it shows (Data/<Class>.lua's own keys).
+-- A section with part = "<a key of CP.HIDDEN>" is not shown while that part is hidden (What to press is the hidden rotation
+-- helper's; Macros is hidden too; their older names open Play).
 CP.HOWTO = {
   { key = "leveling", label = "Leveling", topic = "leveling" },
-  { key = "press", label = "What to press", topic = "rotation" },
+  { key = "press", label = "What to press", topic = "rotation", part = "rotationHelper" },
   { key = "shots", label = "Shots, aspects and traps", short = "Spells and abilities", topic = "spells" },
-  { key = "macros", label = "Macros", topic = "macros" },
+  { key = "macros", label = "Macros", topic = "macros", part = "howtoMacros" },
   { key = "group", label = "Group play", topic = "group" },
 }
-CP.HOWTO_BY = {}
-for _, h in ipairs(CP.HOWTO) do CP.HOWTO_BY[h.key] = h end
+CP.HOWTO_ALL = {}
+for _, h in ipairs(CP.HOWTO) do CP.HOWTO_ALL[h.key] = h end
+-- the sections shown (a hidden part's section is left out), in order; CP.HOWTO_BY is the shown ones by key
+CP.HOWTO_BY = setmetatable({}, { __index = function(_, k)
+  local h = CP.HOWTO_ALL[k]
+  if h and h.part and CP.HIDDEN[h.part] == true then return nil end
+  return h
+end })
+function CP:HowtoList()
+  local out = {}
+  for _, h in ipairs(self.HOWTO) do if not (h.part and self:IsHidden(h.part)) then out[#out + 1] = h end end
+  return out
+end
 -- the shots section's words are the class's own for its kind of spells ("Shots, aspects and traps" is the Hunter's)
 CP.HOWTO_LABEL = { shots = { HUNTER = "Shots, aspects and traps", WARRIOR = "Stances and shouts", PALADIN = "Seals, blessings and auras",
   ROGUE = "Poisons and finishers", PRIEST = "Heals and shields", SHAMAN = "Totems and shocks", MAGE = "Spells and frost",
   WARLOCK = "Curses and demons", DRUID = "Forms and spells" } }
 function CP:HowtoLabel(key, classFile)
   local by = self.HOWTO_LABEL[key]
-  return by and by[classFile or ""] or (self.HOWTO_BY[key] and self.HOWTO_BY[key].label) or key
+  return by and by[classFile or ""] or (self.HOWTO_ALL[key] and self.HOWTO_ALL[key].label) or key
 end
 
 -- older names of the topics: { tab, How to play section }
 CP.TOPIC_ALIAS = {
   leveling = { "howto", "leveling" }, rotation = { "howto", "press" }, press = { "howto", "press" }, macros = { "howto", "macros" },
+  ["buff button"] = { "overview" },
   group = { "howto", "group" }, ["group play"] = { "howto", "group" }, ["spells & talents"] = { "howto", "shots" }, shots = { "howto", "shots" },
   ["how to play"] = { "howto" }, play = { "howto" }, plan = { "talents" }, talent = { "talents" }, ["talent planner"] = { "talents" },
   ["spells to buy"] = { "spells" }, trainer = { "spells" }, ["class & spec"] = { "talents" }, ["class and spec"] = { "talents" },
@@ -166,14 +185,67 @@ function CP:TopicKey(topic)
   if self.TOPIC[low] then return low end
   for _, t in ipairs(self.TOPICS) do if t.label:lower() == low then return t.key end end
   local a = self.TOPIC_ALIAS[low]
+  -- a How to play section that is hidden: its name opens the Play tab, which takes its place
+  if a and a[1] == "howto" and a[2] and not self.HOWTO_BY[a[2]] then return "overview" end
   if a then return a[1], a[2] end
-  for _, h in ipairs(self.HOWTO) do if h.label:lower() == low then return "howto", h.key end end
+  for _, h in ipairs(self.HOWTO) do
+    if h.label:lower() == low then
+      if not self.HOWTO_BY[h.key] then return "overview" end
+      return "howto", h.key
+    end
+  end
   return nil
 end
 
 function CP:PlayerClass()
   local ok, p = pcall(C.PlayerInfo)
   return ok and type(p) == "table" and self:ClassKey(p.classFile) or nil
+end
+
+-------------------------------------------------------------------------------
+-- The character's spec and spells (the buff button, Modules/ClassPages/BuffButton.lua, and the Spells tab's footer read these)
+-------------------------------------------------------------------------------
+-- the three spec names of a class (WoW Forever's own trees), or {}
+function CP:SpecNames(classFile)
+  local FD = Panoply.ForeverTalentData
+  local d = FD and FD.classes and FD.classes[classFile or ""]
+  return d and d.specs or {}
+end
+
+local function mostPoints(spent)
+  if type(spent) ~= "table" then return nil end
+  local best, bi = 0, nil
+  for i = 1, 3 do local n = tonumber(spent[i]) or 0 if n > best then best, bi = n, i end end
+  return bi
+end
+
+-- the spec in use: index (1-3) and how it was found ("plan": the tree with the most points in the plan the character follows;
+-- "talents": the tree where the character has the most points), or nil when neither says
+function CP:SpecInUse(classFile)
+  local ST = Panoply.SpecTrainer
+  if not ST then return nil end
+  classFile = classFile or self:PlayerClass()
+  local okP, plan = pcall(ST.Tracked, ST)
+  if okP and type(plan) == "table" and type(plan.points) == "table" and #plan.points > 0 then
+    local okR, _, spent = pcall(ST.RanksAt, ST, classFile, plan.points)
+    local i = okR and mostPoints(spent)
+    if i then return i, "plan" end
+  end
+  local okL, _, spent = pcall(ST.LiveRanks, ST, classFile)
+  local i = okL and mostPoints(spent)
+  if i then return i, "talents" end
+  return nil
+end
+
+-- the spells the character knows, by name (a set), or nil when the spellbook cannot be read
+function CP:KnownSpells()
+  local R = Panoply.Rotation
+  if not (R and type(R.KnownSpells) == "function") then return nil end
+  local ok, list = pcall(R.KnownSpells, R)
+  if not ok or type(list) ~= "table" or #list == 0 then return nil end
+  local set = {}
+  for _, s in ipairs(list) do if type(s) == "table" and s.name then set[s.name] = true end end
+  return set
 end
 
 -- the class whose page shows: the one that was picked, or the character's own

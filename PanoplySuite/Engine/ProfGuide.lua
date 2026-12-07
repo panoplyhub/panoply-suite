@@ -21,6 +21,14 @@ G.MODE_LABELS = { interleave = "Mixed with levelling", only = "Professions only"
 local function PR() return Panoply.Professions end
 local function now() return (_G.GetTime and GetTime()) or 0 end
 local function money(c) return U.FormatMoney(c or 0) end
+-- (0.9.9.9) a price as words, or nil when nothing is known: PD.Price answers 0 for "unknown", which must never read as "0c"
+local function knownMoney(id)
+  local p = PD.ItemPrice(id)
+  if not (p and p > 0) then p = PD.Price(id) end
+  if p and p > 0 then return money(p) end
+  return nil
+end
+G.KnownMoney = knownMoney
 local function mapName(m) return (m and C.MapName(m)) or "the world" end
 local function plural(n, word) return n == 1 and word or (word:gsub("y$", "ie") .. "s") end
 
@@ -192,6 +200,9 @@ function G.NpcFriendly(id, rec)
   local f = playerFaction()
   local me = (f == "Horde" and "H") or (f == "Alliance" and "A") or nil
   if not me then return false end
+  -- a person the guide engine's profession guides place: the side those guides give them
+  local es = type(id) == "number" and PD.EngineSpot and PD.EngineSpot(id)
+  if es and type(es.side) == "string" and es.side ~= "" then return es.side:find(me, 1, true) ~= nil end
   local QD = Panoply.QuestData
   if type(id) == "number" and QD and QD.NpcFriendly then
     local ok, v = pcall(QD.NpcFriendly, QD, id)
@@ -230,7 +241,7 @@ function G:FriendlyNearest(ids, pos, extra)
   end
   for _, id in ipairs(ids or {}) do
     if G.NpcFriendly(id) then
-      local s = PD.NpcSpot(id)
+      local s = PD.PersonSpot(id)   -- where the guide engine's guides place them, else our own place
       if s and s.map then consider(s) end
     end
   end
@@ -243,6 +254,41 @@ function G:FriendlyNearest(ids, pos, extra)
     if best[tier] then return best[tier], tier end
   end
   return nil, "guard"
+end
+
+-- Who to go to for a rank, a recipe or an item: the published guide's people first, then the guide engine's
+-- profession guides, then our own list `ids` (PD.Who gives the first two). Each list is asked in turn for the nearest person
+-- of your side (this zone, your capitals, anywhere); the first that has one answers. kind "rank" (key: the rank's number),
+-- "learn" (key: the recipe's spell id), "item" (key: the item id). Returns spot, where, and "guide" | "engine" | "own".
+function G:NearestFor(kind, profName, key, ids, pos, extra)
+  for _, list in ipairs(PD.Who and PD.Who(kind, profName, key) or {}) do
+    if list.from == "pool" then
+      -- a tool or a material: the guide's sellers, the guide engine's and ours are one list; the nearest of your side answers
+      local all, seen, mine = {}, {}, {}
+      for _, i in ipairs(list.ids) do seen[i] = true; all[#all + 1] = i end
+      for _, i in ipairs(ids or {}) do if not seen[i] then seen[i] = true; mine[i] = true; all[#all + 1] = i end end
+      local s, where = self:FriendlyNearest(all, pos, extra)
+      -- a seller the guide names who is as near as anybody (in this zone, or in one of your capitals when that is where the
+      -- nearest one is): the guide's seller it is
+      if s and not list.guide[s.npc] and (where == "zone" or where == "city") then
+        local named = {}
+        for id in pairs(list.guide) do named[#named + 1] = id end
+        table.sort(named)
+        local g, gw = self:FriendlyNearest(named, pos)
+        if g and gw == where then s = g end
+      end
+      if s then s.from = (list.guide[s.npc] and "guide") or (mine[s.npc] and "own") or "engine" end
+      return s, where, s and s.from or nil
+    end
+    local s, where = self:FriendlyNearest(list.ids, pos)
+    if s then
+      s.from = list.from
+      return s, where, list.from
+    end
+  end
+  local s, where = self:FriendlyNearest(ids, pos, extra)
+  if s then s.from = "own" end
+  return s, where, s and "own" or nil
 end
 
 -------------------------------------------------------------------------------
@@ -405,7 +451,7 @@ function G:AddMaterialSteps(out, profName, prof, need, ctx, depth)
       -- The nearest vendor of your side (both sides' list where the data has it)
       local vids = it.allVendors or it.vendors
       local v, vwhere
-      if vids and #vids > 0 then v, vwhere = self:FriendlyNearest(vids, pos) end
+      if vids and #vids > 0 then v, vwhere = self:NearestFor("item", profName, id, vids, pos) end
       local mk = P:Maker(prof, id)
       if mk and c.how ~= "craft" and P:Usable(profName, prof, mk, ctx) then
         local crafts, enough = math.ceil(missing / (mk.count or 1)), true
@@ -466,7 +512,7 @@ function G:AddMaterialSteps(out, profName, prof, need, ctx, depth)
         end
       elseif v and (c.how == "vendor" or not it.farm) then
         local st = self:NewStep(profName, "profbuy", "buy:" .. id, ("Buy %d x %s from %s"):format(missing, name, npcWhere(v)),
-          ("%s each%s."):format(money(PD.ItemPrice(id) or PD.Price(id)), limitedAt(v, it.allVendors, it.limitedVendors, it.limited) and " (limited stock: buy what they have, it restocks)" or ""))
+          ("%s%s."):format(knownMoney(id) and (knownMoney(id) .. " each") or "Price not known yet", limitedAt(v, it.allVendors, it.limitedVendors, it.limited) and " (limited stock: buy what they have, it restocks)" or ""))
         st.goals[1] = haveGoal(id, n)
         spotStep(st, v)
         st.vendor, st.vendorWhere = v, vwhere
@@ -474,7 +520,7 @@ function G:AddMaterialSteps(out, profName, prof, need, ctx, depth)
       elseif vids and #vids > 0 and c.how == "vendor" then
         -- A vendor item, but no vendor of your side is known: ask a guard (no spot, never the other side's vendor)
         local st = self:NewStep(profName, "profbuy", "buy:" .. id, G.VENDOR_COPY.material:format(missing, name),
-          ("%s each. %s"):format(money(PD.ItemPrice(id) or PD.Price(id)), G.VENDOR_COPY.guard))
+          ("%s. %s"):format(knownMoney(id) and (knownMoney(id) .. " each") or "Price not known yet", G.VENDOR_COPY.guard))
         st.goals[1] = haveGoal(id, n)
         st.vendorWhere = "guard"
         local ah, ahWhere = PD.NearestAuctioneer(pos)   -- an auctioneer of your side or a neutral one (none: no alt)
@@ -507,7 +553,8 @@ function G:AddMaterialSteps(out, profName, prof, need, ctx, depth)
         else
           -- No auctioneer of your side or a neutral one known: ask a city guard for the Auction House (no spot)
           st = self:NewStep(profName, "profah", "ah:" .. id, ah and ("Buy %d x %s at the Auction House"):format(missing, name) or ("Buy %d x %s: %s"):format(missing, name, PD.AH_COPY.short),
-            (fz and ("Or collect it yourself: enemies in %s drop it."):format(fz.name) or ("About %s each (a guess; set your own price with /panoply price)."):format(money(PD.ItemPrice(id) or 0)))
+            (fz and ("Or collect it yourself: enemies in %s drop it."):format(fz.name) or (PD.ItemPrice(id) and ("About %s each (a guess; set your own price with /panoply price)."):format(money(PD.ItemPrice(id)))
+              or "No price yet: scan at the auction house, or set your own with /panoply price."))
             .. (ah and "" or (" " .. PD.AH_COPY.guard)))
           st.goals[1] = haveGoal(id, n)
           spotStep(st, ah)
@@ -556,11 +603,11 @@ function G:ToolSteps(out, profName, prof, toolIds, pos, need, crafts)
         -- The nearest vendor of your side; none known: ask a guard
         local vids = it.allVendors or it.vendors
         local v, vwhere
-        if vids and #vids > 0 then v, vwhere = self:FriendlyNearest(vids, pos) end
-        local price = money(PD.ItemPrice(tid) or PD.Price(tid))   -- your side's vendor price
+        if (vids and #vids > 0) or PD.WhoKnown("item", profName, tid) then v, vwhere = self:NearestFor("item", profName, tid, vids, pos) end
+        local price = knownMoney(tid) or "price not known yet"   -- your side's vendor price (never "0c" when unknown)
         local st = self:NewStep(profName, "proftool", "tool:" .. tid,
           v and ("Buy a %s from %s"):format(tname, npcWhere(v)) or G.VENDOR_COPY.tool:format(tname, price),
-          v and ("%s. Keep it in your bags while you work."):format(price) or ("Keep it in your bags while you work. %s"):format(G.VENDOR_COPY.guard))
+          v and ("%s. Keep it in your bags while you work."):format((price:gsub("^%l", string.upper))) or ("Keep it in your bags while you work. %s"):format(G.VENDOR_COPY.guard))
         st.goals[1] = haveGoal(tid, 1, "bags")
         spotStep(st, v)
         st.vendor, st.vendorWhere = v, v and vwhere or "guard"
@@ -598,7 +645,7 @@ function G:TrainStep(profName, prof, rk, idx, pos, rank, max)
   local steps = {}
   local fee = money(rk.fee)
   if rk.source == "book" and rk.book then
-    local v = self:FriendlyNearest(npcIds(rk), pos)   -- A vendor of your side
+    local v = self:NearestFor("item", profName, rk.book, npcIds(rk), pos)   -- A vendor of your side
     local st = self:NewStep(profName, "proftrain", "book:" .. rk.name, ("Buy %s from %s (%s)"):format(rk.bookName or "the book", v and npcWhere(v) or "the vendor", fee),
       ("Reading it teaches %s %s (up to %d)."):format(rk.name, profName, rk.max))
     st.goals[1] = haveGoal(rk.book, 1, "all", rk.bookName)
@@ -633,7 +680,7 @@ function G:TrainStep(profName, prof, rk, idx, pos, rank, max)
     return steps
   end
   -- A trainer of your side who teaches THIS rank (each rank's own list), nearest in this zone, a capital, anywhere
-  local t, where = self:FriendlyNearest(npcIds(rk), pos)
+  local t, where = self:NearestFor("rank", profName, idx, npcIds(rk), pos)
   local title = ("Train %s %s with %s (%s)"):format(rk.name, profName, t and npcWhere(t) or "a trainer", fee)
   local why = ("Raises your %s cap from %d to %d so you can keep going."):format(profName, max or 0, rk.max)
   if not t and rk.hint then
@@ -655,7 +702,7 @@ end
 function G:LearnProfessionStep(profName, prof, pos)
   local rk = prof.ranks[1]
   -- An Apprentice trainer of your side (plus, on WoW Forever, the trainers only Forever has)
-  local t, where = self:FriendlyNearest(npcIds(rk), pos, self:ForeverTrainers(profName))
+  local t, where = self:NearestFor("rank", profName, 1, npcIds(rk), pos, self:ForeverTrainers(profName))
   local title = t and ("Learn %s from %s (%s)"):format(profName, npcWhere(t), money(rk.fee)) or G.TRAINER_COPY.learn:format(profName, money(rk.fee))
   local why = ("Apprentice %s lets you start (up to %d)."):format(profName, rk.max)
   if not t then why = why .. " " .. G.TRAINER_COPY.guard end
@@ -667,11 +714,46 @@ function G:LearnProfessionStep(profName, prof, pos)
   return st
 end
 
+-- Who sells a recipe, for you: the published guide's sellers of its recipe item, then the sellers the guide names for the
+-- step's recipe ("The pattern is sold by ..."), then the guide engine's sellers of the item, then our own list.
+-- Returns spot, where, from ("guide" | "engine" | "own").
+function G:RecipeSeller(profName, r, pos)
+  local guide, engine = {}, {}
+  for _, l in ipairs(r.recipeItem and PD.Who and PD.Who("item", profName, r.recipeItem) or {}) do
+    if l.from == "guide" then guide[#guide + 1] = l else engine[#engine + 1] = l end   -- (a pool: the engine's and passing mentions)
+  end
+  for _, l in ipairs(r.id and PD.Who and PD.Who("learn", profName, r.id) or {}) do
+    if l.from == "guide" then guide[#guide + 1] = l end
+  end
+  for _, l in ipairs(guide) do
+    local s, where = self:FriendlyNearest(l.ids, pos)
+    if s then s.from = "guide"; return s, where, "guide" end
+  end
+  -- the guide gives no list of its sellers (or none for your side): every seller the guide engine's guides and our own
+  -- tables know is one list, and the nearest of your side answers
+  local all, seen, mine = {}, {}, {}
+  for _, l in ipairs(engine) do
+    for _, i in ipairs(l.ids) do if not seen[i] then seen[i] = true; all[#all + 1] = i end end
+  end
+  for _, i in ipairs(npcIds(r)) do if not seen[i] then seen[i] = true; mine[i] = true; all[#all + 1] = i end end
+  if #all == 0 then return nil, "guard", nil end
+  local s, where = self:FriendlyNearest(all, pos)
+  if s then s.from = mine[s.npc] and "own" or "engine" end
+  return s, where, s and s.from or nil
+end
+
 function G:RecipeSteps(profName, r, pos)
   local out = {}
+  -- a recipe our own tables call a drop, or do not have at all, that the published guide (or the guide engine) says
+  -- somebody of your side sells: it is bought from them
+  local named
+  if r.source == "drop" or r.source == "published" then
+    local s, _, from = self:RecipeSeller(profName, r, pos)
+    if s and from ~= "own" then named = s end
+  end
   if r.source == "trainer" then
     -- A trainer of your side who teaches this recipe
-    local t, where = self:FriendlyNearest(npcIds(r), pos)
+    local t, where = self:NearestFor("learn", profName, r.id, npcIds(r), pos)
     local title = t and ("Learn %s from %s (%s)"):format(r.name, npcWhere(t), money(r.fee)) or G.TRAINER_COPY.recipe:format(r.name, money(r.fee), profName)
     local why = "Your trainer teaches it. Open the trainer window and pick it from the list."
     if not t then why = why .. " " .. G.TRAINER_COPY.guard end
@@ -681,17 +763,28 @@ function G:RecipeSteps(profName, r, pos)
     st.trainer = t
     st.trainerWhere = where
     out[1] = st
-  elseif r.source == "vendor" or (r.source == "drop" and r.allNpcs and self:FriendlyNearest(r.allNpcs, pos)) then
-    -- The nearest vendor of your side (a recipe only the other side's vendors sell stays a drop for you); none: a guard
-    local v, vwhere = self:FriendlyNearest(npcIds(r), pos)
+  elseif named and not r.recipeItem then
+    -- (the guide names who sells it; our tables do not know the recipe's item, so there is no price and nothing to count)
     local rn = r.recipeName or ("the recipe for " .. r.name)
-    local fee = money(r.source == "drop" and r.vendorFee or r.fee)
+    local st = self:NewStep(profName, "profrecipe", "buyrecipe:" .. r.name, ("Buy %s from %s"):format(rn, npcWhere(named)),
+      "Then right-click it in your bags to learn it.")
+    st.goals[1] = { type = "recipe", prof = profName, recipe = r, text = "Learn " .. r.name }
+    spotStep(st, named)
+    st.vendor, st.vendorWhere = named, "near"
+    out[1] = st
+  elseif r.source == "vendor" or named or (r.source == "drop" and r.allNpcs and self:FriendlyNearest(r.allNpcs, pos)) then
+    -- The nearest vendor of your side (a recipe only the other side's vendors sell stays a drop for you); none: a guard
+    local v, vwhere = self:RecipeSeller(profName, r, pos)
+    local rn = r.recipeName or ("the recipe for " .. r.name)
+    local feeOf = (r.source == "drop" or r.source == "published") and r.vendorFee or r.fee
+    local fee = money(feeOf)
     if r.recipeItem and PR():Have(r.recipeItem) == 0 then
       local lim = limitedAt(v, r.allNpcs, r.limitedNpcs, r.limited)
       local why = lim and "Right-click it in your bags to learn it. Limited stock: if it is sold out, it comes back after a while." or "Then right-click it in your bags to learn it."
       if not v then why = why .. " " .. G.VENDOR_COPY.guard end
       local st = self:NewStep(profName, "profrecipe", "buyrecipe:" .. r.name,
-        v and ("Buy %s from %s (%s)"):format(rn, npcWhere(v), fee) or G.VENDOR_COPY.recipe:format(rn, fee, profName), why)
+        v and (feeOf and ("Buy %s from %s (%s)"):format(rn, npcWhere(v), fee) or ("Buy %s from %s"):format(rn, npcWhere(v)))
+          or G.VENDOR_COPY.recipe:format(rn, fee, profName), why)
       st.goals[1] = { type = "recipe", prof = profName, recipe = r, text = "Learn " .. r.name }
       st.goals[2] = haveGoal(r.recipeItem, 1, "all", rn)
       st.goals[2].hint = true
@@ -711,8 +804,43 @@ function G:RecipeSteps(profName, r, pos)
     spotStep(st, ah)
     st.auction, st.auctionWhere = ah, ah and ahWhere or "guard"
     out[1] = st
+  elseif r.source == "published" then
+    -- a recipe of the published plan our tables do not have (most are new in WoW Forever): we do not know where it is learned
+    local st = self:NewStep(profName, "profrecipe", "newrecipe:" .. r.name, G.NEW_RECIPE_TITLE:format(r.name), G.NEW_RECIPE_WHY)
+    st.goals[1] = { type = "recipe", prof = profName, recipe = r, text = "Learn " .. r.name }
+    out[1] = st
   end
   return out
+end
+G.NEW_RECIPE_TITLE = "Learn %s"
+G.NEW_RECIPE_WHY = "Panoply Suite's own tables do not have this recipe yet, so it cannot say where it is learned. Ask your trainer first, then look at the recipe vendors and the Auction House."
+
+-- A published step whose lines are all made over the same stretch, one after the other (blasting powder, then the gizmos): the
+-- line to do now is the first one you have not finished. A line is finished once you have made as many as the step asked for
+-- when it first showed; that is kept (per character) so it stays finished after a reload.
+function G:PublishedLine(plan, i, rank)
+  local cdb = Panoply.cdb
+  -- (lines of stretches you are past are forgotten)
+  for key in pairs(cdb.profGroupDone or {}) do
+    local to = tonumber(key:match(":(%d+)$"))
+    if not to or to <= rank then cdb.profGroupDone[key] = nil end
+  end
+  while plan.segments[i + 1] and plan.segments[i + 1].with do
+    local cur = plan.segments[i]
+    local key = plan.prof .. ":seg:" .. cur.option.name .. ":" .. cur.to   -- (the craft step's own key: G:NewStep)
+    local done = cdb.profGroupDone and cdb.profGroupDone[key]
+    if not done then
+      local seg, mk = cdb.profSegment, cur.option.makes
+      if seg and seg.key == key and mk and ((cdb.profMade or {})[mk] or 0) - (seg.base or 0) >= (seg.total or math.huge) then
+        cdb.profGroupDone = cdb.profGroupDone or {}
+        cdb.profGroupDone[key] = true
+        done = true
+      end
+    end
+    if not done then break end
+    i = i + 1
+  end
+  return plan.segments[i]
 end
 
 -------------------------------------------------------------------------------
@@ -740,7 +868,9 @@ function G:BuildFor(profName)
   end
   if not plan or not plan.segments[1] then return out, plan end
   local sg
-  for _, s in ipairs(plan.segments) do if s.to > rank then sg = s break end end
+  for i, s in ipairs(plan.segments) do
+    if s.to > rank then sg = plan.published and self:PublishedLine(plan, i, rank) or s break end
+  end
   if not sg then return out, plan end
   local ctx = plan.ctx
   local nextTo = math.min(sg.to, max)
@@ -753,10 +883,17 @@ function G:BuildFor(profName)
     local z = bestZone(sg.zones or node.zones, S.level)
     local gt = P.GATHER_TEXT[profName]   -- Herbalism and Skinning; nil for Mining
     local st
+    -- (a published stretch names everything to gather there; the arrow walks the spots we know of its node)
+    local what = sg.published and sg.name or node.name
+    local arrow = (z and z.route and #z.route > 0) and "Follow the arrow round the spawn spots; " or ""
     if gt then
       st = self:NewStep(profName, "profgather", "seg:" .. node.name .. ":" .. sg.to,
-        ("%s %s in %s (skill %d->%d)"):format(gt.verb, node.name, z and z.name or gt.where, rank, nextTo),
-        ("Follow the arrow round the spawn spots; %s"):format(gt.tip))
+        ("%s %s in %s (skill %d->%d)"):format(gt.verb, what, z and z.name or gt.where, rank, nextTo),
+        sg.published and (arrow .. gt.tip) or ("Follow the arrow round the spawn spots; %s"):format(gt.tip))
+    elseif sg.published then
+      st = self:NewStep(profName, "profgather", "seg:" .. node.name .. ":" .. sg.to,
+        ("Mine %s in %s (skill %d->%d)"):format(what, z and z.name or "the hills", rank, nextTo),
+        arrow .. "turn on Find Minerals so veins show on your minimap.")
     else
       st = self:NewStep(profName, "profgather", "seg:" .. node.name .. ":" .. sg.to,
         ("Mine %s in %s (skill %d->%d)"):format(node.name:gsub("Vein$", "Veins"):gsub("Deposit$", "Deposits"), z and z.name or "the hills", rank, nextTo),
@@ -785,7 +922,13 @@ function G:BuildFor(profName)
   -- Crafting
   local r = sg.option
   if not P:KnowsRecipe(profName, r) then for _, st in ipairs(self:RecipeSteps(profName, r, pos)) do out[#out + 1] = st end end
-  local crafts = math.max(1, math.ceil((P:ExpectedCrafts(profName, r, rank, nextTo) or sg.count) - 0.05))
+  local crafts
+  if sg.published then
+    -- the guide's own count for the step, as the page has it: never an estimate or a share of ours
+    crafts = sg.count
+  else
+    crafts = math.max(1, math.ceil((P:ExpectedCrafts(profName, r, rank, nextTo) or sg.count) - 0.05))
+  end
   -- a Use what you have stretch: never more crafts than your stock pays for
   local use = sg.useStock and true or false
   if use then crafts = (rank == sg.from and nextTo == sg.to and sg.count) or math.max(1, math.min(crafts, sg.count or crafts)) end
@@ -1024,9 +1167,10 @@ function G:Register()
   Panoply:On("SKILL_LINES_CHANGED", function() if Panoply.db then Panoply.State:RefreshSkills(); G:Schedule("skill") end end)
   Panoply:On("MAIL_INBOX_UPDATE", function() if Panoply.db then pcall(G.ScanMail, G); G:Schedule("mail") end end)
   Panoply:On("MAIL_CLOSED", sched("mail"))
-  Panoply:On("CHAT_MSG_LOOT", function(_, msg) if Panoply.db then G:OnLoot(msg); G:Schedule("loot") end end)
+  -- a chat line the game hides in a fight (a "secret" string: no string method works on it) reads as nil and is skipped
+  Panoply:On("CHAT_MSG_LOOT", function(_, msg) if Panoply.db then G:OnLoot(C.Readable(msg)); G:Schedule("loot") end end)
   Panoply:On("CHAT_MSG_SYSTEM", function(_, msg)
-    if Panoply.db and PR():LearnedFromText(msg) then G:Schedule("learned") end
+    if Panoply.db and PR():LearnedFromText(C.Readable(msg)) then G:Schedule("learned") end
   end)
   Panoply:Listen("PROF_KNOWLEDGE", function() G:Schedule("window") end)
   -- the bank was saved again (closed, or changed while open): with Include bank on it is stock

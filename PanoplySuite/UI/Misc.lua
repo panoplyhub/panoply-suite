@@ -69,7 +69,7 @@ local page = { key = Misc.PAGE, nav = "setup", oldNames = "miscellaneous misc ki
   minWidth = 420,
   text = "The vendor helper, the threat bar, this session, your death log and small helpers.",
   help = "The vendor helper, the threat bar, this session's numbers, your death log and small helpers, each with its own switch.",
-  front = { common = { "autoRepair", "autoSellJunk", "restock", "threatBar", "deathLog", "levelCard" } },
+  front = { common = { "autoRepair", "autoSellJunk", "restock", "threatBar", "deathLog" } },
   sections = {
     -- Repair and selling moved here from Muster, into one section with restock
     { key = "vendor", title = "At the vendor", module = "merchant",
@@ -95,9 +95,10 @@ local page = { key = Misc.PAGE, nav = "setup", oldNames = "miscellaneous misc ki
         check("paceMark", "Mark where my pace takes me on the XP bar", "A small mark on the experience bar: where you will be in 30 minutes at your pace."),
         { type = "button", id = "action:sessionReset", label = "Start the session again", tip = "Counts this session's experience, gold and dungeon runs from now.",
           func = function() if Panoply.Session then Panoply.Session:Reset() end end } } },
+    -- 0.9.9.9 (no pop-ups on level up): the card never opens by itself; its switch is gone, the button stays
     { key = "levelup", title = "Level-up card",
-      rows = { check("levelCard", "Show a card when I gain a level", "When you gain a level: new spells, your next talent, gear you can now wear, and dungeons."),
-        { type = "button", id = "action:levelCardShow", label = "Show the card now", tip = "Shows the level-up card for the level you are now.",
+      text = "What your level brings: new spells, your next talent, gear you can now wear, and dungeons. It opens only when you ask.",
+      rows = { { type = "button", id = "action:levelCardShow", label = "Show the card now", tip = "Shows the level-up card for the level you are now.",
           func = function() if Panoply.LevelCard then Panoply.LevelCard:Show(nil, true) end end } } },
     { key = "deaths", title = "Death log",
       text = "Where, when and at what level this character died. Kept on this computer only.",
@@ -138,7 +139,6 @@ for key, words in pairs({
   homeSession = "home session xp per hour gold dungeon runs line",
   sessionStrip = "guide session xp per hour gold dungeon runs strip",
   paceMark = "xp bar experience horizon mark pace speed minutes",
-  levelCard = "level up ding card spells talent gear dungeons",
   deathLog = "death died deaths log where when corpse hardcore",
   sessionReset = "session start again reset xp gold",
   levelCardShow = "level up card show",
@@ -155,7 +155,7 @@ for key, words in pairs({
 }) do Cat.WORDS[key] = words end
 
 if Panoply.Profiles and Panoply.Profiles.AddKeys then
-  Panoply.Profiles:AddKeys({ "restock", "fastLoot", "homeSession", "sessionStrip", "paceMark", "levelCard", "deathLog", "autoRepeatable", "autoAcceptShared" })
+  Panoply.Profiles:AddKeys({ "restock", "fastLoot", "homeSession", "sessionStrip", "paceMark", "deathLog", "autoRepeatable", "autoAcceptShared" })
 end
 
 -- names the slash commands and older code may use for the page
@@ -326,7 +326,6 @@ end
 -- the small helpers: switches with no status of their own
 Misc.HELPERS = {
   { "fastLoot", "Faster auto loot" },
-  { "levelCard", "Level-up card" },
   { "paceMark", "Mark my pace on the XP bar" },
   { "homeSession", "Show this session on Home" },
   { "sessionStrip", "Show this session on the Guide" },

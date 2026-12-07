@@ -292,10 +292,11 @@ function ST:PlaceCardNow()
   if cardOn and boxes[f] and hits(boxes[f], win) then hold(f) end
 end
 
--- Show the card (on level up, or when asked). quiet: only refresh an open card.
+-- Show the card. quiet: only refresh an open card. 0.9.9.9 (no pop-ups on level up): nothing in the add-on opens
+-- it any more (it opened on level up; its setting specNextCard is gone); kept as drawing code for the layout scenes and their tests. The
+-- outline in the game's talent window (specOutline, above) stays.
 function ST:ShowNextCard(quiet)
-  if not (Panoply.db and Panoply.db.specNextCard ~= false) then return nil end
-  if C.InCombat() then self.pendingCard = true return nil end
+  if C.InCombat() then return nil end
   local plan = self:Tracked()
   local n = plan and self:Next(plan)
   if not n or self:UnspentPoints() <= 0 then if self.card then self.card.panoplyHeld = nil; self.card:Hide() end return nil end
@@ -347,7 +348,3 @@ function ST:ShowNextCard(quiet)
   return f, n
 end
 
-function ST:LevelUpTalent(level)
-  if (level or 0) < self.FIRST_LEVEL then return end
-  self:ShowNextCard()
-end

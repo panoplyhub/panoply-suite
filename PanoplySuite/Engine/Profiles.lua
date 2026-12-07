@@ -258,20 +258,20 @@ P.ACCOUNT_KEYS = {
   "arrowAlpha", "arrowLocked", "arrowScale", "arrowShown", "auctionAutoScan", "auctionPassive", "auctionSlowScan", "auctionUndercut",
   "autoAccept", "autoExtendPlan", "autoFly", "autoRepair", "autoReplan", "autoSelectSingleReward", "autoSellJunk",
   "autoSkipTrivial", "autoTurnIn", "bagColumns", "bagDragDrop", "bagReplaceDefault", "bagTooltipCounts", "bankColumns",
-  "blizzWaypoint", "cleanupPopups", "corpseArrow", "dropOnReplan", "farmLoopArrow","gatherDatabase", "gatherEdgeFade", "gatherFadeNear", "gatherFadeYards",
+  "blizzWaypoint", "corpseArrow", "dropOnReplan", "farmLoopArrow","gatherDatabase", "gatherEdgeFade", "gatherFadeNear", "gatherFadeYards",
   "gatherMinimap", "gatherMinimapYards", "gatherMmAlpha", "gatherMmSize", "gatherRings", "gatherShare", "gatherSkillFilter",
   "gatherWmAlpha", "gatherWmSize", "gatherWorldMap",
   "glowBadges", "glowDefaultFrames", "glowPoor", "glowStrength", "groupQuests", "guideWindowSize", "guildRepair", "hallMail", "hallMailDays", "hallPlayed", "hallRestGuess",
   "hideArrowInCombat", "hideInCombat", "homeAuction", "homeBags", "homeGold", "homeNeeds", "homeNext", "iconStyle", "minimapButton", "paceLearn",
-  "paceShown", "paceSource", "priceSource", "profAuctionCost", "profBlizzardToo", "profStrategy", "profTracker",
+  "paceShown", "paceSource", "priceSource", "profAuctionCost", "profBlizzardToo", "profMoreDetail", "profTracker",
   "profWindowLocked", "questArea", "questRecorder", "questRecorderNotice", "routeFlights",
   "routeHearth", "routeLearnFP", "routeRoads", "routeSteps", "routeTransports", "sellUnusable", "showCrest", "soundOnStep",
-  "specNextCard", "specOutline", "stepsShown", "syncAdoptPartnerPlan", "syncEnabled", "syncWaitForPartner", "toasts",
+  "specOutline", "stepsShown", "syncAdoptPartnerPlan", "syncEnabled", "syncWaitForPartner", "toasts",
   "tooltipAuction", "tooltipVendor", "trackerAutoTrack", "trackerBgAlpha", "trackerFontSize",
   "trackerHideBG", "trackerHideBlizzard", "trackerHideDungeon", "trackerItems", "trackerLocked", "trackerOutline",
   "trackerParty", "trackerShowAll", "trackerSort", "trailAnimate", "trailMinimap",
-  "trailMmAlpha", "trailMmSize", "trailWmAlpha", "trailWmSize", "trailWorldMap", "trainerArrowOffer", "trainerLearnNext", "trainerMenuLine", "trainerMoneyWarn", "trainerMountFund",
-  "trainerPanel", "trainerProfPanel", "trainerReserve", "trainerShowSkip", "trainerToast", "tripShown", "wayMapClick",
+  "trailMmAlpha", "trailMmSize", "trailWmAlpha", "trailWmSize", "trailWorldMap", "trainerLearnNext", "trainerMenuLine", "trainerMoneyWarn", "trainerMountFund",
+  "trainerPanel", "trainerProfPanel", "trainerReserve", "trainerShowSkip", "tripShown", "wayMapClick",
   "waySlash", "wayWmAlpha", "wayWmSize", "windowAlpha", "windowFade", "windowFadeAlpha", "windowLocked", "windowScale",
   -- settings with no row in a gear (a command, a control on a page, or a built-in limit)
   "autoOnlyPlanQuests", "hallSort", "levelStats", "minimapAngle", "plannerHorizon", "plannerLogSize",
@@ -290,7 +290,9 @@ end
 
 -- Settings that are gone. They are not captured, applied or read any more, but a value a saved copy of a
 -- profile already holds is carried along untouched (P:SaveCurrent), as the account's own saved value is (Core/Init.lua).
-P.RETIRED_KEYS = { "levellingStyle" }
+-- cleanupPopups: the clean-up list's own questions are gone (Engine/GuideCleanup.lua); the player starts every clean-up.
+-- profStrategy: each profession has one plan, the published one, so "Recipe plans" (Cheapest / Fastest) is gone; nothing reads it.
+P.RETIRED_KEYS = { "levellingStyle", "cleanupPopups", "trainerToast", "trainerArrowOffer", "specNextCard", "levelCard", "profStrategy" }
 
 -- Settings a profile carried once and must not any more (partyShare: what you share with other players is the account's
 -- own choice, Engine/PanoplyGuideParty.lua names it in P.NOT_COVERED). Not captured or applied; a value a saved copy of a profile

@@ -101,13 +101,108 @@ end
 
 -- an ITEM's picture (an id or a link): Panoply.Icons finds it and paints it again when the game sends the item, so a
 -- late-loading item is not left as the game's "?"
--- (0.9.9.8.1, the hover rule: the picture shows the item's own game tooltip under the mouse)
+-- (the picture shows the item's own game tooltip under the mouse)
 function U.ItemIcon(parent, x, y, size, item, desat)
   local t = U.Icon(parent, x, y, size, nil, desat)
   Panoply.Icons:Apply(t, item)
   Panoply.Icons:Attach(t, item)
   return t
 end
+
+-- A SPELL's id by name, for its icon and the game's own tooltip (learned or not): the spellbook's newest rank, else WoW Forever's talent
+-- trees of the class (Data/ForeverTalentData.lua: the talent's spell and icon), else the class trainer list (the first rank the trainer
+-- teaches). Returns id, icon (the talent data's icon, when it has one); nil when no list names the spell.
+CP.spellIds = {}
+function CP:SpellIdByName(cls, name)
+  if type(name) ~= "string" or name == "" then return nil end
+  local R = Panoply.Rotation
+  local okK, known = pcall(function() return R and R:KnownSpells() end)
+  for _, s in ipairs(okK and type(known) == "table" and known or {}) do
+    if s.name == name and type(s.id) == "number" then return s.id end
+  end
+  cls = cls or self:PlayerClass()
+  if not cls then return nil end
+  local map = self.spellIds[cls]
+  if not map then
+    map = {}
+    local FD = Panoply.ForeverTalentData
+    local d = FD and FD.classes and FD.classes[cls]
+    for _, n in pairs(d and d.nodes or {}) do
+      if type(n[7]) == "string" and type(n[3]) == "number" and not map[n[7]] then map[n[7]] = { id = n[3], icon = n[8] } end
+    end
+    local ST = Panoply.SpecTrainer
+    local okL, rows = pcall(function() return ST and ST:ForeverList(cls) end)
+    local named = 0
+    for _, r in ipairs(okL and type(rows) == "table" and rows or {}) do
+      local n = type(r.id) == "number" and C.SpellName(r.id) or nil
+      if n then
+        named = named + 1
+        if not map[n] then map[n] = { id = r.id } end
+      end
+    end
+    -- kept only when the game gave the trainer's names (it may not have them yet at login)
+    if named > 0 or not (okL and type(rows) == "table" and #rows > 0) then self.spellIds[cls] = map end
+  end
+  local e = map[name]
+  if e then return e.id, e.icon end
+  return nil
+end
+
+-- A spell's icon with the game's own tooltip for that spell under the mouse (GameTooltip:SetSpellByID, learned or not), the add-on's
+-- words (extra) added under it. The picture is the spell's own; when the game has not sent the spell's data yet, the class's crest
+-- shows and the spell's picture is put in when the game sends it (SPELL_DATA_LOAD_RESULT). No question-mark picture.
+-- Returns the texture and its hover frame (hot.panoplySpellId, hot.panoplySpellTip = the name).
+U.spellWaiting = {}
+-- icon: the picture the caller's data already has for it (used when the game gives none)
+function U.SpellIcon(parent, x, y, size, name, id, cls, extra, icon)
+  cls = cls or CP:PlayerClass()
+  local dataIcon
+  if not id then id, dataIcon = CP:SpellIdByName(cls, name) end
+  local tex = (id and C.SpellIcon(id)) or icon or dataIcon or (name and C.SpellIcon(name))
+  local t = U.Icon(parent, x, y, size, tex or CP.CREST)
+  if not tex then
+    local cut = CP:CrestCut(cls)
+    if cut and t.SetTexCoord then t:SetTexCoord(cut[1], cut[2], cut[3], cut[4]) end
+    t.panoplyCrest = true
+    if id then
+      local list = U.spellWaiting[id] or {}
+      list[#list + 1] = t
+      U.spellWaiting[id] = list
+      local f = C.G("C_Spell.RequestLoadSpellData")
+      if type(f) == "function" then pcall(f, id) end
+    end
+  end
+  local hot = CreateFrame("Frame", nil, parent)
+  hot.panoplyGapOK = true
+  hot:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
+  hot:SetSize(size, size)
+  if hot.EnableMouse then hot:EnableMouse(true) end
+  hot:SetScript("OnEnter", function(self)
+    local GT = _G.GameTooltip
+    if not GT then return end
+    GT:SetOwner(self, "ANCHOR_RIGHT")
+    if id and GT.SetSpellByID then GT:SetSpellByID(id) else GT:SetText(name or "", 1, 1, 1) end
+    if extra and extra ~= "" then GT:AddLine(extra, 0.7, 0.7, 0.7, true) end
+    GT:Show()
+  end)
+  hot:SetScript("OnLeave", function() if _G.GameTooltip then GameTooltip:Hide() end end)
+  t.panoplySpell, t.panoplySpellId, t.panoplyHover = name, id, hot
+  hot.panoplySpellTip, hot.panoplySpellId = name, id
+  return t, hot
+end
+-- the game sent a spell's data: its picture goes in where the crest stood in for it
+Panoply:On("SPELL_DATA_LOAD_RESULT", function(_, id, ok)
+  local list = U.spellWaiting[id]
+  if not list or ok == false then return end
+  local tex = C.SpellIcon(id)
+  if not tex then return end
+  U.spellWaiting[id] = nil
+  for _, t in ipairs(list) do
+    t:SetTexture(tex)
+    if t.SetTexCoord then t:SetTexCoord(0.07, 0.93, 0.07, 0.93) end
+    t.panoplyCrest = nil
+  end
+end)
 
 -- the class crests: the game's class circle texture, cut to each class (the same cut as At Your Level's strip)
 CP.CREST = "Interface\\TargetingFrame\\UI-Classes-Circles"
@@ -300,8 +395,8 @@ end
 
 -- the plan dropdown's tooltip: what the plan drives, and (WoW Forever, under level 40) where the second spec comes from
 function CP:PlanTip()
-  -- (0.9.9.8.1, the class audit's row H5: the How to play text does not follow the plan, so the tooltip no longer says it does)
-  local body = "The plan is your talent plan: it sets the Talents tab and the talent, trainer and gear rows of the Overview's Now list. The How to play text does not change with it. Edits save as you make them; editing a ready-made plan keeps your own copy."
+  -- (the How to play text does not follow the plan, so the tooltip does not say it does)
+  local body = "The plan is your talent plan: it sets the Talents tab and the talent, trainer and gear rows of the Play tab's Now list. The How to play text does not change with it. Edits save as you make them; editing a ready-made plan keeps your own copy."
   local s = ST()
   if C.IsForever() and s and (s:Player().level or 1) < s.DUAL_SPEC_LEVEL then body = body .. "\n\nA second spec can be bought from your trainer at 40." end
   return body
@@ -398,7 +493,7 @@ function CP:PageMenuItems()
   local items = { { header = "Read about another class" } }
   for _, k in ipairs(self.CLASSES) do
     if k ~= own then
-      items[#items + 1] = { text = self.CLASS_NAME[k], checked = self:ViewClass() == k, tip = "Its Overview and How to play, to read. Talents, Spells, Gear and Pet are for your own character.",
+      items[#items + 1] = { text = self.CLASS_NAME[k], checked = self:ViewClass() == k, tip = "Its write-up and How to play, to read. Talents, Spells, Gear and Pet are for your own character.",
         func = function() CP:ReadClass(k) end }
     end
   end
@@ -479,8 +574,8 @@ Menu:RegisterTab("ClassPages", function(p)
   local levels = {}
   for i, label in ipairs(CP.LEVELS) do levels[i] = { text = label, value = i, tip = CP.LEVEL_TIP[i] } end
   p.writtenDD = Kit.Dropdown(p, { page = "class", label = "Written for: ", width = 260, height = 28, tip = "Written for",
-    -- (0.9.9.8.1, the class audit's row H11: each level has paragraphs and macros of its own, so "Nothing is ever hidden by it" was untrue)
-    tipBody = "How the text on this page is written and which parts start open. Each level also has some paragraphs and macros of its own, so the Overview and How to play show different ones as you change it.",
+    -- (each level has paragraphs of its own, so the tip says the text changes with it)
+    tipBody = "How the text on this page is written and which parts start open. Each level also has some paragraphs of its own, so About your class and How to play show different ones as you change it.",
     items = levels, get = function() return CP:Experience() end, set = function(n) CP:SetExperience(n) end,
     onChange = function() Menu:RefreshCurrent() end })
   p.pageMore = Skin.Button(p, "...", 34, 28, function(b) CP:OpenPageMenu(b) end, "More", "Read about another class, or reset this page.")
@@ -688,7 +783,7 @@ Panoply:On("PLAYER_LEVEL_UP", function() if not C.InCombat() then C.After(0.2, r
 -- Overview
 -------------------------------------------------------------------------------
 -- The Now list: up to five rows, each one action with the tab that handles it. Only rows that apply.
--- A row: { key, icon, icons = { textures }, title, sub, tab, go = { fn, tip, body } }
+-- A row: { key, icon, icons = { a texture, { item = id or link }, or { spell = id, name, icon } }, title, sub, tab, go = { fn, tip, body } }
 function CP:NowRows()
   local out = {}
   local s = ST()
@@ -712,7 +807,7 @@ function CP:NowRows()
       local nowV = sp.now and sp.now.buy.n > 0 and sp.now or nil
       if nowV or sp.next then
         local icons = {}
-        for _, r in ipairs((nowV or sp.next).rows) do if r.kind == "buy" and #icons < 5 then icons[#icons + 1] = r.icon or 134400 end end
+        for _, r in ipairs((nowV or sp.next).rows) do if r.kind == "buy" and #icons < 5 then icons[#icons + 1] = { spell = r.spell, name = r.name, icon = r.icon } end end
         local title = nowV and ("%d %s to buy now \194\183 %s"):format(nowV.buy.n, plural(nowV.buy.n, "spell"), s.Money(nowV.buy.cost)) or "Nothing to buy now"
         local sub = sp.next and ("Next visit: level %d, %d %s, %s"):format(sp.next.level, sp.next.buy.n, plural(sp.next.buy.n, "spell"), s.Money(sp.next.buy.cost)) or "Nothing left after this visit."
         out[#out + 1] = { key = "trainer", icons = icons, title = title, sub = sub, tab = "spells",
@@ -762,13 +857,15 @@ function CP:NowRows()
 end
 
 -- one row of the Now list; returns its height
-local function nowRow(p, holder, y, w, r)
-  local x = 0
-  local ICON = 28
+local function nowRow(p, holder, y, w, r, compact, x0)
+  local x = x0 or 0
+  local ICON = compact and 20 or 28
   if r.icon then U.Icon(holder, x, y, ICON, r.icon) x = x + ICON + SP.s
   elseif r.icons and #r.icons > 0 then
     for i, t in ipairs(r.icons) do
-      if type(t) == "table" then U.ItemIcon(holder, x + (i - 1) * (18 + 2), y + 0, 18, t.item)
+      -- a spell: its own picture and the game's tooltip for it; an item: the item's picture and tooltip
+      if type(t) == "table" and (t.spell or t.name) then U.SpellIcon(holder, x + (i - 1) * (18 + 2), y + 0, 18, t.name, t.spell, nil, nil, t.icon)
+      elseif type(t) == "table" then U.ItemIcon(holder, x + (i - 1) * (18 + 2), y + 0, 18, t.item)
       else U.Icon(holder, x + (i - 1) * (18 + 2), y + 0, 18, t) end
     end
     x = x + #r.icons * 20 + SP.s
@@ -789,6 +886,13 @@ local function nowRow(p, holder, y, w, r)
     right = right + Page.BTN + SP.s
   end
   local tw = max(60, w - x - right - SP.s)
+  if compact then
+    -- the Play tab's NOW card: one line per item, the detail after the title in the muted colour
+    local words = r.title .. ((r.sub and r.sub ~= "") and ("  " .. Skin.Code(Kit.Color("text.muted")) .. r.sub .. "|r") or "")
+    local th = U.Text(holder, x, y - 2, tw, 12, "text.primary", words, true)
+    p.nowRows[#p.nowRows + 1] = { row = r, link = link, go = go }
+    return max(ICON, th + 2, 22)
+  end
   local th = U.Text(holder, x, y, tw, 13, "text.primary", r.title, true, true)
   local sh = 0
   if r.sub and r.sub ~= "" then sh = U.Text(holder, x, y - th - 2, tw, 11, "text.muted", r.sub, true) end
@@ -885,7 +989,7 @@ end
 
 CP.TABS.overview = {
   Sig = function(v, w)
-    local parts = { v.level, tostring(v.own), tostring(CP:FirstRunWanted()) }
+    local parts = { v.level, tostring(v.own), tostring(CP:FirstRunWanted()), CP.Play and CP.Play:Sig(v, w) or "" }
     if v.own then for _, r in ipairs(CP:NowRows()) do parts[#parts + 1] = r.key .. ":" .. (r.title or "") .. ":" .. (r.sub or "") end end
     local s = ST()
     if s then parts[#parts + 1] = tostring(s:PlanValue()) .. tostring(CP:Experience()) end
@@ -905,13 +1009,32 @@ CP.TABS.overview = {
       else
         holder.firstRun = false
         if v.own then
+          -- the NOW card: one line per item, each with the tab that handles it
           local rows = CP:NowRows()
-          local hh = U.Text(top, 0, y, w, 13, "gold.title", "Now", false, true)
-          y = y - hh - SP.s
-          if #rows == 0 then y = y - U.Text(top, 0, y, w, 12, "text.muted", "Nothing needs you right now.", true) - SP.m end
-          for _, r in ipairs(rows) do y = y - nowRow(p, top, y, w, r) - SP.m end
-          y = y - SP.s
+          local card = Kit.Surface(top, 1)
+          card:SetPoint("TOPLEFT", top, "TOPLEFT", 0, y)
+          card:SetWidth(w)
+          card:SetAccent(Kit.Color("accent.secondary"))
+          local cy = -SP.s
+          local nw = U.Word(card, 12, cy - 2, 12, "gold.title", "Now", 60, true)
+          if #rows == 0 then cy = cy - U.Text(card, 12 + nw + SP.m, cy - 2, w - 24 - nw - SP.m, 12, "text.muted", "Nothing needs you right now.", true) - SP.s end
+          for _, r in ipairs(rows) do cy = cy - nowRow(p, card, cy, w - 12, r, true, 12 + nw + SP.m) - SP.xs end
+          card:SetHeight(-cy + SP.s)
+          holder.nowCard = card
+          y = y + cy - SP.s - SP.m
         end
+      end
+      -- Play: the buff button (Modules/ClassPages/PlayTab.lua), under the Now list
+      if CP.Play and not holder.firstRun then
+        local play = CreateFrame("Frame", nil, top)
+        play.panoplyGapOK = true
+        play:SetPoint("TOPLEFT", top, "TOPLEFT", 0, y)
+        play:SetWidth(w)
+        local ph = CP.Play:Fill(p, play, w, v)
+        play:SetHeight(max(1, ph))
+        holder.play = play
+        holder.playParts = { buff = p.buff }
+        y = y - ph - SP.m
       end
       top:SetSize(w, max(1, -y))
       holder.topH = -y
@@ -941,6 +1064,12 @@ CP.TABS.overview = {
     end
     p.nowRows = holder.nowRows
     p.firstRun = holder.firstRun
+    p.buff = nil
+    for k, v2 in pairs(holder.playParts or {}) do p[k] = v2 end
+    -- a holder drawn before: the buff card's words and pictures follow the group in place (no frame made); a head that needs another
+    -- height asks for one more redraw, which the tab's signature then gives a holder of its own
+    local bu = holder.playParts and holder.playParts.buff
+    if bu and bu.update and not bu.update() then C.After(0, function() if Menu.current == "class" then Menu:RefreshCurrent() end end) end
     local ch = U.PlaceCards(holder.sub, w)
     holder.sub:SetHeight(max(1, ch))
     return holder.topH + ch
@@ -1042,7 +1171,7 @@ CP.TABS.howto = {
       if indexW > 0 then
         -- the section index, on the left (it stays in view: the page scrolls only when a section is longer than the view)
         local yy = 0
-        for _, h in ipairs(CP.HOWTO) do
+        for _, h in ipairs(CP:HowtoList()) do
           local label = CP:HowtoLabel(h.key, v.class)
           local b = Kit.TextTab(holder, label, indexW - SP.m, function() CP:SetHowtoSection(h.key) if Panoply.History then Panoply.History:Note("howto") end Menu:RefreshCurrent() end,
             label, "Shows this part of How to play.")
@@ -1064,7 +1193,7 @@ CP.TABS.howto = {
       else
         -- Medium and Narrow: the index is a dropdown at the top
         local items = {}
-        for _, h in ipairs(CP.HOWTO) do items[#items + 1] = { text = CP:HowtoLabel(h.key, v.class), value = h.key } end
+        for _, h in ipairs(CP:HowtoList()) do items[#items + 1] = { text = CP:HowtoLabel(h.key, v.class), value = h.key } end
         local dd = Kit.Dropdown(holder, { page = "class", label = "Section: ", width = 260, height = 26, tip = "How to play", tipBody = "Pick the part to read.",
           items = items, get = function() return CP:HowtoSection() end,
           set = function(k) CP:SetHowtoSection(k) if Panoply.History then Panoply.History:Note("howto") end end, onChange = function() Menu:RefreshCurrent() end })

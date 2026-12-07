@@ -2,8 +2,7 @@
 -- the same folding header). One row a leftover quest or quest item, each with a checkbox, then the Clean Up button. An item is
 -- asked about in the section itself: the button row becomes Destroy / Cancel. Nothing is worked out here: what is listed and what
 -- a click does are Engine/GuideCleanup.lua's (GC:List, :CleanUp, :Confirm, :Cancel), one entry a click.
--- The question the guide asks by itself is shown here too (CS:Ask): one of the game's own boxes, Yes / No; what is asked and what an
--- answer does are Engine/GuideCleanup.lua's as well (GC:AskNext, :Answer).
+-- Nothing here opens a box or cleans anything by itself: only the player's clicks on these buttons do.
 local ADDON, Panoply = ...
 local Skin = Panoply.Skin
 local GC = Panoply.GuideCleanup
@@ -150,40 +149,4 @@ function CS:Layout(f, x, top, inner)
   box:SetSize(inner, y)
   box:Show()
   return y
-end
-
--------------------------------------------------------------------------------
--- The question the guide asks by itself: one of the game's own boxes
--------------------------------------------------------------------------------
--- Show the box for `ask` (GC:AskNext made it; ask.text is the question). Returns true when the game put it on screen.
--- Escape does not close it: only the click on Yes or No answers, so a No is always the player's own.
-function CS:Ask(ask)
-  local dialogs, show = _G.StaticPopupDialogs, _G.StaticPopup_Show
-  if type(dialogs) ~= "table" or type(show) ~= "function" then return false end
-  if not dialogs[GC.POPUP] then
-    dialogs[GC.POPUP] = {
-      text = "%s",
-      button1 = GC.YES,
-      button2 = GC.NO,
-      OnAccept = function(_, data) GC:Answer(data, true) end,
-      OnCancel = function(_, data, reason) GC:Answer(data, false, reason) end,
-      OnHide = function(_, data) GC:AskClosed(data) end,
-      timeout = 0,
-      whileDead = false,
-      hideOnEscape = false,
-      preferredIndex = 3,
-    }
-  end
-  local ok, dialog = pcall(show, GC.POPUP, ask.text, nil, ask)
-  if not ok then Panoply:Debug("clean-up question", dialog) return false end
-  return dialog ~= nil and dialog ~= false
-end
-
--- Take the box away (GC:StopAsking: a fight, a loading screen, the setting turned off, its entry gone).
-function CS:StopAsk()
-  local hide = _G.StaticPopup_Hide
-  if type(hide) ~= "function" then return false end
-  local ok, err = pcall(hide, GC.POPUP)
-  if not ok then Panoply:Debug("clean-up question", err) end
-  return ok
 end

@@ -8,16 +8,13 @@ local SUI = Panoply.SettingsUI
 
 ST.SETTINGS_NAME = "Talents & spells"
 ST.SETTINGS_ROWS = {
-  { type = "check", key = "specNextCard", label = "Show the next talent when I level up", tip = "A small card with the talent and why. You click the talent yourself; Panoply Suite never spends points." },
-  { type = "check", key = "specOutline", label = "Outline it in the talent window", indent = true, tip = "A thin outline on the talent in the game's talent window, or a dot on its tab." },
+  { type = "check", key = "specOutline", label = "Outline my next talent in the talent window", tip = "A thin outline on the talent in the game's talent window, or a dot on its tab." },
   { type = "heading", label = "At the trainer" },
   { type = "check", key = "trainerPanel", label = "Show the Trainer Helper beside the trainer window", tip = "Lists what to buy now with a tick and a Learn button, what waits for the next visit, and what there is no need to buy." },
   { type = "check", key = "trainerLearnNext", label = "Show the \"Learn next\" button", indent = true, tip = "One click learns one spell. Panoply Suite never buys anything on its own." },
   { type = "check", key = "trainerShowSkip", label = "Show the Skip group", indent = true, tip = "Off: what there is no need to buy is hidden from the list. That is a spell you already know a stronger rank of, or a recipe that gives no skill points soon. The game's own trainer window still shows it." },
   { type = "check", key = "trainerProfPanel", label = "Show recipes at profession trainers", tip = "Recipes for your skill, their cost, and which ones your profession plan uses." },
   { type = "heading", label = "Away from the trainer" },
-  { type = "check", key = "trainerToast", label = "Tell me when new spells are waiting", tip = "A short message when you level up and your trainer has something new. Never during a fight." },
-  { type = "check", key = "trainerArrowOffer", label = "Offer to point the arrow to my trainer", indent = true, tip = "The nearest class trainer for your faction, by travel time. Your route is not changed." },
   { type = "check", key = "trainerMenuLine", label = "Trainer visits in my route", tip = "When spells or a profession rank wait for you, the Guide page's route has a step for the trainer." },
   { type = "heading", label = "Money" },
   { type = "check", key = "trainerMoneyWarn", label = "Warn me when I will be short for training" },

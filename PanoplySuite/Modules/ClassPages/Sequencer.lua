@@ -12,7 +12,7 @@
 --     turns it off). Saved for the character under PanoplySuiteCharDB.classSequencer = { shown = false } only after a change.
 --
 -- What it reads from the game, all read-only, every call through Panoply.Compat (C.Call, pcall-guarded; a missing API is a blank, not an
--- error). WHICH OF THESE EXIST AND ANSWER AS EXPECTED ON EACH CLIENT IS UNVERIFIED in the real game:
+-- error; a call a client does not have leaves its part blank):
 --   spell icon          C_Spell.GetSpellTexture(name)   (WoW Forever)      GetSpellTexture(name)   (Classic Era)
 --   cooldown            C_Spell.GetSpellCooldown(name)  (table, Forever)   GetSpellCooldown(name)  (start, duration, enabled)
 --   usable, Mana        C_Spell.IsSpellUsable(name)     (Forever)          IsUsableSpell(name)     (Era)
@@ -39,7 +39,7 @@ S.GCD = 1.6            -- a cooldown this short is the global cooldown, not the 
 -- scope "never casts" to it alone (profession craft buttons and quest-item buttons elsewhere in the suite do cast when clicked). The Beta
 -- line lives in the section's ? tooltip (S.HelpText), with the probe's summary of what this client shares in combat.
 S.TITLE = "Next ability display"
--- (0.9.9.8.1, the class audit's rows R1, P7 and R11: the words say what the display does, no more. The whole display is hidden
+-- (the words say what the display does, no more. The whole display is hidden
 -- by CP.HIDDEN.rotationHelper; these are the words it would show again.)
 S.INTRO = "Shows a fixed order of abilities and marks the first one's button on your action bar. It does not skip an ability that is on cooldown. You press your own buttons; this display never casts."
 S.SCOPE = "The next ability display never casts; it shows what to press next."
@@ -413,14 +413,29 @@ function S:Fill(c, holder, v)
   end
   rec.title = Skin.Name(c, 13, Skin.colors.heading)
   c.y = put(rec.title, c, PAD, c.y, c.inner, seqs[1] and seqs[1].label or "") - SP.xs
-  -- the strip: S.CHIPS boxes, two across (four when the card is wide), made once; later only their text and icon change
-  local cols = c.inner >= 760 and S.CHIPS or 2
+  -- the strip: S.CHIPS boxes, made once; later only their text and icon change. Four across when the card is wide AND the longest
+  -- step it can show ("Next: " + the name, in every order of the class and the player's own rotation) fits a box on one line; else
+  -- two across, else one, so a step's name is shown whole
   local gap = SP.s
-  local cw = math.floor((c.inner - (cols - 1) * gap) / cols)
   local probe = Skin.Name(c, 12, Skin.colors.heading)
   local probe2 = Skin.Ink(c, 11, Skin.colors.inkSoft)
   local iconSize = 28
-  local textW = cw - 8 - iconSize - 8 - 6
+  local longest = 0
+  local ownView = rec.own and CP.Rot and CP.Rot:ActiveView() or nil
+  local orders = {}
+  if ownView then orders[1] = ownView end
+  for _, q in ipairs(seqs) do orders[#orders + 1] = q end
+  for _, q in ipairs(orders) do
+    for _, st in ipairs(q.steps or {}) do
+      probe:SetText("Next: " .. tostring(st.name or ""))
+      longest = math.max(longest, math.ceil(Skin.TextWidth(probe)) + 2)
+    end
+  end
+  local function boxW(n) return math.floor((c.inner - (n - 1) * gap) / n) end
+  local function textOf(n) return boxW(n) - 8 - iconSize - 8 - 6 end
+  local cols = (c.inner >= 760 and textOf(S.CHIPS) >= longest) and S.CHIPS or (textOf(2) >= longest and 2 or 1)
+  local cw = boxW(cols)
+  local textW = textOf(cols)
   probe:SetText("Wg"); probe2:SetText("Wg")
   local nameH, stateH = TH(probe, textW), TH(probe2, textW)
   probe:SetText(""); probe2:SetText("")

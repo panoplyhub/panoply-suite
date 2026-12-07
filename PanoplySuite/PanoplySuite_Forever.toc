@@ -7,7 +7,7 @@
 ## AddonCompartmentFunc: PanoplySuite_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: PanoplySuite_OnAddonCompartmentEnter
 ## AddonCompartmentFuncOnLeave: PanoplySuite_OnAddonCompartmentLeave
-## Version: 0.9.9.8.1
+## Version: 0.9.9.9
 ## DefaultState: enabled
 ## X-License: GPL-3.0-only (see LICENSE and NOTICE.md)
 ## OptionalDeps: PanoplySuite_QuestData, PanoplySuite_RouteData, PanoplySuite_Data
@@ -569,6 +569,7 @@ Engine\ProfGuide.lua
 Engine\ProfDetect.lua
 Engine\ProfPlans.lua
 Engine\ProfCamp.lua
+Engine\ProfMarket.lua
 Engine\Sync.lua
 Engine\DropQuests.lua
 Engine\GuideCleanup.lua
@@ -624,6 +625,8 @@ UI\Home.lua
 UI\Pages.lua
 UI\Professions.lua
 UI\ProfPage.lua
+UI\ProfDeskModel.lua
+UI\ProfDesk.lua
 UI\ProfTracker.lua
 UI\Wizard.lua
 UI\Tour.lua
@@ -664,6 +667,7 @@ Modules\Auctions\Auctions.lua
 Modules\Auctions\Trade.lua
 Modules\Auctions\Panel.lua
 Modules\Auctions\Shopping.lua
+Modules\Auctions\BuyList.lua
 Modules\Auctions\Verdict.lua
 Modules\Auctions\Host.lua
 Modules\Auctions\Sell.lua
@@ -682,6 +686,7 @@ Modules\SpecTrainer\Data\TalentData.lua
 Modules\SpecTrainer\Data\ForeverTalentData.lua
 Modules\SpecTrainer\Data\ForeverTalentText.lua
 Modules\SpecTrainer\Data\ForeverBuilds.lua
+Modules\SpecTrainer\Data\ForeverAdvice.lua
 Modules\SpecTrainer\Specs.lua
 Modules\SpecTrainer\Core.lua
 Modules\SpecTrainer\Visits.lua
@@ -716,6 +721,10 @@ Modules\ClassPages\ActionGlow.lua
 Modules\ClassPages\Editor.lua
 Modules\ClassPages\Page.lua
 Modules\ClassPages\PageTabs.lua
+Modules\ClassPages\OwnButton.lua
+Modules\ClassPages\Data\Buffs.lua
+Modules\ClassPages\BuffButton.lua
+Modules\ClassPages\PlayTab.lua
 Modules\Alts\Alts.lua
 Modules\Alts\Hall.lua
 Modules\Map\Map.lua
@@ -745,6 +754,7 @@ Modules\HunterPet\Recorder.lua
 Modules\HunterPet\PetLog.lua
 Modules\HunterPet\Panel.lua
 Modules\HunterPet\PetTab.lua
+Modules\HunterPet\Feed.lua
 Modules\Rotation\Rotation.lua
 Modules\Legacy\Data.lua
 Modules\Legacy\Legacy.lua
@@ -765,13 +775,21 @@ Modules\FarmFinder\Atlas.lua
 Modules\FarmFinder\Session.lua
 Modules\FarmFinder\ItemsForever.lua
 Modules\FarmFinder\Items.lua
+Modules\FarmFinder\RouteValue.lua
+Modules\FarmFinder\PathRecord.lua
 Modules\FarmFinder\Window.lua
+Modules\FarmFinder\Ranking.lua
 Modules\FarmFinder\Recent.lua
 Modules\FarmFinder\Tooltip.lua
 Modules\FarmFinder\Page.lua
 UI\Misc.lua
 Modules\MarkKeys\MarkKeys.lua
 Modules\Bags\Page.lua
+Modules\Reminders\Data.lua
+Modules\Reminders\Core.lua
+Modules\Reminders\Kinds.lua
+Modules\Reminders\Screen.lua
+Modules\Reminders\Settings.lua
 UI\AlertSources.lua
 UI\PaceMark.lua
 UI\LevelCard.lua

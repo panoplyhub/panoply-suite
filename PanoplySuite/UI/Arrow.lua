@@ -235,21 +235,61 @@ function Arrow:HandTarget()
   return m, x, y, label
 end
 
+-- 0.9.9.9: farming owns the arrow while it runs (Modules/FarmFinder/Planner.lua PL.Aim), separate from the guide. The farm's aim is
+-- the arrow's target the way a spot picked by hand is (so the guide's router takes the player to it along real roads), above the
+-- guide's step. A spot picked by hand BEFORE farming started (its key: `suppress`) waits under the farm; one picked WHILE farming wins
+-- until it is reached or cleared. Stop farming (Arrow:FarmRelease) hands the arrow back to what had it: the guide's step, the waiting
+-- waypoint, or nothing. Arrow.farm = { suppress, target = { m, x, y (0..1), label } } | nil.
+function Arrow:HandKey()
+  local m, x, y = self:HandTarget()
+  return m and (m .. ":" .. x .. ":" .. y) or nil
+end
+function Arrow:FarmAim(m, x, y, label, suppress)
+  if not (m and x and y) then return false end
+  self.farm = self.farm or { suppress = suppress }
+  self.farm.target = { m = m, x = x, y = y, label = label }
+  self:Create()
+  self:Retarget()
+  self:Refresh()
+  return true
+end
+function Arrow:FarmRelease()
+  if not self.farm then return false end
+  self.farm = nil
+  if self.frame then self:Retarget() self:Refresh() end
+  return true
+end
+-- the farm holds the arrow now: farming, and no spot picked by hand while farming is in front of it
+function Arrow:FarmOwning()
+  local f = self.farm
+  if not (f and f.target) then return false end
+  local key = self:HandKey()
+  return key == nil or key == f.suppress
+end
+
 function Arrow:Retarget()
   local m, x, y, label = Panoply.Engine:Target()
   -- Waypoints (/panoply way, map Ctrl-right-click, quest icons) come before the guide step.
   local hm, hx, hy, hl = self:HandTarget()
+  -- farming (above): the farm's aim takes the hand-picked place unless a spot was picked by hand while farming
+  local fa = self.farm and self.farm.target
+  if fa and (not hm or (hm .. ":" .. hx .. ":" .. hy) == self.farm.suppress) then hm, hx, hy, hl = fa.m, fa.x, fa.y, fa.label end
   if hm then m, x, y, label = hm, hx, hy, hl end
   -- WoW Forever with PanoplyGuide's engine: a spot picked by hand is routed by PanoplyGuide too (and let go when it is reached or cleared)
   local PE = Panoply.PanoplyGuideEngine
   -- A profession step shown in front of PanoplyGuide's step (modes Mixed and Professions only) is
   -- routed the same way, as long as it is the step in front and no spot was picked by hand (that wins, as on Classic Era); when the
   -- detour ends, nil lets PanoplyGuide go back to its own target. Before this the arrow kept pointing at PanoplyGuide's target.
+  local routed = false
   if PE and PE:Active() then
     local pm_, px_, py_, pl_ = hm, hx, hy, hl
     local E = Panoply.Engine
     if not pm_ and E.detour and not E.dungeon then pm_, px_, py_, pl_ = E:Target(E.detour) end
-    PE:SetHandTarget(pm_, px_, py_, pl_)
+    routed = PE:SetHandTarget(pm_, px_, py_, pl_) == true
+  end
+  -- (farm-owned, 0.9.9.9 review item 5: whether the guide's router took the farm's aim; false: the arrow goes straight to it)
+  if self.farm then
+    if fa and hm == fa.m and hx == fa.x and hy == fa.y then self.farm.routed = routed else self.farm.routed = nil end
   end
   -- the route follows a hand-picked spot; when it is reached or cleared, back to the guide's target
   local hand = hm and (hm .. ":" .. hx .. ":" .. hy) or nil

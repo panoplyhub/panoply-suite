@@ -1630,6 +1630,8 @@ function UI:Refresh()
     for i = 1, nUp do
       local idx = (self.mode == "step" and E.index or 0) + i
       if self.mode == "install" or (step and step.isTravel) then idx = E.index + i - 1 end   -- travel: the guide's step comes next
+      -- (a flight in front already is the guide's flight step: Up next starts after it, never the same flight twice)
+      if step and step.isTravel and step.kind == "fly" and ST.FlightTrip(E.steps[E.index]) then idx = idx + 1 end
       local s = E.steps[idx]
       if prof or DG then s = upcoming[i] end
       if s then list[#list + 1] = s end

@@ -3,7 +3,7 @@
 -- as before, and nothing saved is renamed (PanoplySuiteCharDB.hunterPet, PanoplySuiteDB.hunterPetBeasts).
 --
 --   Pet strip        the pet's name, its family's icon and name, level, loyalty, happiness (the game's face, in its colour), training
---                    (0.9.9.8.1: Feed is a plain line of the foods under the strip, not a button with a menu: CP.HIDDEN.petFeedMenu)
+--                    (Feed is a plain line of the foods under the strip, not a button with a menu: CP.HIDDEN.petFeedMenu)
 --                    points "70 total · 7 spent · 63 free"; Families, Feed (what this family eats), Point me to the stable master.
 --   Abilities        (left, Wide) one row per ability the family can learn: its icon, name, rank pips (filled = learned or on the pet,
 --                    gold outline = in the plan, grey = not planned, lock = needs a higher pet level), the training points of the planned
@@ -222,7 +222,7 @@ local function drawStrip(p, holder, w, fam)
   end
   p.familiesBtn = button(P.familiesOpen and "Close families" or "Families", function() P.familiesOpen = not P.familiesOpen Menu:RefreshCurrent() end,
     "Families", "Every pet family: what it eats and its special abilities. Click one to plan for it.")
-  -- 0.9.9.8.1: the Feed button opened a menu whose rows did nothing. While that menu is hidden (Modules/ClassPages/Core.lua
+  -- An older Feed button opened a menu whose rows did nothing. While that menu is hidden (Modules/ClassPages/Core.lua
   -- CP.HIDDEN.petFeedMenu) there is no button: the foods are a plain line under the strip (P:FoodLine, below).
   p.feedBtn = nil
   if not CP:IsHidden("petFeedMenu") then
@@ -280,6 +280,90 @@ local function drawStrip(p, holder, w, fam)
   end
   return bottom + SP.m
 end
+
+-- The Feed section: the food the player picks from the bags, what the pet eats, and Panoply's own Feed button on the screen
+-- (Modules/HunterPet/Feed.lua): one click = Feed Pet on that food. It takes the place of an older menu whose rows did nothing
+-- (CP.HIDDEN.petFeedMenu stays true: that menu does not come back). Returns its height.
+P.FEED_ROWS = 8
+local function drawFeed(p, holder, x, y, w, fam)
+  local F = Panoply.PetFeed
+  if not F then return 0 end
+  local out = { rows = {} }
+  p.petFeed = out
+  local st = F:State()
+  out.state = st
+  local fight = C.InCombat()
+  local f = Kit.Surface(holder, 1)
+  f:SetPoint("TOPLEFT", holder, "TOPLEFT", x, y)
+  f:SetWidth(w)
+  local PAD, iw = 12, w - 24
+  local yy = -PAD
+  local hh = U.Text(f, PAD, yy, iw, 14, "gold.title", "Feed your pet", false, true)
+  yy = yy - hh - SP.xs
+  local diet = P:DietText(fam)
+  local dh = U.Text(f, PAD, yy, iw, 11, "text.muted", (diet ~= "" and ("Your pet's family eats: %s. "):format(diet) or "")
+    .. "Pick a food below; Panoply's Feed button on your screen feeds one per click (or per press of the key you bind to it).", true)
+  yy = yy - dh - SP.s
+  -- the state, in plain words
+  local stLine = st.line or ""
+  local sh = U.Text(f, PAD, yy, iw, 12, (st.ok and not st.low) and "text.primary" or "state.warn", stLine, true, true)
+  out.line = stLine
+  yy = yy - sh - SP.s
+  -- the foods in the bags (icon + quality-coloured name + count; the game's tooltip on the icon)
+  local foods = F:Foods()
+  out.foods = foods
+  if #foods == 0 then
+    local nh = U.Text(f, PAD, yy, iw, 12, "text.muted", "No food in your bags." .. (diet ~= "" and (" Your pet eats " .. diet .. ".") or ""), true)
+    yy = yy - nh - SP.s
+  end
+  local pick = F:Food()
+  for i, e in ipairs(foods) do
+    if i > P.FEED_ROWS then break end
+    local row = CreateFrame("Button", nil, f)
+    row.panoplyGapOK = true
+    row:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, yy)
+    row:SetSize(iw, 24)
+    local ic = U.ItemIcon(row, 2, -2, 20, e.link or e.item)
+    local note = (e.item == pick) and "picked" or (e.refused and "your pet refused it before") or (e.low and "too low for your pet") or nil
+    local dim = e.refused or e.low
+    local _, _, nfs = U.Word(row, 28, -4, 12, "text.primary", C.ItemNameText(e.item) .. (e.count > 1 and ("  x" .. e.count) or ""), iw - 210)
+    if dim then nfs:SetAlpha(0.6) end
+    if note then
+      local _, _, ns = U.Word(row, 0, -4, 11, (e.item == pick) and "gold.title" or "text.muted", note, 200)
+      ns:ClearAllPoints(); ns:SetPoint("TOPRIGHT", row, "TOPLEFT", iw - 4, -4)
+    end
+    if e.item == pick then Kit.ListBack(f, PAD, yy, iw, 24, 2) end
+    row:SetScript("OnClick", function() F:SetFood(e.item) Menu:RefreshCurrent() end)
+    Skin.Tooltip(row, "Feed this", "The Feed button uses this food. Panoply only picks the food; you feed with one click.")
+    out.rows[#out.rows + 1] = { item = e.item, button = row, icon = ic, note = note }
+    yy = yy - 24 - 2
+  end
+  yy = yy - SP.xs
+  -- in a fight: the button keeps its food
+  if fight then
+    local fh = U.Text(f, PAD, yy, iw, 12, "state.warn", F.MSG.frozen, true)
+    out.frozen = F.MSG.frozen
+    yy = yy - fh - SP.s
+  end
+  -- the button on the screen, or off it (out of a fight only)
+  local shownNow = F:IsShown()
+  local label = shownNow and "Take the Feed button off my screen" or "Show the Feed button on my screen"
+  local b = Skin.Button(f, label, 200, 24, function() local ok, m = F:Show(not F:IsShown()) P.feedMsg = m Menu:RefreshCurrent() end, label,
+    shownNow and "Hides Panoply's Feed button." or "Puts Panoply's Feed button on your screen: one click feeds the picked food. Right-drag it to move it; set a key for it in the game's Key Bindings, under Panoply Suite.")
+  if not shownNow then b:SetPrimary(true) end
+  if fight then b:SetEnabledLook(false) end
+  Skin.FitButton(b, 160, iw)
+  b:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, yy - SP.xs)
+  out.toggle = b
+  yy = yy - 24 - SP.s - SP.xs
+  local th = U.Text(f, PAD, yy, iw, 11, "text.muted", P.feedMsg or (shownNow and "On your screen. Right-drag it to move it." or "Not on your screen."), true)
+  yy = yy - th - SP.s
+  local h = ceil(-yy + PAD - SP.s)
+  f:SetHeight(h)
+  out.card = f
+  return h
+end
+P.DrawFeed = drawFeed
 
 -- "Eats: meat and fish. You feed your pet yourself, with the game's Feed Pet." nil when the family's foods are not known.
 function P:FoodLine(fam)
@@ -601,7 +685,7 @@ CP.TABS.pet = {
   Sig = function(v, w)
     local st = P:Strip()
     return table.concat({ P.rev or 0, tostring(P.PetLog and P.PetLog:IsOn()), tostring(P.PetLog and select(1, P.PetLog:Counts())), tostring(P:View()), tostring(P.sel and (P.sel.key .. P.sel.rank)), P.budgetMode, tostring(P.onlyNow),
-      tostring(P.familiesOpen), v.band, P.HunterLevel(), tostring(Panoply.SpecTrainer and Panoply.SpecTrainer:PlanValue()), st and (tostring(st.name) .. tostring(st.level) .. tostring(st.happy) .. tostring(st.loyalty) .. tostring(st.points) .. tostring(st.spent)) or "-" }, "|")
+      tostring(P.familiesOpen), v.band, P.HunterLevel(), tostring(C.InCombat()), tostring(P.feedMsg), P.FeedSig and P:FeedSig() or "", tostring(Panoply.SpecTrainer and Panoply.SpecTrainer:PlanValue()), st and (tostring(st.name) .. tostring(st.level) .. tostring(st.happy) .. tostring(st.loyalty) .. tostring(st.points) .. tostring(st.spent)) or "-" }, "|")
   end,
   Draw = function(p, holder, w, viewH, v)
     if holder.drawn then return holder.panoplyH end
@@ -625,6 +709,8 @@ CP.TABS.pet = {
       p.petBuildCard = card
       y = y - ch - SP.m
     end
+    -- Feed: the food and Panoply's own Feed button
+    if Panoply.PetFeed and v.own then y = y - drawFeed(p, holder, 0, y, min(w, 640), fam) - SP.m end
     local wide = v.band == "wide"
     if wide then
       local gap = SP.l + SP.s
@@ -643,7 +729,38 @@ CP.TABS.pet = {
   end,
 }
 
+-- what the Feed section shows, for the tab's signature
+function P:FeedSig()
+  local F = Panoply.PetFeed
+  if not F then return "" end
+  local st = F:State()
+  local t = { tostring(st.line), tostring(F:Food()), tostring(F:IsShown()) }
+  for _, e in ipairs(F:Foods()) do t[#t + 1] = e.item .. "x" .. e.count .. tostring(e.refused) .. tostring(e.low) end
+  return table.concat(t, ",")
+end
+
 -- the pet, a tame, a rank learned: the Pet tab follows it
 Panoply:Listen("HUNTERPET_CHANGED", function()
   if Menu.current == "class" and CP.topic == "pet" and Menu.frame and Menu.frame:IsShown() and not C.InCombat() then Menu:RefreshCurrent() end
 end)
+-- bags, the pet and the fight's start and end: the Feed section follows them. Many events together (looting, selling: one BAG_UPDATE
+-- per bag change) are one redraw a moment later; bag changes in a fight wait for its end (the fight's start and end redraw at once).
+local feedPending = false
+local function feedSoon()
+  if feedPending then return end
+  feedPending = true
+  C.After(0.3, function()
+    feedPending = false
+    if Menu.current == "class" and CP.topic == "pet" and Menu.frame and Menu.frame:IsShown() then
+      P.feedRedraws = (P.feedRedraws or 0) + 1
+      Menu:RefreshCurrent()
+    end
+  end)
+end
+for _, ev in ipairs({ "BAG_UPDATE", "UNIT_PET", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }) do
+  Panoply:On(ev, function()
+    if not (Menu.current == "class" and CP.topic == "pet" and Menu.frame and Menu.frame:IsShown()) then return end
+    if ev == "BAG_UPDATE" and C.InCombat() then return end
+    feedSoon()
+  end)
+end

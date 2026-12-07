@@ -4,7 +4,7 @@
 -- (Sequencer.lua S:Steps takes its plain path), and a condition saved earlier stays in the saved data, ignored. With it ON a step of a
 -- rotation (built-in steps carry none) may carry a condition text, and a rotation may hold steps that are the player's own macros.
 --   condition text = zero or more {helper conditions}, then optionally ONE macro line
---       {target.hp<20} {mana>30, !buff:Aspect of the Hawk} [@target,harm,nodead] Serpent Sting; [mod:shift] Multi-Shot
+--       {target.hp<20} {mana>30, !buff:Aspect of the Hawk} [@target,harm,nodead] Serpent Sting; [@mouseover,harm,nodead] Multi-Shot
 --   * The macro line is evaluated by the game's own macro rules with SecureCmdOptionParse, READ ONLY: it returns the text of the first
 --     clause whose [conditions] hold; it casts nothing. A nil or empty answer, a call that errors or that does not exist means "skip this
 --     step". The answer is resolved to a spell with the spell-info call and that spell is what the strip shows and the highlight lights.
@@ -24,8 +24,8 @@
 --   * A macro step holds only the macro's NAME and place (CustomRotations.lua); the strip shows the spell GetMacroSpell reports for it now. The
 --     macro's text is never read into anything, edited or run.
 -- Reads only: SecureCmdOptionParse, GetMacroInfo, GetNumMacros, GetMacroSpell, the unit, aura, power, cooldown and spell calls, each through
--- Panoply.Compat's C.Call (pcall-guarded; a missing call is a "false", not an error). WHICH OF THEM EXIST AND ANSWER AS READ HERE ON EACH GAME, AND
--- WHETHER SecureCmdOptionParse MAY BE CALLED FROM ADD-ON CODE IN COMBAT, IS UNVERIFIED in the real game.
+-- Panoply.Compat's C.Call (pcall-guarded; a missing call is a "false", not an error). A call the game does not have, or refuses (in a
+-- fight too), only makes its condition false; it never breaks the page.
 -- Original code; no other add-on's code or grammar was used.
 local ADDON, Panoply = ...
 local CP = Panoply.ClassPages
@@ -42,7 +42,7 @@ K.HELP = {
   "Health: target.hp or player.hp, then < > <= >= or = and a percent. Your own power: mana, rage, energy or focus the same way.",
   "Effects: buff:Name is on you, debuff:Name is on your target and yours. Add seconds: debuff:Serpent Sting<3 is true when it is missing or has under 3 seconds left. ! in front means is not there: !buff:Name.",
   "Spells: ready:Name is known and off cooldown. proc:Name is lit by the game's spell highlight where the game says so, else usable.",
-  "After the brackets you may add a macro line in the game's own macro rules: [@target,harm,nodead] Serpent Sting; [mod:shift] Multi-Shot. The first part that matches decides the spell shown.",
+  "After the brackets you may add a macro line in the game's own macro rules: [@target,harm,nodead] Serpent Sting; [@mouseover,harm,nodead] Multi-Shot. The first part that matches decides the spell shown.",
   K.ENEMIES_WHY,
 }
 

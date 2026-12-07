@@ -131,6 +131,9 @@ function PD.ItemName(id)
   if it and it.name then return it.name end
   local QD = Panoply.QuestData
   local n = QD and QD.ItemName and QD:ItemName(id)
+  -- (an item only the published plans know: new in WoW Forever, not in our tables)
+  local PRx = Panoply.Professions
+  if not n and PRx and PRx.PublishedItemName then n = PRx.PublishedItemName(id) end
   return n or "an item"
 end
 
@@ -206,6 +209,127 @@ function PD.NpcSpot(id)
   if w and w.map then return { map = w.map, x = w.x, y = w.y, name = w.name, title = w.title, npc = id } end
   return nil
 end
+
+-------------------------------------------------------------------------------
+-- Where to learn and where to buy: the published guide first, then the guide engine's profession guides, then our own tables.
+-- The published guide (the data add-on's Professions/Published.lua) names who teaches each rank and who sells what;
+-- the guide engine's profession guides (Professions/People.lua) say the same where the published page says nothing, and
+-- where a person stands on the map. Our own tables (World.lua) come last.
+-------------------------------------------------------------------------------
+local function published()
+  local e = rawget(_G, "PanoplySuiteQuestData")
+  local P = type(e) == "table" and e.ProfPublished
+  return (type(P) == "table" and type(P.plans) == "table") and P or nil
+end
+local function enginePeople()
+  local e = rawget(_G, "PanoplySuiteQuestData")
+  local P = type(e) == "table" and e.ProfPeople
+  return (type(P) == "table" and type(P.npcs) == "table" and type(P.profs) == "table") and P or nil
+end
+PD.EnginePeople = enginePeople
+
+-- A person as the guide engine's profession guides place them: { map, x, y, name, npc, side } (x, y 0..1), or nil
+function PD.EngineSpot(id)
+  local E = enginePeople()
+  local n = E and E.npcs[id]
+  if type(n) ~= "table" or not n[2] then return nil end
+  return { map = n[2], x = (n[3] or 0) / 100, y = (n[4] or 0) / 100, name = n[1], npc = id, side = n[5], engine = true }
+end
+-- Where a person stands: the guide engine's place for them first, else our own
+function PD.PersonSpot(id)
+  local s = PD.EngineSpot(id)
+  if s then
+    local w = world().npcs[id]
+    s.title = w and w.title
+    return s
+  end
+  return PD.NpcSpot(id)
+end
+
+-- Who to go to, as lists { from = "guide" | "engine", ids = { npc ids } } in the order they are asked: the published guide's
+-- people, then the guide engine's.
+-- kind "rank" (key: 1 Apprentice .. 4 Artisan, of profName), "learn" (key: a recipe's spell id), "item" (key: an item id).
+-- A recipe or an item is looked up across every profession's page (an id means the same thing on all of them).
+-- A rank whose list the saved page holds for one side only is that side's: the other side is not sent to those people.
+-- An item the guide gives a list of sellers for (a recipe item) is asked in that order too. A tool or a material is sold by
+-- many: the sellers the guide names in passing and the guide engine's are ONE list { from = "pool", ids, guide = { [npc] = true } },
+-- to which the caller adds our own, and the nearest of them all answers.
+local whoIndex
+local function buildWho()
+  local P, E = published(), enginePeople()
+  local ix = { src = P, eng = E, guideLearn = {}, guideItem = {}, guideAlso = {}, engLearn = {}, engItem = {} }
+  local function merge(into, key, ids)
+    local t = into[key]
+    if not t then t = {}; into[key] = t end
+    local seen = {}
+    for _, i in ipairs(t) do seen[i] = true end
+    for _, i in ipairs(ids or {}) do if not seen[i] then seen[i] = true; t[#t + 1] = i end end
+  end
+  for _, pl in pairs(P and P.plans or {}) do
+    for spell, ids in pairs(pl.taught or {}) do merge(ix.guideLearn, spell, ids) end
+    for item, ids in pairs(pl.sold or {}) do merge(ix.guideItem, item, ids) end
+    for item, ids in pairs(pl.also or {}) do merge(ix.guideAlso, item, ids) end
+  end
+  for _, pr in pairs(E and E.profs or {}) do
+    for spell, ids in pairs(pr.learn or {}) do merge(ix.engLearn, spell, ids) end
+    for item, ids in pairs(pr.buy or {}) do merge(ix.engItem, item, ids) end
+  end
+  return ix
+end
+function PD.Who(kind, profName, key)
+  if key == nil then return {} end
+  if not whoIndex or whoIndex.src ~= published() or whoIndex.eng ~= enginePeople() then whoIndex = buildWho() end
+  local P, E = whoIndex.src, whoIndex.eng
+  local guide, engine
+  if kind == "rank" then
+    local pl = P and P.plans[profName or ""]
+    local r = pl and pl.ranks and pl.ranks[key]
+    guide = r and r.who
+    if r and r.side then
+      local f = _G.UnitFactionGroup and _G.UnitFactionGroup("player")
+      local me = (f == "Horde" and "H") or (f == "Alliance" and "A") or nil
+      if me ~= r.side then guide = me and r["who" .. me] or nil end
+    end
+    local pr = E and E.profs[profName or ""]
+    engine = pr and pr.ranks and pr.ranks[key]
+  elseif kind == "learn" then
+    guide, engine = whoIndex.guideLearn[key], whoIndex.engLearn[key]
+  elseif kind == "item" then
+    guide, engine = whoIndex.guideItem[key], whoIndex.engItem[key]
+    local also = whoIndex.guideAlso[key]
+    if not (guide and #guide > 0) and ((also and #also > 0) or (engine and #engine > 0)) then
+      local ids, named, seen = {}, {}, {}
+      for _, i in ipairs(also or {}) do if not seen[i] then seen[i] = true; ids[#ids + 1] = i end named[i] = true end
+      for _, i in ipairs(engine or {}) do if not seen[i] then seen[i] = true; ids[#ids + 1] = i end end
+      return { { from = "pool", ids = ids, guide = named } }
+    end
+  end
+  local out = {}
+  if guide and #guide > 0 then out[#out + 1] = { from = "guide", ids = guide } end
+  if engine and #engine > 0 then out[#out + 1] = { from = "engine", ids = engine } end
+  return out
+end
+-- does the published guide or the guide engine name anybody for this need?
+function PD.WhoKnown(kind, profName, key) return #PD.Who(kind, profName, key) > 0 end
+
+-- The level and the price the published guide gives for a rank are the ones shown: laid over our own rank records once, at
+-- load (our own numbers are kept beside them as ownMinLevel / ownFee). A rank the page gives no number for keeps ours.
+function PD.ApplyGuideRanks()
+  local P = published()
+  local n = 0
+  for name, pl in pairs(P and P.plans or {}) do
+    local prof = PD[name]
+    for idx, r in pairs(type(pl.ranks) == "table" and pl.ranks or {}) do
+      local rk = type(prof) == "table" and type(prof.ranks) == "table" and prof.ranks[idx]
+      if type(rk) == "table" then
+        if r.level and rk.ownMinLevel == nil then rk.ownMinLevel = rk.minLevel or false; rk.minLevel = r.level; n = n + 1 end
+        if r.fee and rk.ownFee == nil then rk.ownFee = rk.fee or false; rk.fee = r.fee; n = n + 1 end
+      end
+    end
+  end
+  return n
+end
+PD.ApplyGuideRanks()
 
 local function travel(pos, spot)
   if not (Panoply.Nav and spot) then return 1e9 end

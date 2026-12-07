@@ -24,7 +24,6 @@
 --   * Look (Skin v3 colours, no bloom, no glow texture): Subtle = a steady 2 px cerulean border; Strong = a 3 px gold border that pulses
 --     (an alpha animation of our own frame). It is the highlight of an action button; the skin's rule against glow
 --     effects in the window chrome stands.
--- What of this only the real game can prove is listed (UNVERIFIED).
 -- Original code; no other add-on's code, layout or art was used.
 local ADDON, Panoply = ...
 local CP = Panoply.ClassPages

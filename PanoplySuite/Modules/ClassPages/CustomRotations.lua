@@ -65,7 +65,7 @@ end
 -------------------------------------------------------------------------------
 -- The saved data
 -------------------------------------------------------------------------------
--- the specialisation the rotations belong to: "spec<n>" where the game has them, else "all". WHICH CLIENT ANSWERS IS UNVERIFIED.
+-- the specialisation the rotations belong to: "spec<n>" where the game answers with one, else "all".
 -- A client that has specialisations may answer nothing for the first moments after login (or for a
 -- character who has none yet). "all" is the stable key for those moments, and what was filed under it is MOVED into the specialisation's own
 -- list the first time the game names one (R:Spec -> migrate): a rotation made in that window is never lost under a key that is not read again,

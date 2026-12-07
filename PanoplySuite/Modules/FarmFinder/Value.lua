@@ -90,7 +90,8 @@ function V.Quote(item)
       q.current, q.age, q.label = yours, 0, "your price"
     elseif P.Lookup then
       local ok, best = pcall(P.Lookup, item)
-      if ok and best and tonumber(best.price) then q.current, q.age, q.label = best.price, tonumber(best.age) or 0, best.label end
+      -- (no age given: the age stays unknown, never "0 min old"; the rule still treats it as fresh, as before)
+      if ok and best and tonumber(best.price) then q.current, q.age, q.label = best.price, tonumber(best.age), best.label end
     end
     q.median7 = V.Median7(item)
   end

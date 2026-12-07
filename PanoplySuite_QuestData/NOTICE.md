@@ -9,8 +9,29 @@ rest of Panoply Suite. It includes the third-party components listed below.
 | VMaNGOS world database, content patch 1.12 (https://github.com/vmangos/core). The files under `Data/`, `Professions/`, `Gathering/`, `Trainers/`, `Maps/`, `Loot/` and `Gear/` are derived from it: filtered, converted to map coordinates and re-encoded as compact records | Copyright (c) the VMaNGOS contributors | GNU GPL version 2 or any later version; used here under version 3 | `LICENSE` |
 | World of Warcraft client tables (map, area, race, lock and spell facts), as CSV exports from https://wago.tools | Blizzard Entertainment | Game facts; World of Warcraft (c) Blizzard Entertainment | None |
 | Farming routes and farming spots (`Gathering/PublicRoutes.lua`), from public farming guides by almarsguides.com, bytetavern.com, classic.goldgoblin.net, method.gg, rankedboost.com, thegamer.com, warcrafttavern.com, wow-professions.com, wowfdb.com and wowhead.com; the pages are listed under "Farming routes" below, and each route names its site in the game | The named publishers | Facts used with credit | None |
+| Profession leveling plans (`Professions/Published.lua`): the published WoW Forever leveling guides of wow-professions.com, one per profession; the pages are listed under "Profession plans" below, and the Professions page names the site in the game with the plan. Taken from each page: each step's skill range, the recipe, how many to make and its materials, each alternative (one the page gives in a sentence too), and for gathering and fishing the zones and what to gather; who the page says teaches each rank and who it says sells what, with the level and price it gives for a rank; and the page's other tables as they are (their headings, column names and cells in the page's own words; not their price columns), whose "Sold by" and "Drops from" cells the Professions page shows beside a recipe to buy. None of the pages' other wording, and none of their pictures | wow-professions.com | Facts and tables used with credit | None |
+| Who teaches and sells what for the professions (`Professions/People.lua`): who teaches each profession rank, who teaches each recipe, who sells each item, and where each of them stands. Read from the profession guides of Polestar, by the Polestar authors (https://github.com/fitzforge/polestar; credited in full in `PanoplySuite/NOTICE.md`), which Panoply Suite bundles (`PanoplySuite/GuideEngine/PanoplyGuide_Guides/`): ids, names, maps and map positions only, none of the guides' wording. The Professions page uses it wherever the published guide above says nothing, and for where a person stands | Copyright (c) 2026 The Polestar authors, and the data sources its guide data names | GPL-3.0-only; the guide data's own notices | `LICENSE-DATA.txt` in `PanoplySuite/GuideEngine/PanoplyGuide_Guides/` (shipped with Panoply Suite) |
 
 All game facts belong to Blizzard Entertainment.
+
+## Profession plans
+
+Profession guides courtesy of wow-professions.com (https://www.wow-professions.com/forever). The plan the Professions page
+shows for a profession is that site's published WoW Forever leveling guide for it:
+
+- From public guides by wow-professions.com:
+  - https://www.wow-professions.com/forever/alchemy-leveling-guide
+  - https://www.wow-professions.com/forever/blacksmithing-leveling-guide
+  - https://www.wow-professions.com/forever/cooking-leveling-guide
+  - https://www.wow-professions.com/forever/enchanting-leveling-guide
+  - https://www.wow-professions.com/forever/engineering-leveling-guide
+  - https://www.wow-professions.com/forever/first-aid-leveling-guide
+  - https://www.wow-professions.com/forever/fishing-leveling-guide
+  - https://www.wow-professions.com/forever/herbalism-leveling-guide
+  - https://www.wow-professions.com/forever/leatherworking-leveling-guide
+  - https://www.wow-professions.com/forever/mining-leveling-guide
+  - https://www.wow-professions.com/forever/skinning-leveling-guide
+  - https://www.wow-professions.com/forever/tailoring-leveling-guide
 
 ## Farming routes
 

@@ -48,7 +48,7 @@ FF.DEFAULT_SECONDS_PER_NODE = 50   -- used only when the profession planner is n
 FF.DEFAULT_LONG_FARM = 20    -- used only when the guide engine is not loaded (its AuctionBuys.LONG_FARM)
 FF.DEFAULT_STACK = 20
 -- Dungeon entries an hour, as data (a hotfix is a change here only). WoW Forever: 5 an hour since the November 2026 hotfix (launched
--- at 10). Internal source: Wowhead news "Maximum dungeons per hour reduced in WoW Forever hotfix" (sad-farming-overhaul.md F12).
+-- at 10). Source: Wowhead news "Maximum dungeons per hour reduced in WoW Forever hotfix".
 FF.HOURLY_CAP = 5
 
 Panoply.defaults.account.showFarmTip = true

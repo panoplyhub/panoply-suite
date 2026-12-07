@@ -17,7 +17,7 @@ local E = { live = setmetatable({}, { __mode = "k" }), mode = "", sel = nil, sel
 CP.Editor = E
 
 E.TITLE = "My rotations"
--- (0.9.9.8.1, the class audit's row E1: the words say when a rotation is followed and that its first step stays first. Hidden with
+-- (the words say when a rotation is followed and that its first step stays first. Hidden with
 -- the rest of the rotation helper, CP.HIDDEN.rotationHelper.)
 E.INTRO = "Your own order of abilities. The next ability display and the highlight on your action bars follow it once you press Use this rotation. Its first step stays first unless you tick \"Take it off the strip after I cast it\" on that step. The next ability display never casts."
 E.NONE = "Built-in order"

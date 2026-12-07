@@ -42,7 +42,8 @@ local function anyWord(name, words) for _, w in ipairs(words) do if name:find(w,
 
 -- Type of a named node: the database list first, then name patterns.
 function Gat:TypeOf(name, spellType)
-  if not name or name == "" then return nil end
+  name = C.Readable(name)   -- a name the game hides (a "secret" string) is never read
+  if type(name) ~= "string" or name == "" then return nil end
   local D = Panoply.GatherData
   local t = D and D.types and D.types[name]
   if t then return t[1], t[2] end
@@ -155,6 +156,8 @@ end
 
 function Gat:OnSent(unit, target, guid, spellID)
   if unit ~= "player" then return end
+  -- the target's name can come back hidden in a fight on WoW Forever: kept as nil (nothing is recorded under a name we cannot read)
+  target, guid, spellID = C.Readable(target), C.Readable(guid), C.Readable(spellID)
   local st = self:SpellType(spellID)
   if not st then self.pending = nil return end
   self.pending = { st = st, target = target, guid = guid, spell = spellID }
@@ -163,6 +166,7 @@ end
 function Gat:OnSucceeded(unit, guid, spellID)
   if unit ~= "player" then return end
   local p = self.pending
+  guid = C.Readable(guid)
   if not p or (guid and p.guid and guid ~= p.guid) then return end
   self.pending = nil
   if p.st == "fish" then return end   -- pools are recorded when the catch opens (LOOT_OPENED)

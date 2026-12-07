@@ -910,45 +910,57 @@ local function plainText(t)
 end
 -- characters, not bytes (an ellipsis or an accented name is one character)
 local function ulen(t) return #(t:gsub("[\128-\191]", "")) end
+-- What the game measures can come back hidden in a fight on WoW Forever (a "secret" value: no arithmetic, no comparison, no
+-- string method). Such a measurement reads as nil here, and the measuring below falls back to its own estimate.
+local function readable(v)
+  local isSecret = _G.issecretvalue
+  if isSecret then
+    local ok, secret = pcall(isSecret, v)
+    if not ok or secret then return nil end
+  end
+  return v
+end
+local function measured(v) v = readable(v) return type(v) == "number" and v or nil end
 local function fontSize(fs)
   local size
-  if fs.GetFont then local _, s = fs:GetFont() size = s end
-  return (type(size) == "number" and size > 0) and size or 12
+  if fs.GetFont then local _, s = fs:GetFont() size = measured(s) end
+  return (size and size > 0) and size or 12
 end
 function Skin.TextWidth(fs)
-  local t = fs.GetText and fs:GetText()
-  if not t or t == "" then return 0 end
+  local t = readable(fs.GetText and fs:GetText())
+  if type(t) ~= "string" or t == "" then return 0 end
   -- A line Skin.KeepWhole broke before a place name is measured as the text it was given (its natural
   -- width), or a window sized to its text would shrink to the broken line and keep it broken
   if fs.panoplyKeepSet ~= nil and fs.panoplyKeepSet ~= fs.panoplyKeepRaw and Skin.RawWidth then
     local w = Skin.RawWidth(fs, fs.panoplyKeepRaw)
     if w then return w end
   end
-  local w = fs.GetStringWidth and fs:GetStringWidth() or 0
+  -- the client's own width, unless the game hides it (then the character-count estimate alone)
+  local w = measured(fs.GetStringWidth and fs:GetStringWidth()) or 0
   local longest = 0
   for para in (plainText(t) .. "\n"):gmatch("(.-)\n") do longest = math.max(longest, ulen(para)) end
-  return math.max(w or 0, longest * fontSize(fs) * 0.5)
+  return math.max(w, longest * fontSize(fs) * 0.5)
 end
 function Skin.TextHeight(fs, width)
-  local t = fs.GetText and fs:GetText()
-  if not t or t == "" then return 0 end
+  local t = readable(fs.GetText and fs:GetText())
+  if type(t) ~= "string" or t == "" then return 0 end
   local size = fontSize(fs)
   local own = width == nil
-  width = width or (fs.GetWidth and fs:GetWidth()) or 0
+  width = measured(width) or measured(fs.GetWidth and fs:GetWidth()) or 0
   local plain = plainText(t)
   local longest = 1
   for para in (plain .. "\n"):gmatch("(.-)\n") do longest = math.max(longest, ulen(para)) end
   local natural = Skin.TextWidth(fs)
   local charW = math.max(size * 0.5, natural / longest)
   -- text that already fits its width (or has no width of its own) is one line per paragraph
-  local sw = fs.GetStringWidth and fs:GetStringWidth() or 0
+  local sw = measured(fs.GetStringWidth and fs:GetStringWidth()) or 0
   local fits = natural <= width + 0.5 or (own and sw > 0 and sw <= width + 0.5)
   local lines = 0
   for para in (plain .. "\n"):gmatch("(.-)\n") do
     lines = lines + ((width > 0 and not fits and fs.panoplyNoWrap ~= true) and math.max(1, math.ceil(ulen(para) * charW / (width * 0.94))) or 1)
   end
-  local h = fs.GetStringHeight and fs:GetStringHeight() or 0
-  return math.max(h or 0, lines * (size * 1.25 + 2))
+  local h = measured(fs.GetStringHeight and fs:GetStringHeight()) or 0
+  return math.max(h, lines * (size * 1.25 + 2))
 end
 -- Tracker: the real wrapped line count. Each word is measured with the font's own
 -- metrics (a hidden one-line FontString's GetStringWidth: the client's real advances, the calibrated
@@ -3288,11 +3300,33 @@ function Skin.Window(name, w, h, title, subtitle, strata, icon)
   f:SetFrameStrata(strata or "DIALOG")
   f:SetClampedToScreen(true)
   f:SetMovable(true); f:EnableMouse(true); f:RegisterForDrag("LeftButton")
-  f:SetScript("OnDragStart", function() f:StartMoving() end)
-  f:SetScript("OnDragStop", function() f:StopMovingOrSizing() end)
+  -- A window that holds a secure button (a page's cast buttons, the bags' item buttons) is protected: in a fight the game blocks
+  -- moving or hiding it. Then a drag does nothing, and the close button closes it when the fight ends (one plain line says so).
+  local function locked()
+    local K = Panoply.Kit
+    return K and K.InCombat and K.InCombat() and K.Protected and K.Protected(f) and true or false
+  end
+  f:SetScript("OnDragStart", function()
+    if locked() then return end
+    f.panoplyWindowMoving = true
+    f:StartMoving()
+  end)
+  f:SetScript("OnDragStop", function()
+    if not f.panoplyWindowMoving then return end
+    if locked() then Panoply.Kit.Defer("window/stop/" .. tostring(name or f), function() if f.panoplyWindowMoving then f.panoplyWindowMoving = nil f:StopMovingOrSizing() end end) return end
+    f.panoplyWindowMoving = nil
+    f:StopMovingOrSizing()
+  end)
   Skin.Panel(f)
   Skin.Header(f, title, subtitle, icon)
-  local close = Skin.IconButton(f, "x", 24, function() f:Hide() end, "Close", "Close this window. Type /panoply to open it again.")
+  local close = Skin.IconButton(f, "x", 24, function()
+    if locked() then
+      Panoply.Kit.Defer("window/hide/" .. tostring(name or f), function() if f:IsShown() then f:Hide() end end)
+      Panoply:Print("The window closes when combat ends.")
+      return
+    end
+    f:Hide()
+  end, "Close", "Close this window. Type /panoply to open it again.")
   close:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, -13)
   f.panoplyClose = close
   if name then Skin.Popups:Special(name) end

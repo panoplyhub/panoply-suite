@@ -198,6 +198,7 @@ Cat.WORDS = {
   syncWaitForPartner = "sync duo partner together party friend",
   syncPartner = "sync duo partner together party friend name",
   wayMapClick = "way waypoint",
+  qpCurrentStep = "ring circle white highlight current step target guide larger bigger",
   waySlash = "way waypoint command",
   wayList = "way waypoint",
   iconStyle = "look style picture",
@@ -207,6 +208,7 @@ Cat.WORDS = {
   tooltipVendor = "price gold sell",
   priceSource = "price blizzard companion",
   profAuctionCost = "price gold craft",
+  profMoreDetail = "profession campsite camp trade forever rare finds extras",
   autoFly = "flight flightpath taxi",
   routeFlights = "flight flightpath taxi",
   routeLearnFP = "flight flightpath taxi",
@@ -416,8 +418,7 @@ local pages = {
       { key = "route", title = "Your route", rows = {
           R("autoExtendPlan", "Keep planning"),
           R("guideRouteSteps", "Steps in the route list"),
-          R("dropOnReplan", "Offer to drop unused quests after Replan"),
-          R("cleanupPopups", "Ask before cleaning up leftovers") } },
+          R("dropOnReplan", "Offer to drop unused quests after Replan") } },
       -- On WoW Forever the guide is PanoplyGuide's; this is the switch between its leveling guide and an added guide
       { key = "source", title = "Guide source (WoW Forever)", exists = function() return Panoply.PanoplyGuideEngine ~= nil and Panoply.PanoplyGuideEngine:Present() end, rows = {
           R("guideSource", "Guide source"),
@@ -472,11 +473,17 @@ local pages = {
 
   { key = "map", nav = "play", label = "Map", icon = "Map", body = "Map",
     text = "Go to, what the map shows, your trip, waypoints and saved spots.",
-    help = "The map's toolbar, zone connections, quest icons, gathering spots, waypoints, and how everything on the maps looks.",
-    -- The gear opens with the Look of the map (size, opacity, spacing, style and colour of everything drawn on the world map and
-    -- the minimap, with a live preview) and spans the page; the on / off rows of the icons and spots are under More settings
+    help = "The map toolbar, connections, quest icons, gathering spots and how the maps look, all set on its Map settings tab.",
+    -- 0.9.9.9 (one map settings, not two): the map's settings are the page's own "Map settings" tab
+    -- (settingsTab; Modules/Map/Page.lua), not a second screen behind a cog. The tab holds What the map shows (the live sample and
+    -- the switches of places, info and connections, display and rares), then the Look of the map (size, opacity, spacing, style
+    -- and colour of everything drawn on the world map and the minimap, with its live preview), then every other section below.
+    -- front.keys: the rows What the map shows draws, so the sections below leave them out (no setting shows twice on the tab).
     gearWide = true,
-    front = { panel = "look" },
+    settingsTab = "settings",
+    front = { panel = "look", first = "shows",
+      titles = { look = { "Look of the map", "How each thing looks on the world map and on the minimap: size, opacity, spacing, style and colour. 100% is how it always looked. The live preview shows the thing you pick." } },
+      keys = function() local MP = Panoply.Map and Panoply.Map.Page return MP and MP.FrontKeys and MP:FrontKeys() or {} end },
     sections = {
       -- The Map module (UI/../Modules/Map). Its own On / Off switch is the head of this section (the Map page is four modules' page,
       -- so the page header has no switch of its own: the Look of the map and the quest icons would still be there with it off).
@@ -525,7 +532,8 @@ local pages = {
           btn("action:mapFavorites", "Open Map favorites", "Every favorite: this zone or all, by name or distance, which types show.",
             function() if Panoply.Map and Panoply.Map.FavWindow then Panoply.Map.FavWindow:Open() end end) } },
       { key = "icons", title = "Quest icons", module = "questpins", rows = {
-          R("qpWorldMap", "On the world map"), R("qpMinimap", "On the minimap"), R("qpObjectives", "Objectives too"), R("qpLowLevel", "Low-level quests"),
+          R("qpWorldMap", "On the world map"), R("qpMinimap", "On the minimap"), R("qpObjectives", "Objectives too"),
+          R("qpCurrentStep", "White ring on the current step"), R("qpLowLevel", "Low-level quests"),
           R("qpLevelsAbove", "Quests above your level"), R("qpRepeatable", "Repeatable quests"), R("qpGroup", "Group quests") } },
       { key = "tips", title = "Quest tooltips", module = "questpins", rows = {
           R("qpTooltips", "Quest info in tooltips"), R("qpDropStart", "Items that start a quest"), R("qpParty", "Party progress in tooltips") } },
@@ -549,20 +557,19 @@ local pages = {
   -- and the Class Guide are ONE page, "Class": its header holds the plan and "Written for", its tabs are Overview, Talents, Spells,
   -- How to play, Gear and Pet. The old names are search words; the old page key "classspec" opens this page (Menu.ALIAS). Its gear
   -- holds what Class & Spec's held (talents and the trainer); its On switch is Talents & spells (the text tabs work with it off).
-  { key = "class", nav = "character", oldNames = "class guide class & spec class and spec talents & spells talents spells talent planner spells to buy trainer pet macros rotation how to play gear",
+  { key = "class", nav = "character", oldNames = "class guide class & spec class and spec talents & spells talents spells talent planner spells to buy trainer pet rotation how to play gear",
     label = "Class", icon = "MenuClass", body = "ClassPages", module = "spectrainer",
     text = "Your plan, talents, spells to buy, how to play, gear and pet.",
     -- (0.9.9.8.1, the class audit's row H6: says exactly what the plan changes today; the How to play text does not follow it)
     help = "The plan sets the Talents tab and the Now list's talent, trainer and gear rows. How to play is the same for every plan.",
-    front = { common = { "specNextCard", "trainerPanel", "trainerLearnNext", "trainerToast", "trainerMountFund", "trainerReserve" } },
+    front = { common = { "specOutline", "trainerPanel", "trainerLearnNext", "trainerMenuLine", "trainerMountFund", "trainerReserve" } },
     sections = {
       { key = "spec", title = "Talents and trainer", module = "spectrainer",
         rows = { { type = "custom", id = "specTracked", label = "Plan I follow", build = function(p, x, y, w) return Panoply.SpecTrainer.PlanRow(p, x, y, w) end },
           { type = "custom", id = "action:specPlanner", label = "Open the Talents tab", build = function(p, x, y, w) return Panoply.SpecTrainer.PlannerRow(p, x, y, w) end },
-          R("specNextCard", "Next talent when you level up"), R("specOutline", "Outline it in the talent window"),
+          R("specOutline", "Outline my next talent in the talent window"),
           R("trainerPanel", "Trainer Helper beside the trainer"), R("trainerLearnNext", "\"Learn next\" button"), R("trainerShowSkip", "Show the Skip group"),
-          R("trainerProfPanel", "Recipes at profession trainers"), R("trainerToast", "Tell me when new spells are waiting"),
-          R("trainerArrowOffer", "Offer to point the arrow to my trainer"), { "trainerMenuLine", "Trainer visits in my route",
+          R("trainerProfPanel", "Recipes at profession trainers"), { "trainerMenuLine", "Trainer visits in my route",
             tip = "When spells or a profession rank wait for you, the Guide page's route has a step for the trainer." },
           R("trainerMoneyWarn", "Warn me when I will be short"), R("trainerMountFund", "Save for riding at level 40") },
         advanced = { R("trainerReserve", "Gold to keep untouched"),
@@ -635,16 +642,18 @@ local pages = {
 
   { key = "professions", nav = "character", label = "Professions", icon = "Professions", body = "Professions", module = "profwindow",
     text = "Your professions: next step, shopping list and plans.",
-    help = "Your professions: next step, shopping list and plans.",
+    help = "Your professions: next step, shopping list and plans. Add to shopping list saves a recipe to buy for the auction house.",
     -- Always in the left list, on Classic and
     -- WoW Forever, whatever the character has learned. With nothing learned the page is a starter guide (UI/ProfPage.lua).
     -- Rebuilt for the Narrow band (one column under 560), so the window may go narrower while it shows
     minWidth = 420,
-    front = { common = { "profGuide", "profStrategy", "profTracker", "profOverride", "profBlizzardToo", "profWindowLocked" } },
+    front = { common = { "profGuide", "profTracker", "profOverride", "profBlizzardToo", "profWindowLocked" } },
     sections = {
       { key = "mine", title = "Your professions", rows = {
           { type = "custom", id = "profOverride", label = "Professions to plan", build = overridesRow },
-          R("profGuide", "Guide shows"), R("profStrategy", "Recipe plans"), R("profSpec", "Blacksmithing specialty"), R("profTracker", "Profession tracker") } },
+          -- (no "Recipe plans" row: each profession has one plan, the published one; the saved choice is kept, nothing reads it)
+          R("profGuide", "Guide shows"), R("profSpec", "Blacksmithing specialty"), R("profTracker", "Profession tracker"),
+          R("profMoreDetail", "More detail on the Professions page") } },
       { key = "window", title = "Profession window", exists = function() return Panoply.Modules.byKey.profwindow ~= nil end, rows = {
           R("profBlizzardToo", "Game's profession window as well"), R("profWindowLocked", "Lock the window"),
           btn("action:profResetPos", "Move the window back", "Back to the default spot: beside the character screen and other open game panels.",
@@ -858,6 +867,10 @@ function Cat:FrontKeys(page)
   -- The rows of the page's panel section (the Look of the map) are in the front, drawn by the panel
   for _, sec in ipairs(page.sections or {}) do
     if sec.panel then for _, spec in ipairs(specs(sec, false)) do keys[specKeyOf(spec)] = true end end
+  end
+  -- and so are the rows another panel of the front draws (the Map page's What the map shows: page.front.keys)
+  if page.front and type(page.front.keys) == "function" then
+    for k in pairs(page.front.keys()) do keys[k] = true end
   end
   return keys
 end
@@ -1149,10 +1162,19 @@ function Cat:Search(text, max)
     end
     if ok then
       if e.kind == "page" then score = score + 1 end
-      out[#out + 1] = { entry = e, score = score - #label * 0.01, order = i }
+      -- A word that names a page puts that page's own rows first: they are what the word is about. Another page's row that merely has
+      -- the word in its label ("Bags nearly full" on Home) comes after them, however well it matches. (0.9.9.9 integration: the two
+      -- Reminders switches pushed the Bags page's own settings out of the twelve results.)
+      local own = false
+      for _, t in ipairs(toks) do if #page > 0 and page:find(t, 1, true) then own = true break end end
+      out[#out + 1] = { entry = e, score = score - #label * 0.01, order = i, own = own }
     end
   end
-  table.sort(out, function(a, b) if a.score ~= b.score then return a.score > b.score end return a.order < b.order end)
+  table.sort(out, function(a, b)
+    if a.own ~= b.own then return a.own end
+    if a.score ~= b.score then return a.score > b.score end
+    return a.order < b.order
+  end)
   max = max or 12
   for i = #out, max + 1, -1 do out[i] = nil end
   return out

@@ -462,21 +462,35 @@ function Threat:Hang(anchor, how)
 end
 
 -- The bar's width in its own units: the bar above it (seen through both scales) when it matches it, else the width setting.
+-- A size the game hides in a fight (a "secret" number) is never used in a sum: the last width read from the same bar above is kept.
+local function num(v)
+  if isSecret(v) or type(v) ~= "number" then return nil end
+  return v
+end
 function Threat:BarWidth()
   local s = Threat.Settings()
   local a = self.anchor
   if self.how ~= "moved" and s.match and a and a.GetWidth then
-    local w = a:GetWidth()
-    if type(w) == "number" and w > 0 then
-      local ae = a.GetEffectiveScale and a:GetEffectiveScale() or 1
-      local be = self.bar and self.bar.GetEffectiveScale and self.bar:GetEffectiveScale() or s.scale
-      if type(ae) == "number" and type(be) == "number" and ae > 0 and be > 0 then w = w * ae / be end
+    local w = num(a:GetWidth())
+    if w and w > 0 then
+      -- (each read goes through num() before anything tests it: a hidden value is never used in "or")
+      local function scaleOf(f, default)
+        if not (f and f.GetEffectiveScale) then return default end
+        local v = f:GetEffectiveScale()
+        if isSecret(v) then return nil end
+        if v == nil then return default end
+        return num(v)
+      end
+      local ae, be = scaleOf(a, 1), scaleOf(self.bar, s.scale)
+      if ae and be and ae > 0 and be > 0 then w = w * ae / be end
+      self.readWidth, self.readAnchor = w, a
       return w
     end
+    if w == nil and self.readAnchor == a and self.readWidth then return self.readWidth end
   end
   if self.how == "moved" or not s.match then return s.width end
-  local bw = self.bar and self.bar.GetWidth and self.bar:GetWidth()
-  if type(bw) == "number" and bw > 0 then return bw end
+  local bw = self.bar and self.bar.GetWidth and num(self.bar:GetWidth())
+  if bw and bw > 0 then return bw end
   return 120
 end
 
@@ -577,7 +591,8 @@ function Threat:Draw(snap)
     if nameRoom > 0 then
       -- a cut name keeps at least 3 letters before its "...", or it goes
       local wasCut = Skin.Ellipsize(bar.right, name, nameRoom)
-      local cut = bar.right:GetText() or ""
+      local cut = C.Readable(bar.right:GetText())
+      if type(cut) ~= "string" then cut = "" end
       if Skin.TextWidth(bar.right) <= nameRoom and (not wasCut or #cut:gsub("[\128-\191]", "") > 3) then shown = cut .. pct end
     end
     if shown == "" and num ~= "" then

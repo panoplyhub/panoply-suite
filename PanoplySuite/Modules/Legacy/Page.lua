@@ -471,7 +471,7 @@ function Page:DrawNext(p, content, W, band, states)
       local missing = {}
       for _, b in ipairs(d.bosses) do if not b.by then missing[#missing + 1] = b.boss end end
       local words = d.name .. (#missing > 0 and (": " .. table.concat(missing, ", ")) or "")
-      local dh = text(content, bx, y - 2, W - 8 - (bx - x) - 20 - SP.s, 11, "text.muted", words)
+      local dh = text(content, bx, y - 2, W - 8 - (bx - x) - 20 - SP.s, 11, "text.muted", words, true)   -- (wraps: a dungeon with two bosses left was cut with "...")
       y = y - max(20, dh + 2) - SP.xs
     end
   end

@@ -8,7 +8,7 @@
 -- Camp, the trade camp, Blueprints, Favor and the Legacy marks are WoW Forever only; on Classic Era they are not shown.
 -- Plans are per profession (Engine/ProfPlans.lua).
 local ADDON, Panoply = ...
-local PUI = { target = 300, page = "Steps" }
+local PUI = { target = 300, page = "Plan" }
 Panoply.ProfUI = PUI
 local Skin, PD, U, C = Panoply.Skin, Panoply.ProfData, Panoply.Util, Panoply.Compat
 
@@ -18,8 +18,12 @@ local isSecondary = {}
 for _, n in ipairs(PUI.SECONDARY) do isSecondary[n] = true end
 PUI.IsSecondary = function(n) return isSecondary[n] or false end
 -- every tab any profession can have, in the order a crafting profession shows them (a profession shows those of its type: PUI:TabsFor)
-PUI.PAGES = { "Steps", "Shopping", "Recipes", "Where", "Scarce", "Camp", "Together" }
+-- 0.9.9.9: the same three tabs for every profession, in this order.
+-- The tabs of 0.9.9.8.1 and older (Steps, Shopping, Where, Scarce, Camp, Together) and the removed Tables tab open Plan (PUI.OLD_TABS).
+PUI.PAGES = { "Plan", "Recipes", "Profit" }
 PUI.PAGE_TIPS = {
+  Plan = "Your route to the goal, step by step, and the shopping list for this rank or the whole plan.",
+  Profit = "What your recipes make after the 5% auction cut, against what the materials cost. Missing prices are listed apart.",
   Steps = "Every stage of the plan from your skill to 300, with trainer visits. Ticked when done.",
   Shopping = "What you still need for the whole plan, after what you already have, and where to buy or gather it.",
   Recipes = "Every recipe of this profession, learned or not, and where each one comes from. Tools and specialization too.",
@@ -29,7 +33,8 @@ PUI.PAGE_TIPS = {
   Together = "How your professions and your partner's help each other.",
 }
 -- tabs saved by 0.9.4 and older that are called something else now
-PUI.OLD_TABS = { ["Trainers & recipes"] = "Recipes" }
+PUI.OLD_TABS = { ["Trainers & recipes"] = "Recipes", Steps = "Plan", Shopping = "Plan", Where = "Plan", Scarce = "Plan", Camp = "Plan",
+  Together = "Plan", Tables = "Plan" }
 PUI.GATHERING = { Herbalism = true, Mining = true, Skinning = true }
 
 -- No paging any more (an open profession lists all its rows; the page scrolls)
@@ -78,13 +83,17 @@ function PUI:RankSpot(name, rk, pos)
   -- the Apprentice rank: on WoW Forever also the trainers only Forever has (they teach only the first rank)
   local ranks = PD[name or ""] and PR():Ranks(PD[name]) or {}
   local extra = (ranks[1] == rk and trainerSource(rk.source) and G.ForeverTrainers) and G:ForeverTrainers(name) or nil
-  return G:FriendlyNearest(rk.allNpcs or rk.npcs, pos, extra)
+  -- the published guide's trainers for the rank first, then the guide engine's, then ours (a rank learned from a book: its sellers)
+  local idx
+  for i, r in ipairs(ranks) do if r == rk or r.name == rk.name then idx = idx or i end end
+  if rk.source == "book" and rk.book then return G:NearestFor("item", name, rk.book, rk.allNpcs or rk.npcs, pos) end
+  return G:NearestFor("rank", name, idx, rk.allNpcs or rk.npcs, pos, extra)
 end
 -- a recipe taught by a trainer: the nearest trainer of your side who teaches it (nil, "guard" when none is known)
 function PUI:RecipeTrainer(r, pos)
   local G = PG()
   if not (r and G and G.FriendlyNearest) then return nil, "guard" end
-  return G:FriendlyNearest(r.allNpcs or r.npcs, pos or (Panoply.State and Panoply.State.pos))
+  return G:NearestFor("learn", nil, r.id, r.allNpcs or r.npcs, pos or (Panoply.State and Panoply.State.pos))
 end
 
 -------------------------------------------------------------------------------
@@ -114,26 +123,36 @@ end
 function PUI:ItemVendor(id, pos)
   local it = PD.Item(id) or {}
   local ids = it.allVendors or it.vendors
-  if not (ids and #ids > 0) then return nil, "none", false end
+  -- (sold by a vendor when our tables say so, or when the published guide or the guide engine names a seller)
+  if not ((ids and #ids > 0) or (PD.WhoKnown and PD.WhoKnown("item", nil, id))) then return nil, "none", false end
   local G = PG()
   if not (G and G.FriendlyNearest) then return nil, "guard", false end
-  local v, where = G:FriendlyNearest(ids, pos or (Panoply.State and Panoply.State.pos))
+  local v, where = G:NearestFor("item", nil, id, ids, pos or (Panoply.State and Panoply.State.pos))
   return v, where, limitedAt(v, it.allVendors, it.limitedVendors, it.limited)
 end
 -- a recipe's nearest vendor of your side (or, for other sources, its NPC of your side): spot, where, limited
 function PUI:RecipeVendor(r, pos)
   local ids = r and (r.allNpcs or r.npcs)
-  if not (ids and #ids > 0) then return nil, "none", false end
   local G = PG()
-  if not (G and G.FriendlyNearest) then return nil, "guard", false end
-  local v, where = G:FriendlyNearest(ids, pos or (Panoply.State and Panoply.State.pos))
+  if not (r and G and G.RecipeSeller) then return nil, (ids and #ids > 0) and "guard" or "none", false end
+  -- the published guide's sellers first, then the guide engine's, then ours
+  local v, where = G:RecipeSeller(nil, r, pos or (Panoply.State and Panoply.State.pos))
+  if not v and not (ids and #ids > 0) then return nil, "none", false end
   return v, where, limitedAt(v, r.allNpcs, r.limitedNpcs, r.limited)
 end
 -- is this recipe bought from a vendor, for you? Vendor recipes; and a "drop" recipe a vendor of your side sells
 function PUI:BoughtFromVendor(r, pos)
   if not r then return false end
   if r.source == "vendor" then return true end
-  return r.source == "drop" and r.allNpcs ~= nil and (self:RecipeVendor(r, pos)) ~= nil
+  -- (a recipe our tables call a drop, or do not have, that the published guide or the guide engine says somebody of your
+  -- side sells, is bought too)
+  if r.source == "published" then return (self:RecipeVendor(r, pos)) ~= nil end
+  if r.source ~= "drop" then return false end
+  if r.allNpcs ~= nil then return (self:RecipeVendor(r, pos)) ~= nil end
+  local G = PG()
+  if not (G and G.RecipeSeller) then return false end
+  local v, _, from = G:RecipeSeller(nil, r, pos or (Panoply.State and Panoply.State.pos))
+  return v ~= nil and from ~= "own"
 end
 
 function PUI:Chosen()
@@ -191,6 +210,13 @@ PUI.SHOP_HEAD_BAGS = "Materials for the whole plan (after your bags)"
 PUI.SHOP_HEAD_BANK = "Materials for the whole plan (after your bags, bank and mail)"
 PUI.SHOP_ELSEWHERE = "Not counted: %s. Turn on Include bank to count it."
 PUI.ALT_TIP = "Another of your characters has this. It is not counted; mail it over if you want to use it."
+PUI.PLAN_FROM = "Plan from %s."
+PUI.PLAN_FROM_TIP = "This profession's leveling plan is the guide that site published for WoW Forever. Panoply Suite shows its steps; the prices, and what you already have, are yours."
+PUI.SMELT_HEAD = "Or smelt ore you buy"
+PUI.SMELT_RIGHT = "smelt %d"
+PUI.SMELT_TIP = "The guide's other way up: buy the ore and smelt it at a forge. A smelt that has turned yellow or green does not give a point every time."
+PUI.NO_PLAN_LINE = "Panoply Suite shows a published guide's plan here, and has none for this yet. Your recipes and what they sell for are on the Recipes and Profit tabs."
+PUI.OR_TIP = "The guide gives this as another way through the same skill points. Make the one you have the recipe for, or the one that is cheaper for you."
 PUI.USE_HEAD = "Use what you have"
 PUI.USE_THEN = "Then the plan"
 PUI.USE_TIP = "You already have the materials for these, and the recipes still give skill. Do them before you buy anything."
@@ -212,7 +238,7 @@ function PUI:ShoppingRows(name, plan, v)
     rows[#rows + 1] = h
     local ids = U.Keys(plan.shopping)
     table.sort(ids, function(a, b) return (plan.shopping[a].need or 0) > (plan.shopping[b].need or 0) end)
-    local total = 0
+    local total, pricedAny, missingAny = 0, false, false
     for _, id in ipairs(ids) do
       local s = plan.shopping[id]
       local have, bags, bank, mail = PR():Stock(id)
@@ -228,10 +254,15 @@ function PUI:ShoppingRows(name, plan, v)
         how = vs and ("vendor: " .. at(vs)) or lowerFirst(PUI.VENDOR_GUARD)
       -- An auctioneer of your side or a neutral one (PD.NearestAuctioneer); none known: ask a city guard (no spot)
       elseif s.disenchant then spot = PD.NearestAuctioneer(pos); how = spot and "disenchant greens or Auction House" or ("disenchant greens or " .. PD.AH_COPY.short); ahGuard = not spot
-      elseif s.farm and s.farm[1] and self:Strategy(name) ~= "fastest" then
-        local f = s.farm[1]; how = "drops in " .. (f.name or mapName(f.map)); if f.route and f.route[1] then spot = { map = f.map, x = f.route[1][1], y = f.route[1][2], name = f.name } end
+      elseif s.farm and s.farm[1] then
+        -- (a zone name of several words goes on a line of its own, so the line never breaks inside the name)
+        local f = s.farm[1]; local zn = f.name or mapName(f.map) or ""
+        how = "drops in" .. (zn:find(" ", 1, true) and "\n" or " ") .. zn; if f.route and f.route[1] then spot = { map = f.map, x = f.route[1][1], y = f.route[1][2], name = f.name } end
       else spot = PD.NearestAuctioneer(pos); how = spot and "Auction House" or PD.AH_COPY.short; ahGuard = not spot end
-      if s.how ~= "mine" then total = total + get * (s.price or 0) end
+      -- only a price is added: a material with none is never counted as 0
+      if s.how ~= "mine" and get > 0 then
+        if s.price then total = total + get * s.price pricedAny = true else missingAny = true end
+      end
       local split = {}
       if bags > 0 then split[#split + 1] = bags .. " bags" end
       if incl and (bank or 0) > 0 then split[#split + 1] = bank .. " bank" end
@@ -242,9 +273,8 @@ function PUI:ShoppingRows(name, plan, v)
       if s.priceSource == "vendor" then srcWords = "vendor price"
       elseif s.priceSource == "you" then srcWords = "your price"
       elseif s.priceSource == "auction" then
-        local pr = aucOn and AV.PriceOf and AV.PriceOf(id)
-        srcWords = pr and ("auction house, scanned " .. ago(pr.age)) or "auction house"
-      else srcWords = "a guess; set yours with /panoply price" end
+        srcWords = "auction house, " .. Panoply.ProfMarket.AgeWords(s.priceAge)
+      else srcWords = nil end
       local onClick
       if aucOn then
         local nm, key = s.name, id
@@ -252,8 +282,8 @@ function PUI:ShoppingRows(name, plan, v)
       end
       rows[#rows + 1] = row({ text = ("%s  %d / %d"):format(s.name, math.min(have, s.need), s.need), done = get == 0,
         right = get > 0 and ("get %d: %s"):format(get, how) or how, spot = spot, item = id, onClick = onClick,
-        tip = s.name, tipBody = ("Have %d%s, need %d for the plan. About %s each (%s)."):format(have, #split > 0 and (" (" .. table.concat(split, ", ") .. ")") or "",
-          s.need, money(s.price), srcWords) .. (elsewhere and (" " .. PUI.SHOP_ELSEWHERE:format(elsewhere)) or "")
+        tip = s.name, tipBody = ("Have %d%s, need %d for the plan. %s"):format(have, #split > 0 and (" (" .. table.concat(split, ", ") .. ")") or "",
+          s.need, s.price and ("About %s each (%s)."):format(money(s.price), srcWords or "a guess; set yours with /panoply price") or "No price yet: not in the total.") .. (elsewhere and (" " .. PUI.SHOP_ELSEWHERE:format(elsewhere)) or "")
           .. (vguard and (" " .. PUI.VendorGuardLine()) or "") .. (ahGuard and (" " .. PD.AH_COPY.guard) or "") .. (onClick and " Click: see it on the Auctions page." or "") })
       -- under a material still to get: what is in your bank or mail but not counted, and what your other characters hold
       if get > 0 then
@@ -266,6 +296,8 @@ function PUI:ShoppingRows(name, plan, v)
       end
     end
     v.toBuy = total
+    -- what is still to buy has no total when something has no price and nothing has one
+    v.toBuyNoTotal = (missingAny and not pricedAny) or nil
     -- Made along the way (bolts, bars)
     local mids = U.Keys(plan.intermediates or {})
     if #mids > 0 then
@@ -356,6 +388,162 @@ end
 
 -- Disenchanting guidance: which greens give the dust and essences this plan needs, and which of
 -- your (or your partner's) Tailoring crafts are such greens.
+-- 0.9.9.9 redesign: the shopping
+-- list as thin rows, one per material still needed, the same with More detail on or off. A row: the item (icon + quality-coloured
+-- name), "have 18 of 104", where to get it, and the price of what is left to buy ("no price yet" when there is none, never 0).
+-- The price's age and where what you have sits (bags / bank / mail) are the row's hover lines (`tip`), not columns.
+-- `open` is the recipe of this profession that makes the item, for the click rule (an item opens its recipe, else where to get it).
+-- Returns { rows, total = copper of the priced rows, unpriced = words or nil, sure = all priced }.
+function PUI:ThinShopping(name, plan)
+  local out = { rows = {}, total = 0 }
+  if not (plan and plan.kind == "crafting") then return out end
+  local PM = Panoply.ProfMarket
+  local prof = PD[name]
+  local pos = Panoply.State and Panoply.State.pos
+  local ids = U.Keys(plan.shopping)
+  table.sort(ids, function(a, b)
+    local x, y = plan.shopping[a], plan.shopping[b]
+    if (x.buy > 0) ~= (y.buy > 0) then return x.buy > 0 end
+    if (x.need or 0) ~= (y.need or 0) then return (x.need or 0) > (y.need or 0) end
+    return (x.name or "") < (y.name or "")
+  end)
+  for _, id in ipairs(ids) do
+    local s = plan.shopping[id]
+    local have, bags, bank, mail = PR():StockAll(id)
+    local get = math.max(0, s.need - have - (s.made or 0))
+    local where, spot
+    if get == 0 then where = "you have enough"
+    elseif s.how == "mine" then
+      where = "mine it"
+      -- the nearest zone of the lowest node that gives it (not a rare node): the row's arrow (0.9.5's "Where to buy and gather")
+      local node
+      for _, n in ipairs(PD.Mining and PD.Mining.nodes or {}) do
+        for _, o in ipairs(n.oreIds or {}) do
+          if o == id and not PR().RARE_NODES[n.name] and not n.name:find("^Ooze") and (not node or (n.learn or 0) < (node.learn or 0)) then node = n end
+        end
+      end
+      local z, zt
+      for _, zz in ipairs(node and PR():NodeZones(node, Panoply.State.level) or {}) do
+        local t = PD.Travel(pos, zz.route and zz.route[1] and { map = zz.map, x = zz.route[1][1], y = zz.route[1][2] } or { map = zz.map, x = 0.5, y = 0.5 })
+        if zz.dangerous then t = t + 1e7 end
+        if not zt or t < zt then z, zt = zz, t end
+      end
+      if z then
+        where = ("mine it: %s"):format(z.name or mapName(z.map))
+        spot = z.route and z.route[1] and { map = z.map, x = z.route[1][1], y = z.route[1][2], name = z.name } or { map = z.map, x = 0.5, y = 0.5, name = z.name }
+      end
+    elseif s.how == "vendor" then
+      -- a trade supplier of your side (the arrow points at it), else ask a city guard
+      local vs, _, lim = self:ItemVendor(s.id or id, pos)
+      if vs then where, spot = ("trade supplier: %s, %s%s"):format(vs.name or "vendor", mapName(vs.map), lim and " (limited stock)" or ""), vs
+      else where = "trade supplier (" .. lowerFirst(PUI.VENDOR_GUARD) .. ")" end
+    elseif s.disenchant then where = "disenchant greens, or the auction house"
+    elseif s.farm and s.farm[1] then where = "auction, or it drops in " .. (s.farm[1].name or mapName(s.farm[1].map))
+    else where = "auction house" end
+    local info = C.ItemInfo and C.ItemInfo(id)
+    local r = { id = id, name = s.name, quality = info and info.quality or nil, have = math.min(have, s.need), need = s.need, buy = get,
+      where = where, spot = spot, line = ("have %d of %d \194\183 %s"):format(math.min(have, s.need), s.need, where),
+      open = prof and PR():Maker(prof, id) or nil }
+    local tip = {}
+    local split = { ("bags %d"):format(bags or 0), ("bank %d"):format(bank or 0) }
+    if (mail or 0) > 0 then split[#split + 1] = ("mail %d"):format(mail) end
+    tip[#tip + 1] = ("Have %d: %s"):format(have, table.concat(split, " \194\183 "))
+    if get > 0 and s.how ~= "mine" then
+      if s.price then
+        r.price = get * s.price
+        out.total = out.total + r.price
+        r.priceText = money(r.price)
+        if s.priceSource == "auction" then
+          tip[#tip + 1] = ("Auction: about %s each, %s (smoothed recent price)"):format(money(s.price), PM.AgeWords(s.priceAge))
+          r.old = s.priceOld or nil
+          -- the price's age is on the row itself: "auction house, 2 h old"; over 24 h the price is amber
+          r.age = s.priceAge
+          r.line = r.line .. ", " .. PM.AgeWords(s.priceAge)
+          if r.old then out.old = true end
+        elseif s.priceSource == "vendor" then tip[#tip + 1] = ("Trade supplier: %s each"):format(money(s.price))
+        elseif s.priceSource == "you" then tip[#tip + 1] = ("Your price: %s each (/panoply price)"):format(money(s.price)) end
+      else
+        r.noPrice = true
+        r.priceText = "no price yet"
+        out.unpricedNames = out.unpricedNames or {}
+        out.unpricedNames[#out.unpricedNames + 1] = s.name
+        if s.staleAuction then
+          -- an auction price over 7 days old, with no date or dated in the future counts as missing; the row says which
+          r.line = r.line .. (s.staleAge and (", price " .. PM.AgeWords(s.staleAge)) or s.staleFuture and ", price dated in the future" or ", price has no date")
+          out.staleSeen = true
+        end
+        tip[#tip + 1] = s.staleAuction and (s.staleAge and ("Auction price %s: over 7 days, so not used. Scan at the auction house. Not in the total."):format(PM.AgeWords(s.staleAge))
+          or s.staleFuture and "Auction price dated in the future (the computer's clock may have been changed): not used. Scan at the auction house. Not in the total."
+          or "Auction price with no date: not used. Scan at the auction house. Not in the total.") or
+          "No price yet: scan at the auction house, or set one with /panoply price. Not in the total."
+      end
+    elseif get == 0 then r.priceText = "" end
+    -- what your other characters hold of it (0.9.6: a pull note; never counted)
+    if get > 0 then
+      for i, a in ipairs(PR():AltNotes(id, s.name)) do if i <= 3 then tip[#tip + 1] = a.text end end
+    end
+    if r.open then tip[#tip + 1] = ("Click: open %s in Recipes"):format(r.open.name or s.name) end
+    r.tip = tip
+    out.rows[#out.rows + 1] = r
+  end
+  -- made along the way (bars, bolts): have / need and how you make it (0.9.5's "You make these along the way"); no price of their own
+  local mids = U.Keys(plan.intermediates or {})
+  table.sort(mids, function(a, b) return (PD.ItemName(a) or "") < (PD.ItemName(b) or "") end)
+  for _, id in ipairs(mids) do
+    local m = plan.intermediates[id]
+    local have, bags, bank, mail = PR():StockAll(id)
+    local how = m.how == "smelt" and "smelt it at a forge" or ("make it: " .. (m.recipe and m.recipe.name or "a recipe"))
+    local info = C.ItemInfo and C.ItemInfo(id)
+    local split = { ("bags %d"):format(bags or 0), ("bank %d"):format(bank or 0) }
+    if (mail or 0) > 0 then split[#split + 1] = ("mail %d"):format(mail) end
+    out.rows[#out.rows + 1] = { id = id, name = PD.ItemName(id), quality = info and info.quality or nil, have = math.min(have, m.need), need = m.need, buy = 0,
+      made = true, where = how, line = ("have %d of %d \194\183 %s"):format(math.min(have, m.need), m.need, how),
+      spot = m.how == "smelt" and PD.NearestFocus("forge", pos) or nil, open = (prof and PR():Maker(prof, id)) or m.recipe or nil, priceText = "",
+      tip = { ("Have %d: %s"):format(have, table.concat(split, " \194\183 ")), "You make the rest from the materials above: not bought, not in the total." } }
+  end
+  -- A tool the plan needs and you do not have: buy it from the seller the published guide names first (a Blacksmith
+  -- Hammer from Kaita Deepforge, Stormwind City), with the arrow; or make it. Priced by the same price engine; no price is "no price yet".
+  for _, t in ipairs(plan.tools or {}) do
+    if not t.have and t.id then
+      local info = C.ItemInfo and C.ItemInfo(t.id)
+      local r = { id = t.id, name = t.name or PD.ItemName(t.id), quality = info and info.quality or nil, have = 0, need = 1, tool = true,
+        open = (prof and PR():Maker(prof, t.id)) or nil, priceText = "" }
+      local tip = { "A tool: it stays in your bags; the plan's recipes need it." }
+      if t.maker then
+        r.buy, r.made, r.where = 0, true, "make it: " .. (t.maker.name or "a recipe")
+        tip[#tip + 1] = "You make it: not bought, not in the total."
+      else
+        r.buy = 1
+        local vs, _, lim = self:ItemVendor(t.id, pos)
+        if vs then r.where, r.spot = ("buy from %s, %s%s"):format(vs.name or "a vendor", mapName(vs.map), lim and " (limited stock)" or ""), vs
+        else r.where = "buy it (" .. lowerFirst(PUI.VENDOR_GUARD) .. ")" end
+        local b = PM.Buy(t.id)
+        if b.each then
+          r.price, r.priceText = b.each, money(b.each)
+          out.total = out.total + b.each
+          if b.source == "auction" then r.old, r.age = b.old or nil, b.age if b.old then out.old = true end end
+          tip[#tip + 1] = b.source == "vendor" and ("Trade supplier: %s"):format(money(b.each)) or b.source == "you" and ("Your price: %s (/panoply price)"):format(money(b.each))
+            or ("Auction: about %s, %s"):format(money(b.each), PM.AgeWords(b.age))
+        else
+          r.noPrice, r.priceText = true, "no price yet"
+          out.unpricedNames = out.unpricedNames or {}
+          out.unpricedNames[#out.unpricedNames + 1] = r.name
+          tip[#tip + 1] = "No price yet: scan at the auction house, or set one with /panoply price. Not in the total."
+        end
+      end
+      r.line = ("have 0 of 1 \194\183 %s"):format(r.where)
+      if r.open then tip[#tip + 1] = ("Click: open %s in Recipes"):format(r.open.name or r.name) end
+      r.tip = tip
+      out.rows[#out.rows + 1] = r
+    end
+  end
+  out.sure = not plan.costPartial
+  out.unpriced = plan.costPartial and PR():UnpricedWords(plan) or nil
+  -- how the plan's cost is priced, in words (UI/ProfDeskModel.lua PUI.PlanCostWords; nothing calls the route the cheapest)
+  out.costWords = PUI.PlanCostWords and PUI.PlanCostWords(plan) or nil
+  return out
+end
+
 function PUI:DisenchantRows(plan)
   local rows = { head("Disenchanting: greens to break down") }
   local tailoring = PD.Tailoring
@@ -396,6 +584,8 @@ end
 
 function PUI:StepRows(name, plan, rank)
   local rows = {}
+  -- no published plan for this profession (or for your side): said first, in plain words; the trainer visits below still stand
+  if plan.noPlan then rows[#rows + 1] = row({ text = plan.noPlan, right = "", note = true, icon = PUI.IconFor(name), tip = plan.noPlan, tipBody = PUI.NO_PLAN_LINE }) end
   local cur = rank or 0
   local events = {}
   for _, t in ipairs(plan.training or {}) do events[#events + 1] = { at = t.at, train = t } end
@@ -459,6 +649,24 @@ function PUI:StepRows(name, plan, rank)
         rows[#rows + 1] = row({ text = m.name, item = m.id, right = right, note = true, mat = true, tip = m.name,
           tipBody = sg.useStock and (("Need %d. Have %d."):format(m.need or 0, m.have or 0)) or nil })
       end
+      -- the published step's other ways ("or"), each line with what it makes
+      for _, alt in ipairs(sg.alts or {}) do
+        for i, ln in ipairs(alt.lines) do
+          local o = ln.option or {}
+          -- its materials, as the guide has them, on the hover (a material the guide gives as "X or Y" is named so)
+          local mats = {}
+          for id, q in pairs(o.reagents or {}) do
+            local nm = PD.ItemName(id)
+            if ln.matOr and ln.matOr[id] then nm = nm .. " or " .. PD.ItemName(ln.matOr[id]) end
+            mats[#mats + 1] = { id = id, name = nm, need = q * (ln.count or 1), have = PR():Stock(id) }
+          end
+          table.sort(mats, function(a, b) return a.name < b.name end)
+          local needs = PR().NeedsText(ln)
+          rows[#rows + 1] = row({ text = (i == 1 and (PR().OR_WORD .. ": ") or "then: ") .. PR():SegmentText(plan, ln), right = needs or "", note = true, orLine = true,
+            iconItem = o.makes, spell = (not o.makes) and o.id or nil, tip = ln.name, tipBody = PUI.OR_TIP .. (needs and (" The guide says it " .. needs .. ".") or ""),
+            tipItems = mats })
+        end
+      end
       if name == "Blacksmithing" and sg.from < 200 and sg.to >= 200 then
         rows[#rows + 1] = row({ text = "At 200: Armorsmith or Weaponsmith (optional)", right = "see Trainers & recipes", icon = PUI.IconFor(name), tip = "Specialization", tipBody = PR():SpecNote(name) })
       end
@@ -507,7 +715,10 @@ function PUI:TrainerRows(name, plan)
   if #(plan.tools or {}) > 0 then
     rows[#rows + 1] = head("Tools")
     for _, t in ipairs(plan.tools) do
-      rows[#rows + 1] = row({ text = t.name, right = t.have and "you have it" or (t.maker and ("make it: " .. t.maker.name) or "buy from a trade supplier"), done = t.have, iconItem = t.id, nameIsItem = true, tip = t.name })
+      -- a tool you buy: its nearest seller of your side (the published guide's, the guide engine's, ours), with the arrow
+      local seller = (not t.have and not t.maker) and (self:ItemVendor(t.id, pos)) or nil
+      rows[#rows + 1] = row({ text = t.name, right = t.have and "you have it" or (t.maker and ("make it: " .. t.maker.name) or (seller and ("buy from " .. at(seller)) or "buy from a trade supplier")),
+        spot = seller, done = t.have, iconItem = t.id, nameIsItem = true, tip = t.name })
     end
   end
   if name == "Blacksmithing" then
@@ -609,9 +820,12 @@ function PUI:View(name, opts)
     v.status = self:Status(name, v)
     return v
   end
-  local mins = math.floor((plan.totalSeconds or 0) / 60 + 0.5)
-  v.total = money(plan.totalCost) .. (", about %s of play"):format(mins >= 90 and (("%.1f hours"):format(mins / 60)) or (mins .. " minutes"))
-  v.range = ("Plan: %d to %d, %s, %s"):format(plan.from, plan.to, self:Strategy(name) == "fastest" and "fastest" or "cheapest", self:Mode(name) == "scratch" and "from scratch" or "from your skill")
+  -- The plan is the published one: its cost is priced as before and nothing is claimed about it (no "cheapest", no time).
+  -- A total of nothing priced is not a total: "no total yet" (the footer says why).
+  local noTotal = PR():NoTotal(plan)
+  v.total = noTotal and "no total yet" or money(plan.totalCost)
+  v.source = plan.source and PUI.PLAN_FROM:format(plan.source) or nil
+  v.range = plan.noPlan or ("Plan: %d to %d, %s"):format(plan.from, plan.to, self:Mode(name) == "scratch" and "from scratch" or "from your skill")
   -- Your next step: the same live step the guide uses.
   local G = Panoply.ProfGuide
   local q = G and G:Preview(name) or {}
@@ -634,14 +848,26 @@ function PUI:View(name, opts)
   v.page = page
   if opts.noRows then v.rows = {} return v end
   v.rows = self:RowsFor(name, page, plan, v, opts.snap)
-  if page == "Shopping" and v.toBuy then v.footer = ("Still to buy: about %s.  Whole plan: %s."):format(money(v.toBuy), v.total)
+  -- Where the plan is from, in sight with it (as the Farm page's map says where a route is from): the first line of the tabs
+  -- that show the plan, under the tab's heading when it has one. (0.9.9.9: the three tabs draw their own totals: UI/ProfDesk.lua)
+  if v.source and not plan.noPlan and (page == "Steps" or page == "Shopping" or page == "Where") then
+    table.insert(v.rows, (v.rows[1] and v.rows[1].header) and 2 or 1,
+      row({ text = v.source, right = "", note = true, sourceLine = true, tip = v.source, tipBody = PUI.PLAN_FROM_TIP }))
+  end
+  if plan.noPlan then v.footer = nil
+  elseif page == "Shopping" and v.toBuy then v.footer = ("Still to buy: %s.  Whole plan: %s."):format(v.toBuyNoTotal and "no total yet" or ("about " .. money(v.toBuy)), v.total)
   elseif page == "Steps" or page == "Shopping" or page == "Where" then v.footer = "Whole plan: " .. v.total .. "."
   else v.footer = nil end
+  -- (0.9.9.9) a total never hides a missing price: the materials with none are named
+  if v.footer and plan.costPartial then v.footer = v.footer .. " " .. (noTotal and PR():NoTotalWords(plan) or PR():UnpricedWords(plan)) end
   return v
 end
 
 -- the rows of one tab (Shopping keeps working out what is still to buy into v.toBuy)
 function PUI:RowsFor(name, page, plan, v, snap)
+  -- (0.9.9.9) Plan, Recipes and Profit are built by UI/ProfDesk.lua from the plan when they are drawn (the old rows below stay for
+  -- /panoply and the tests of the rows themselves)
+  if page == "Plan" or page == "Recipes" or page == "Profit" then return {} end
   if page == "Shopping" then return self:ShoppingRows(name, plan, v)
   elseif page == "Steps" then return self:StepRows(name, plan, v.rank)
   elseif page == "Recipes" then return self:RecipeRows(name, plan)
@@ -665,6 +891,7 @@ end
 
 -- the tabs a profession shows, in order (a tab that does not apply is not there; Camp is WoW Forever only)
 function PUI:TabsFor(name)
+  if name then return { "Plan", "Recipes", "Profit" } end
   local k, fv = PUI.Kind(name), C.IsForever()
   local t
   if k == "gathering" then t = { "Where", "Scarce" } if fv then t[#t + 1] = "Camp" end t[#t + 1] = "Together"
@@ -672,6 +899,7 @@ function PUI:TabsFor(name)
   else t = { "Steps", "Shopping", "Recipes" } if fv then t[#t + 1] = "Camp" end t[#t + 1] = "Together" end
   return t
 end
+
 -- the tab that shows for a profession: the one picked last when this profession has it, else its first
 function PUI:TabFor(name)
   local want = PUI.OLD_TABS[self.page or ""] or self.page
@@ -836,6 +1064,7 @@ function PUI:NextCardRaw(name, v, snap)
   elseif g and not g.levelOK then blocker = ("Next: %s needs level %d; you are %d."):format(g.rank.name, g.level, g.yourLevel)
   elseif g then blocker = ("Next: %s at skill %d."):format(g.rank.name, g.skill) end
   if not st then
+    if plan and plan.noPlan then return { kind = "none", title = plan.noPlan, line = PUI.NO_PLAN_LINE, facts = {}, blocker = blocker } end
     return { kind = "none", title = "Nothing to do right now", line = plan and plan.levelGate and ("Keep levelling: %s needs level %d."):format(plan.levelGate.rank, plan.levelGate.minLevel) or (v.note or ""),
       facts = {}, blocker = blocker }
   end
@@ -910,7 +1139,10 @@ function PUI:RecipeRows(name, plan)
   if #(plan and plan.tools or {}) > 0 then
     rows[#rows + 1] = head("Tools")
     for _, t in ipairs(plan.tools) do
-      rows[#rows + 1] = row({ text = t.name, right = t.have and "you have it" or (t.maker and ("make it: " .. t.maker.name) or "buy from a trade supplier"), done = t.have, iconItem = t.id, nameIsItem = true, tip = t.name })
+      -- a tool you buy: its nearest seller of your side (the published guide's, the guide engine's, ours), with the arrow
+      local seller = (not t.have and not t.maker) and (self:ItemVendor(t.id, Panoply.State and Panoply.State.pos)) or nil
+      rows[#rows + 1] = row({ text = t.name, right = t.have and "you have it" or (t.maker and ("make it: " .. t.maker.name) or (seller and ("buy from " .. at(seller)) or "buy from a trade supplier")),
+        spot = seller, done = t.have, iconItem = t.id, nameIsItem = true, tip = t.name })
     end
   end
   if name == "Blacksmithing" then
@@ -963,11 +1195,13 @@ function PUI:WhereRows(name, plan, rank)
     if current then marked = true end
     local zones = sg.zones or (sg.zone and { sg.zone }) or {}
     local label = sg.name or (plan.kind == "fishing" and "Fishing") or name
+    -- (a published stretch: every zone the guide names is a row; a fishing stretch is named for what you do, not for its first zone)
+    if sg.published and plan.kind == "fishing" then label = "Fishing" end
     if #zones == 0 then
       rows[#rows + 1] = row({ text = ("%d-%d  %s"):format(sg.from, sg.to, label), right = "any water", done = done, current = current, icon = PUI.IconFor(name) })
     end
     for i, z in ipairs(zones) do
-      if i <= 3 then
+      if i <= 3 or sg.published then
         local spot = z.route and z.route[1] and { map = z.map, x = z.route[1][1], y = z.route[1][2], name = z.name } or (z.map and { map = z.map, x = 0.5, y = 0.5, name = z.name }) or nil
         rows[#rows + 1] = row({ text = ("%d-%d  %s"):format(sg.from, sg.to, label), right = (z.name or mapName(z.map)) .. (z.dangerous and ", high level!" or ""),
           spot = spot, mapButton = true, done = done, current = current and i == 1, icon = PUI.IconFor(name),
@@ -975,7 +1209,16 @@ function PUI:WhereRows(name, plan, rank)
       end
     end
   end
-  if #rows == 1 then rows[#rows + 1] = row({ text = "No places in the data for this skill range.", right = "", note = true }) end
+  if plan.noPlan then rows[#rows + 1] = row({ text = plan.noPlan, right = "", note = true, icon = PUI.IconFor(name), tip = plan.noPlan, tipBody = PUI.NO_PLAN_LINE })
+  elseif #rows == 1 then rows[#rows + 1] = row({ text = "No places in the data for this skill range.", right = "", note = true }) end
+  -- the guide's smelting steps (Mining): skill points from bought ore, beside the zones
+  if plan.smelt and #plan.smelt > 0 then
+    rows[#rows + 1] = head(PUI.SMELT_HEAD)
+    for _, sm in ipairs(plan.smelt) do
+      rows[#rows + 1] = row({ text = ("%d-%d  %s"):format(sm.from, sm.to, sm.name), right = PUI.SMELT_RIGHT:format(sm.n), done = cur >= sm.to, iconItem = sm.makes,
+        tip = sm.name, tipBody = PUI.SMELT_TIP })
+    end
+  end
   return rows
 end
 
@@ -1048,7 +1291,8 @@ function PUI:TradeCampView(snap)
   snap = snap or (PC and PC:Snapshot()) or {}
   local v = { kind = "tradecamp", name = snap.campName or "Trade camp", rows = {} }
   local rows = v.rows
-  rows[#rows + 1] = head(snap.campName or "Trade camp")
+  -- (the page's title is the camp's name: the heading does not say it twice)
+  rows[#rows + 1] = head("Favor and standing")
   rows[#rows + 1] = row({ text = "Merchant's Favor", right = snap.favor and tostring(snap.favor) or "not known yet", done = snap.favor ~= nil,
     tip = "Merchant's Favor", tipBody = "Per character. Earned by handing Waylaid Crates to your faction's trade camp." })
   rows[#rows + 1] = row({ text = "Reputation", right = snap.rep and (snap.rep.standing or "?") .. ((snap.rep.max or 0) > 0 and (" %d / %d"):format(snap.rep.value or 0, snap.rep.max) or "") or "not known yet",
@@ -1184,10 +1428,27 @@ end
 -- by the Profession window module, which shows ours. Secure buttons cannot be made or changed in combat: a
 -- row drawn in combat simply has none (its text and arrow still work), and the page is drawn again when
 -- combat ends so it gets one.
+-- (Secure buttons come from a pool, so a drawing never makes new ones that are never released: the page gives a
+-- drawing's buttons back when it draws again, out of a fight only, PUI:ReleaseOpenButton.)
+PUI.openPool = PUI.openPool or {}
+function PUI:ReleaseOpenButton(r)
+  local b = r and r.open
+  if not b or C.InCombat() then return end
+  b:Hide(); b:ClearAllPoints()
+  b:SetAttribute("type", nil); b:SetAttribute("spell", nil)
+  b.panoplyProf = nil
+  r.open = nil
+  PUI.openPool[#PUI.openPool + 1] = b
+end
 function PUI:OpenButton(r, parent)
   if r.open then return r.open end
   if C.InCombat() then return nil end
-  local b = CreateFrame("Button", nil, parent, "SecureActionButtonTemplate")
+  local b = table.remove(PUI.openPool)
+  if b then
+    b:SetParent(parent)
+  else
+    b = CreateFrame("Button", nil, parent, "SecureActionButtonTemplate")
+  end
   if b.RegisterForClicks then b:RegisterForClicks("AnyUp") end
   -- "Open Leatherworking" once did nothing: with useOnKeyDown unset the game acts on the press (its
   -- ActionButtonUseKeyDown setting, on by default), and this button is handed the release only, so no click ever cast the spell.

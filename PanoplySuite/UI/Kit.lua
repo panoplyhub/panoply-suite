@@ -531,6 +531,7 @@ function Kit.Tabs(parent, opts)
     local make = (opts.style == "underline" and Kit.TextTab) or Skin.Tab
     local b = make(parent, it.label, 100, function() t:Select(key) end, it.tip or it.label, it.tipBody, it.icon, it.own)
     b.panoplyTab, b.panoplyFullLabel, b.panoplyShortLabel = key, it.label, it.short
+    b.panoplyName = it.label   -- the tab's own name, kept when a page adds a count or goal to its label (Tabs:SetLabel)
     b.panoplyTabIndex = i
     -- a tab never takes the keyboard or the mouse wheel: the page keeps both
     t.buttons[i] = b
@@ -582,7 +583,8 @@ function Tabs:Select(key, quiet)
       self.pendingKey = nil
       if k and k ~= self:Current() then self:Select(k) end
     end)
-    local label = self.byKey[key].panoplyFullLabel or key
+    -- the chat line names the tab ("The Recipes tab ..."), never the count or goal a page shows beside the name ("Recipes  2")
+    local label = self.byKey[key].panoplyName or self.byKey[key].panoplyFullLabel or key
     if key == self:Current() then Panoply:Print(("The %s tab stays as it is."):format(label)) else waitLine(("The %s tab"):format(label), "opens") end
     return false
   end
@@ -971,6 +973,16 @@ function List:Show() self.frame:Show() end
 -- h:Layout(spec, W) with spec = { icon, label, text, hasGear, switch = { on, word } | nil, extra = { label, value } | nil,
 --   size = { current = id } | nil, controls = { frames } | nil, reset = { can = bool } | nil }; returns the header's height
 --   spec.chip: the return chip of a page reached by a jump (UI/History.lua), a button with panoplyControlW
+-- the widest single word of a title, measured in the title's own font (a word wider than the title's room is cut; words wrap between them)
+local function longestWord(fs, text)
+  local most = 0
+  for word in tostring(text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gmatch("%S+") do
+    -- Skin.RawWidth gives nil only when the font cannot be measured at all; the word then counts as fitting (the layout as before)
+    local w = Skin.RawWidth(fs, word)
+    if w and w > most then most = w end
+  end
+  return most
+end
 function Kit.PageHeader(area, opts)
   opts = opts or {}
   local H = Kit.HEADER
@@ -1027,14 +1039,14 @@ function Kit.PageHeader(area, opts)
     self.name:SetText(spec.label)
     self.text:SetText(spec.text or "")
     -- right side, from the edge: the gear, the switch, the page's own extra (account gold), the page's extra controls, the Size choice
-    local x = W - 4
+    local x, gap = W - 4, nil   -- gap: the space left of the last control placed (nil: none placed)
     self.gear:ClearAllPoints()
-    if spec.hasGear then self.gear:SetPoint("TOPRIGHT", self, "TOPRIGHT", -4, -8); self.gear:Show(); x = x - H.gear - SP.m else self.gear:Hide() end
+    if spec.hasGear then self.gear:SetPoint("TOPRIGHT", self, "TOPRIGHT", -4, -8); self.gear:Show(); x = x - H.gear - SP.m; gap = SP.m else self.gear:Hide() end
     if spec.switch then
       self.switch:SetState(spec.switch.on, spec.switch.word, 250)
       self.switch:ClearAllPoints(); self.switch:SetPoint("TOPRIGHT", self, "TOPRIGHT", -(W - x) - 0, -H.switchY)
       self.switch:Show()
-      x = x - self.switch:GetWidth() - SP.l
+      x = x - self.switch:GetWidth() - SP.l; gap = SP.l
     else self.switch:Hide() end
     if spec.extra and spec.extra.label then
       self.extraLabel:SetText(spec.extra.label); self.extraValue:SetText(spec.extra.value)
@@ -1043,7 +1055,7 @@ function Kit.PageHeader(area, opts)
       self.extraLabel:ClearAllPoints(); self.extraLabel:SetPoint("TOPRIGHT", self, "TOPRIGHT", -(W - x), -8)
       self.extraValue:ClearAllPoints(); self.extraValue:SetPoint("TOPRIGHT", self.extraLabel, "BOTTOMRIGHT", 0, -2)
       self.extraLabel:Show(); self.extraValue:Show()
-      x = x - ew - SP.l
+      x = x - ew - SP.l; gap = SP.l
     else self.extraLabel:Hide(); self.extraValue:Hide() end
     -- the page's extra controls (a registered frame each; its width is its own)
     for _, c in ipairs(self.slot) do c:Hide() end
@@ -1053,7 +1065,7 @@ function Kit.PageHeader(area, opts)
       c:ClearAllPoints(); c:SetPoint("TOPRIGHT", self, "TOPRIGHT", -(W - x), -8)
       c:Show()
       self.slot[#self.slot + 1] = c
-      x = x - cw - SP.m
+      x = x - cw - SP.m; gap = SP.m
     end
     -- Size: Small, Normal, Large (not on Profiles and Help). Its width is read first: where Reset view goes depends on it.
     local sizeBelow, sg
@@ -1086,7 +1098,7 @@ function Kit.PageHeader(area, opts)
         resetBelow = true
       else
         self.reset:SetPoint("TOPRIGHT", self, "TOPRIGHT", -(W - x), -10)
-        x = x - rw - SP.m
+        x = x - rw - SP.m; gap = SP.m
       end
     else self.reset:Hide() end
     -- Size sits at the top right when the title still has room; otherwise on its own line under the title, so nothing is squeezed at large
@@ -1099,8 +1111,16 @@ function Kit.PageHeader(area, opts)
         local c = b.panoplyPreset == cur and Skin.colors.heading or Skin.colors.text
         b.label:SetTextColor(c[1], c[2], c[3], 1)
       end
-      if not sizeBelow then x = x - sg - SP.l end
+      if not sizeBelow then x = x - sg - SP.l; gap = SP.l end
     end
+    -- The title and the controls beside it do not fit on one line (a narrow window or big text): the title's least 120 px would reach
+    -- under the leftmost control, or a word of the title is wider than the title's room and would be cut. Then the title takes the whole
+    -- first line, the controls go on their own line under it and the help line takes the full width (LayoutStacked). Wherever they
+    -- fit, the layout below is the one it always was, to the pixel.
+    local room = x - H.textX - 6
+    local covered = gap ~= nil and H.textX + max(120, room) > x + gap + 0.5
+    self.panoplyStacked = (covered or longestWord(self.name, spec.label) > max(120, room) + 0.5) or nil
+    if self.panoplyStacked then return self:LayoutStacked(spec, W, shown and sg or nil) end
     local tw = max(120, x - H.textX - 6)
     self.name:ClearAllPoints(); self.name:SetPoint("TOPLEFT", self, "TOPLEFT", H.textX, -6); self.name:SetWidth(tw)
     local nh = THf(self.name, tw)
@@ -1153,6 +1173,74 @@ function Kit.PageHeader(area, opts)
       local ry = bottom + 4
       self.reset:SetPoint("TOPRIGHT", self, "TOPRIGHT", -4, -ry)
       total = max(total, ry + H.rowH + 2)
+    end
+    self:SetHeight(total)
+    return total
+  end
+  -- The header when the title and its controls do not fit on one line: the title alone on the first line (the full width), the controls
+  -- under it at the right edge in the order of the top row (gear, switch, the page's extra, its own controls, Reset view, then Size; one
+  -- that would reach the title's left edge starts a further line), then the help line at the full width, then the return chip.
+  -- sg: the Size choice's width when it shows (nil when not).
+  function h:LayoutStacked(spec, W, sg)
+    local THf = Skin.TextHeight
+    local right, left = W - 4, H.textX
+    local full = max(120, W - 4 - H.textX - 6)
+    self.name:ClearAllPoints(); self.name:SetPoint("TOPLEFT", self, "TOPLEFT", H.textX, -6); self.name:SetWidth(full)
+    local nh = THf(self.name, full)
+    -- each control: its width, the gap to its left (as in the top row), its drop below the line's top (as in the top row) and its height
+    local items = {}
+    if spec.hasGear then items[#items + 1] = { f = self.gear, w = H.gear, gap = SP.m, dy = 0, h = H.gear } end
+    if spec.switch then
+      items[#items + 1] = { f = self.switch, w = self.switch:GetWidth() or 0, gap = SP.l, dy = H.switchY - 8, h = self.switch:GetHeight() or 24 }
+    end
+    if spec.extra and spec.extra.label then
+      items[#items + 1] = { f = self.extraLabel, w = self.extraLabel:GetWidth() or 0, gap = SP.l, dy = 0,
+        h = (self.extraLabel:GetHeight() or 12) + 2 + (self.extraValue:GetHeight() or 18) }
+    end
+    for _, c in ipairs(self.slot) do
+      items[#items + 1] = { f = c, w = c.panoplyControlW or c:GetWidth() or 90, gap = SP.m, dy = 0, h = c:GetHeight() or H.rowH }
+    end
+    if spec.reset then items[#items + 1] = { f = self.reset, w = self.reset:GetWidth() or 0, gap = SP.m, dy = 2, h = H.rowH } end
+    local top = 6 + nh + SP.s
+    local x, rowH = right, 0
+    local function room(w)
+      if x < right and x - w < left then top = top + rowH + SP.xs; x, rowH = right, 0 end
+    end
+    for _, it in ipairs(items) do
+      room(it.w)
+      it.f:ClearAllPoints(); it.f:SetPoint("TOPRIGHT", self, "TOPRIGHT", -(W - x), -(top + it.dy))
+      x = x - it.w - it.gap
+      rowH = max(rowH, it.dy + it.h)
+    end
+    if sg then
+      room(sg)
+      local gx, y = x - sg, -(top + 2)
+      self.sizeLabel:ClearAllPoints(); self.sizeLabel:SetPoint("TOPLEFT", self, "TOPLEFT", gx, y - 6)
+      self.sizeLabel:Show()
+      local bx = gx + ceil(Skin.TextWidth(self.sizeLabel)) + 2 + SP.s
+      for _, b in ipairs(self.sizeBtns) do
+        b:ClearAllPoints(); b:SetPoint("TOPLEFT", self, "TOPLEFT", bx, y); b:Show()
+        bx = bx + b:GetWidth() + 2
+      end
+      rowH = max(rowH, 2 + H.rowH)
+    else
+      self.sizeLabel:Hide()
+      for _, b in ipairs(self.sizeBtns) do b:Hide() end
+    end
+    local ty = top + rowH + SP.s
+    self.text:ClearAllPoints(); self.text:SetPoint("TOPLEFT", self, "TOPLEFT", H.textX, -ty); self.text:SetWidth(full)
+    local th = THf(self.text, full)
+    local total = max(H.minH, ty + th + 8)
+    if self.chipShown and self.chipShown ~= spec.chip then self.chipShown:Hide() end
+    self.chipShown = spec.chip
+    if spec.chip then
+      local c = spec.chip
+      local chh = c:GetHeight() or 24
+      local cy = ty + th + SP.xs
+      c:ClearAllPoints(); c:SetPoint("TOPLEFT", self, "TOPLEFT", H.textX, -cy)
+      total = max(total, cy + chh + SP.s)
+      self.chipBelow = true
+      c:Show()
     end
     self:SetHeight(total)
     return total

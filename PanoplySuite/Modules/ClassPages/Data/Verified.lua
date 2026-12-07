@@ -35,8 +35,6 @@ CP.verified = {
 /cast [@mouseover,help,nodead][help,nodead][@player] Remove Curse"] = true,
       ["DRUID|/assist [@mouseover,help][help]\
 /startattack"] = true,
-      ["HUNTER|#showtooltip Aspect of the Hawk\
-/cast [mod:shift] Aspect of the Monkey; Aspect of the Hawk"] = true,
       ["HUNTER|#showtooltip Concussive Shot\
 /cast [@mouseover,harm,nodead][] Concussive Shot"] = true,
       ["HUNTER|#showtooltip Disengage\
@@ -64,7 +62,7 @@ CP.verified = {
 /startattack\
 /cast Wing Clip"] = true,
       ["HUNTER|#showtooltip\
-/cast [mod:shift][@pet,dead] Revive Pet; [nopet] Call Pet; Mend Pet"] = true,
+/cast [@pet,dead] Revive Pet; [nopet] Call Pet; Mend Pet"] = true,
       ["HUNTER|/assist [@mouseover,help][help]\
 /petattack"] = true,
       ["HUNTER|/petfollow"] = true,
@@ -190,8 +188,6 @@ CP.verified = {
 /cast Shadow Bolt"] = true,
       ["WARLOCK|#showtooltip Spell Lock\
 /cast [@mouseover,harm,nodead][] Spell Lock"] = true,
-      ["WARLOCK|#showtooltip\
-/cast [mod:shift] Curse of Recklessness; Curse of the Elements"] = true,
       ["WARLOCK|/assist [@mouseover,help][help]\
 /petattack"] = true,
       ["WARLOCK|/petfollow"] = true,
@@ -299,8 +295,6 @@ CP.verified = {
 /cast [@mouseover,help,nodead][help,nodead][@player] Remove Curse"] = true,
       ["DRUID|/assist [@mouseover,help][help]\
 /startattack"] = true,
-      ["HUNTER|#showtooltip Aspect of the Hawk\
-/cast [mod:shift] Aspect of the Monkey; Aspect of the Hawk"] = true,
       ["HUNTER|#showtooltip Concussive Shot\
 /cast [@focus,harm,nodead][] Concussive Shot"] = true,
       ["HUNTER|#showtooltip Concussive Shot\
@@ -328,7 +322,7 @@ CP.verified = {
 /startattack\
 /cast Wing Clip"] = true,
       ["HUNTER|#showtooltip\
-/cast [mod:shift][@pet,dead] Revive Pet; [nopet] Call Pet; Mend Pet"] = true,
+/cast [@pet,dead] Revive Pet; [nopet] Call Pet; Mend Pet"] = true,
       ["HUNTER|/assist [@mouseover,help][help]\
 /petattack"] = true,
       ["HUNTER|/petfollow"] = true,
@@ -463,8 +457,6 @@ CP.verified = {
 /cast Shadow Bolt"] = true,
       ["WARLOCK|#showtooltip Spell Lock\
 /cast [@mouseover,harm,nodead][] Spell Lock"] = true,
-      ["WARLOCK|#showtooltip\
-/cast [mod:shift] Curse of Recklessness; Curse of the Elements"] = true,
       ["WARLOCK|/assist [@mouseover,help][help]\
 /petattack"] = true,
       ["WARLOCK|/petfollow"] = true,

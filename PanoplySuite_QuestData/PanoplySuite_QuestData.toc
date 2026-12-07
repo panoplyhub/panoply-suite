@@ -2,7 +2,7 @@
 ## Title: Panoply Suite Quest Data
 ## Notes: Quest, NPC, object, item, zone, profession, gathering and class trainer data for Panoply Suite, generated from the VMaNGOS world database.
 ## Author: Panoply Suite
-## Version: 0.9.9.8.1
+## Version: 0.9.9.9
 ## DefaultState: enabled
 ## X-License: GPL-3.0-only (see LICENSE and NOTICE.md)
 ## X-Flavor: fallback
@@ -31,6 +31,8 @@ Professions\Forever.lua
 Professions\Herbalism.lua
 Professions\Leatherworking.lua
 Professions\Mining.lua
+Professions\People.lua
+Professions\Published.lua
 Professions\Skinning.lua
 Professions\Tailoring.lua
 Professions\WorldExtra.lua

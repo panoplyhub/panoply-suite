@@ -33,6 +33,17 @@ for _, k in ipairs(Panoply.Look.AllKeys()) do Gear.PREVIEW[k] = true end
 -- names it, Gear.PANELS[name].Build(parent, width, y, page) builds it and returns { height, Widget(key), Reveal(key), Refresh(), All() }.
 -- A page whose gear needs the room (the Map page: two columns beside a list) says page.gearWide and gets the width of the page.
 Gear.PANELS = {}
+-- 0.9.9.9 (one map settings, not two): a page whose settings are part of the page itself says
+-- page.settingsTab (the Map page: its "Map settings" tab). Its panel is not a second screen: it hangs under the page's own tab row,
+-- with no title, close button, Profile button or Done (there is nothing to close: the page's other tab is one click away), and the
+-- page header has no cog (Menu:LayoutHeader). Every door that opens the page's settings (the search, Help, What's New, a link,
+-- Menu:OpenGear) opens that tab, and the page coming back on that tab brings them back (Menu:ResumeInPage). The page registers
+-- Gear.INPAGE[page key] = { top = fn() -> the height of its tab row, leave = fn() -> the page shows its other tab }.
+-- A page's front may hold a second panel before the main one (page.front.first; the Map page: What the map shows, then the Look of
+-- the map) and give a panel a section title (page.front.titles[name] = { title, help }).
+Gear.INPAGE = {}
+Gear.INPAGE_PAD = 8      -- the room above and under the list on a page's own settings tab
+function Gear:InPage(page) return type(page) == "table" and page.settingsTab ~= nil end
 Gear.held = {}      -- the sliders whose knob is held right now
 Gear.FADE = 0.2     -- how much of the menu window is left while it shows the real screen
 Gear.DRAWER_W = 420 -- the drawer beside a Wide page
@@ -54,6 +65,11 @@ function Gear:Create()
   f.scroll = Skin.ScrollArea(f)
   -- 0.9.9.8 release (no line half shown at the edge): where each row starts (Skin.ScrollArea, area.panoplyStops)
   f.scroll.panoplyStops = function(a) return Gear:Stops(a) end
+  -- a panel that follows the scrolling (the Map page's live sample rides at the top of the view while its section scrolls)
+  f.scroll.panoplyOnScroll = function(_, v)
+    local fr = Gear.P
+    for _, e in ipairs(fr and fr.panels or {}) do if e.obj.OnScroll then e.obj:OnScroll((v or 0) - (e.top or 0)) end end
+  end
   f.rule = f:CreateTexture(nil, "ARTWORK"); Skin.Solid(f.rule, Skin.colors.hairline, 1); f.rule:SetHeight(1)
   f.reset = Skin.Button(f, "Reset this page", 150, 28, function() Gear:AskReset() end, "Reset this page", Cat.UI_HELP.reset)
   f.undo = Skin.Button(f, "Undo my changes", 150, 28, function() Gear:Undo() end, "Undo my changes", Cat.UI_HELP.undo)
@@ -308,15 +324,33 @@ function Gear:Frame(page)
     y = y - Skin.TextHeight(l) - SP.s
     fr.commonMade, y = build(front, common, y, W)
   end
-  -- The page's own panel (Map: the Look of the map)
-  local PB = page.front and page.front.panel and Gear.PANELS[page.front.panel]
-  if PB then
-    fr.panel = PB.Build(front, W, y, page)
-    fr.panelH = fr.panel.height
-    y = y - fr.panelH
-    fr.panel.onResize = function() Gear:RelayFront(fr) end
+  -- The page's own panels (Map: What the map shows, then the Look of the map), one under the other, each under its title when the page
+  -- gives it one. fr.panel stays the main one (page.front.panel); fr.panels lists them all in order, each with where it was built
+  -- (top0) and where it is now (top): a panel above another may grow, and the one under it moves down (Gear:RelayFront).
+  fr.panels = {}
+  fr.panelsTop = -y
+  local names = {}
+  if page.front and page.front.first then names[#names + 1] = page.front.first end
+  if page.front and page.front.panel then names[#names + 1] = page.front.panel end
+  for _, name in ipairs(names) do
+    local PB = Gear.PANELS[name]
+    if PB then
+      local title = page.front.titles and page.front.titles[name]
+      local head
+      if title then
+        head = Panoply.Kit.SectionHeader(front, { size = 15, title = title[1], help = title[2] })
+        y = y - head:Layout(0, y, W) - SP.s
+      end
+      local obj = PB.Build(front, W, y, page)
+      local e = { name = name, obj = obj, head = head, top0 = -y, top = -y }
+      fr.panels[#fr.panels + 1] = e
+      if name == page.front.panel then fr.panel = obj end
+      y = y - obj.height - (head and SP.l or 0)
+      obj.onResize = function() Gear:RelayFront(fr) end
+    end
   end
-  fr.hasFront = #exact + #common > 0 or fr.panel ~= nil
+  fr.panelH = -y - fr.panelsTop
+  fr.hasFront = #exact + #common > 0 or #fr.panels > 0
   fr.moreSecs = self:MoreSections(page)
   fr.moreCount = Cat:MoreCount(page)
   if fr.hasFront then y = y - SP.s end
@@ -324,7 +358,7 @@ function Gear:Frame(page)
   front:SetHeight(math.max(1, fr.frontH))
   front:Hide()
   -- the sections: a card each (surface.1, no border), with the kit's chevron header; the rows are built when a section first opens
-  if #fr.moreSecs > 0 and fr.hasFront then fr.secLabel = heading(body, "MORE SETTINGS") end
+  if #fr.moreSecs > 0 and fr.hasFront then fr.secLabel = heading(body, self:InPage(page) and "MORE MAP SETTINGS" or "MORE SETTINGS") end
   local K = Panoply.Kit
   for i, sec in ipairs(fr.moreSecs) do
     local card = K.Surface(body, 1)
@@ -337,12 +371,22 @@ function Gear:Frame(page)
   return fr
 end
 
--- The page's panel changed height (another thing of the Look of the map has more rows): the front grows or shrinks with it
+-- A panel of the page changed height (another thing of the Look of the map has more rows; a switch of What the map shows added a
+-- line): the panels are stacked again and the front grows or shrinks with them
 function Gear:RelayFront(fr)
-  if not (fr and fr.panel) then return end
-  local delta = fr.panel.height - (fr.panelH or 0)
+  if not (fr and fr.panels and #fr.panels > 0) then return end
+  local y = fr.panelsTop
+  for _, e in ipairs(fr.panels) do
+    if e.head then y = y + e.head:Layout(0, -y, fr.width) + SP.s end
+    if math.abs((e.top or 0) - y) > 0.5 then
+      e.obj.frame:ClearAllPoints(); e.obj.frame:SetPoint("TOPLEFT", fr.front, "TOPLEFT", 0, -y)
+    end
+    e.top = y
+    y = y + e.obj.height + (e.head and SP.l or 0)
+  end
+  local delta = (y - fr.panelsTop) - (fr.panelH or 0)
   if math.abs(delta) < 0.5 then return end
-  fr.panelH = fr.panel.height
+  fr.panelH = y - fr.panelsTop
   fr.frontH = fr.frontH + delta
   fr.front:SetHeight(fr.frontH)
   if self.open and self.P == fr then
@@ -365,12 +409,25 @@ function Gear:Stops(area)
   if not fr then return nil end
   local objs = {}
   local function kids(f) if f and f.GetChildren then for _, c in ipairs({ f:GetChildren() }) do objs[#objs + 1] = c end end end
+  -- a panel is many rows: its frames down to three levels (the Look of the map's list, columns and controls; the switches of What the
+  -- map shows), so a row inside it starts a stop of its own and the edge never covers the whole panel
+  local function deep(f, n)
+    if not (f and f.GetChildren) or n == 0 then return end
+    for _, c in ipairs({ f:GetChildren() }) do objs[#objs + 1] = c deep(c, n - 1) end
+  end
   if fr.hasFront then kids(fr.front) end
+  for _, e in ipairs(fr.panels or {}) do
+    if e.head then objs[#objs + 1] = e.head end
+    -- (a panel that draws its rows as pieces, not frames, names them itself: Shows:StopObjs in Modules/Map/Page.lua)
+    if e.obj.StopObjs then for _, o in ipairs(e.obj:StopObjs()) do objs[#objs + 1] = o end else deep(e.obj.frame, 3) end
+  end
   if fr.secLabel then objs[#objs + 1] = fr.secLabel end
   for _, s in ipairs(fr.secs or {}) do
     objs[#objs + 1] = s.card
     if s.holder and s.holder:IsShown() then kids(s.holder) end
   end
+  -- (a page's own settings tab: its foot is the last row of the list)
+  if self:InPage(fr.page) then for _, k in ipairs(Gear.FOOT) do objs[#objs + 1] = self.sheet[k] end end
   return Skin.ScrollStops(area, objs)
 end
 
@@ -419,9 +476,57 @@ function Gear:LayoutContent()
     y = y + ch + SP.xs
   end
   fr.moreOpen = next(fr.open) ~= nil
+  if self:InPage(fr.page) then y = self:LayoutInPageFoot(fr, y) end
   fr.body:SetHeight(math.max(1, y))
   sc:SetContentHeight(y)
   self.laying = nil
+end
+
+-- The foot's buttons and the reset question: under the sheet (every page's gear), or at the end of the list (a page's own settings
+-- tab). One set of them, moved, so Reset this page and Undo work the same in both places.
+Gear.FOOT = { "reset", "undo", "ask", "yes", "no" }
+function Gear:FootTo(parent)
+  local f = self.sheet
+  for _, k in ipairs(Gear.FOOT) do
+    local w = f[k]
+    if w.GetParent and w:GetParent() ~= parent then w:SetParent(parent) end
+  end
+end
+local function askText(page, n)
+  return ("Put %d setting%s of %s back to Panoply Suite's standard? Nothing on other pages changes, and the on / off switches stay."):format(n, n == 1 and "" or "s", page.label)
+end
+
+-- a page's own settings tab: Reset this page and Undo my changes (or the question Reset asks first) as the last row of the list, from
+-- y down; returns where the list ends
+function Gear:LayoutInPageFoot(fr, y)
+  local f = self.sheet
+  self:FootTo(fr.body)
+  f.reset:Hide(); f.undo:Hide(); f.ask:Hide(); f.yes:Hide(); f.no:Hide(); f.done:Hide()
+  local W = self.rowsW
+  local n = #Cat:PageKeys(fr.page)
+  y = y + SP.m
+  if self.asking and n > 0 then
+    f.ask:SetText(askText(fr.page, n))
+    f.ask:SetWidth(W - 8); f.ask:ClearAllPoints(); f.ask:SetPoint("TOPLEFT", fr.body, "TOPLEFT", 4, -y)
+    f.ask:Show()
+    y = y + Skin.TextHeight(f.ask, W - 8) + SP.xs
+    f.yes:ClearAllPoints(); f.yes:SetPoint("TOPLEFT", fr.body, "TOPLEFT", 4, -y)
+    f.no:ClearAllPoints(); f.no:SetPoint("LEFT", f.yes, "RIGHT", SP.s, 0)
+    f.yes:Show(); f.no:Show()
+    return y + 28 + SP.s
+  end
+  local x = 4
+  if n > 0 then
+    f.reset.label:SetText("Reset this page")
+    local rw = Skin.FitButton(f.reset, 130, W - 8)
+    f.reset:ClearAllPoints(); f.reset:SetPoint("TOPLEFT", fr.body, "TOPLEFT", x, -y); f.reset:Show()
+    x = x + rw + SP.s
+  end
+  if self:Changed() then
+    Skin.FitButton(f.undo, 130, math.max(100, W - 8 - x))
+    f.undo:ClearAllPoints(); f.undo:SetPoint("TOPLEFT", fr.body, "TOPLEFT", x, -y); f.undo:Show()
+  end
+  return y + 28 + SP.s
 end
 
 -- the section's holder that was opened last and is still open, or nil
@@ -491,11 +596,17 @@ function Gear:Layout(page)
   -- a drawer when the page is Wide and what is left beside the drawer is still as wide as the page can be laid out for
   -- (page.minWidth, UI/Catalog.lua; a page that does not say lays out for Menu.DRAWER_PAGE_MIN or more)
   local left = W - Gear.DRAWER_W - SP.m
-  local drawer = Panoply.Kit.Band(W) == "wide" and not page.gearWide and left >= Menu:PageMinWidth(Menu.pageDef or page, true)
+  local inpage = self:InPage(page)
+  local drawer = not inpage and Panoply.Kit.Band(W) == "wide" and not page.gearWide and left >= Menu:PageMinWidth(Menu.pageDef or page, true)
   local sw = drawer and math.min(Gear.DRAWER_W, W) or W
   self.drawer = drawer
   self.rowsW = sw - 32 - 12
   local top = (Menu.headerH or 58) + SP.s
+  -- the page's own settings tab: under the page's tab row
+  if inpage then
+    local ip = Gear.INPAGE[page.key]
+    top = top + ((ip and ip.top and ip.top()) or 0)
+  end
   f:ClearAllPoints()
   f:SetPoint("TOPRIGHT", Menu.area, "TOPRIGHT", 0, -top)
   local sh = Menu.areaH - top - 2
@@ -515,6 +626,10 @@ function Gear:ApplyMode()
   local Menu = Panoply.Menu
   if self.drawer then
     Menu:SetDrawer(self.sheet.sw + SP.m)
+    Menu:ShowHost(true)
+  elseif self:InPage(self.page) then
+    -- the page stays: its tab row is above the settings
+    Menu:SetDrawer(nil)
     Menu:ShowHost(true)
   else
     Menu:SetDrawer(nil)
@@ -563,6 +678,22 @@ function Gear:LayoutHead()
   local f = self.sheet
   if not (f and self.page) then return end
   local sw = f.sw or f:GetWidth()
+  -- the page's own settings tab: no head at all (the tab says what it is; the Profiles page holds the profile)
+  if self:InPage(self.page) then
+    f.title:Hide(); f.close:Hide(); f.profile:Hide()
+    if f.back then f.back:Hide() end
+    -- (no foot either: Reset this page and Undo my changes are the end of the list, Gear:LayoutInPageFoot, so the view keeps the room
+    -- for the Look of the map and its live preview on a 1024 x 668 screen)
+    f.rowsTop, f.rowsX = Gear.INPAGE_PAD, 16
+    f.scroll:ClearAllPoints()
+    f.scroll:SetPoint("TOPLEFT", f, "TOPLEFT", f.rowsX, -f.rowsTop)
+    f.scroll:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -14, Gear.INPAGE_PAD)
+    f.scroll:SetSize(self.rowsW + 12, (f:GetHeight() or 0) - 2 * f.rowsTop)
+    f.scroll.content:SetWidth(self.rowsW)
+    f.rule:Hide()
+    return
+  end
+  f.title:Show(); f.close:Show(); f.rule:Show()
   local name = self:ProfileName()
   local bw = 0
   local cw = self:LayoutBack()
@@ -618,6 +749,13 @@ function Gear:Open(page, sectionKey, rowKey, advanced)
   local H = history()
   if H then H:Begin() end
   local f = self:Create()
+  local inpage = self:InPage(page)
+  self.opening = true
+  if inpage then
+    -- the page's settings are its own tab: the page shows, on that tab
+    Panoply.Kit.SetTab(page.key, page.settingsTab)
+    if Menu.current ~= page.key then Menu:Select(page.key) end
+  end
   if Menu.editing then Menu:EndEdit() end
   Menu:CloseResults()
   self.page = page
@@ -626,7 +764,7 @@ function Gear:Open(page, sectionKey, rowKey, advanced)
   self:Layout(page)
   self:ApplyMode()
   f:Show()
-  if Menu.header and Menu.header.gear then Menu.header.gear:SetSelected(true) end
+  if Menu.header and Menu.header.gear and not inpage then Menu.header.gear:SetSelected(true) end
   -- the page's front and sections, built for this width
   for _, fr in pairs(self.frames) do if fr.body then fr.body:Hide() end end
   for _, h in pairs(self.holders) do h:Hide() end
@@ -637,6 +775,9 @@ function Gear:Open(page, sectionKey, rowKey, advanced)
   if fr.hasFront then fr.front:Show() else fr.front:Hide() end
   fr.open, fr.order, fr.moreOpen = {}, {}, false
   self.snapshot = Cat:Snapshot(page)
+  self.opening = nil
+  -- the page draws its tab row with this tab chosen
+  if inpage then Menu:RefreshCurrent() end
   local inFront = rowKey and self:FindFront(rowKey)
   if (sectionKey or rowKey) and not inFront and #fr.moreSecs > 0 then
     local sec = fr.moreSecs[1]
@@ -664,6 +805,12 @@ function Gear:Close(silent)
   self.sheet:Hide()
   local Menu = Panoply.Menu
   if Menu.header and Menu.header.gear then Menu.header.gear:SetSelected(false) end
+  -- the page's own settings tab closed by itself (not by another page, the search or Back taking its place): the page shows its
+  -- other tab
+  if not silent and self:InPage(self.page) then
+    local ip = Gear.INPAGE[self.page.key]
+    if ip and ip.leave then ip.leave() end
+  end
   Menu:SetDrawer(nil)
   if not (Menu.results and Menu.results:IsShown()) and not Menu.editing then
     if not Menu:ShowHost(true) then
@@ -746,13 +893,17 @@ function Gear:Select(secKey, rowKey, advanced)
 end
 
 -- the row a search result named: scrolled into view and outlined for a moment
+-- returns the widget and, for a panel's, how far that panel moved since its rows were measured (a panel above it grew)
 function Gear:FindFront(key)
   local fr = self.P
   if not fr then return nil end
   for _, list in ipairs({ fr.exactMade or {}, fr.commonMade or {} }) do
-    for _, w in ipairs(list) do if w.panoplyKey == key then return w end end
+    for _, w in ipairs(list) do if w.panoplyKey == key then return w, 0 end end
   end
-  if fr.panel then return fr.panel:Widget(key) end
+  for _, e in ipairs(fr.panels or {}) do
+    local w = e.obj:Widget(key)
+    if w then return w, (e.top or 0) - (e.top0 or 0) end
+  end
 end
 
 function Gear:FindRow(h, key)
@@ -795,8 +946,9 @@ end
 function Gear:JumpRow(key)
   local sc = self.sheet.scroll
   local fr = self.P
-  if fr and fr.panel then fr.panel:Reveal(key) end      -- the panel shows the thing the setting belongs to
-  local w, base = self:FindFront(key), 0
+  for _, e in ipairs(fr and fr.panels or {}) do e.obj:Reveal(key) end      -- a panel shows the thing the setting belongs to
+  local w, base = self:FindFront(key)
+  base = base or 0
   if not w then
     local h, off
     for _, oh in ipairs(self:OpenHolders()) do
@@ -870,7 +1022,7 @@ function Gear:RefreshRows()
     for _, list in ipairs({ fr.exactMade or {}, fr.commonMade or {} }) do
       for _, w in ipairs(list) do if w.Refresh then w:Refresh() end end
     end
-    if fr.panel then fr.panel:Refresh() end
+    for _, e in ipairs(fr.panels or {}) do e.obj:Refresh() end
   end
   local any = false
   for _, h in ipairs(self:OpenHolders()) do
@@ -915,6 +1067,12 @@ end
 function Gear:LayoutFooter()
   local f = self.sheet
   if not (f and self.page) then return end
+  -- a page's own settings tab: its foot is the end of the list (Gear:LayoutInPageFoot)
+  if self:InPage(self.page) then
+    if self.P and self.P.page == self.page then self:LayoutContent() self.sheet.scroll:UpdateBar() end
+    return
+  end
+  self:FootTo(f)
   local sw = f:GetWidth()
   local n = #Cat:PageKeys(self.page)
   f.reset:Hide(); f.done:Hide(); f.ask:Hide(); f.yes:Hide(); f.no:Hide(); f.undo:Hide()
@@ -923,7 +1081,7 @@ function Gear:LayoutFooter()
   f.scroll:SetPoint("TOPLEFT", f, "TOPLEFT", f.rowsX or 16, -(f.rowsTop or 60))
   if self.asking and n > 0 then
     local w = sw - 28
-    f.ask:SetText(("Put %d setting%s of %s back to Panoply Suite's standard? Nothing on other pages changes, and the on / off switches stay."):format(n, n == 1 and "" or "s", self.page.label))
+    f.ask:SetText(askText(self.page, n))
     f.ask:SetWidth(w); f.ask:ClearAllPoints(); f.ask:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 14, base + 28 + SP.xs)
     f.ask:Show()
     f.yes:ClearAllPoints(); f.yes:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 14, base)
